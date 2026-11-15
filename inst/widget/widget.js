@@ -80,7 +80,11 @@ function render({ model, el }) {
   const frame = document.createElement('iframe');
   frame.className = 'cellucid-widget-frame';
   frame.title = 'Cellucid viewer';
-  frame.allow = 'clipboard-write; fullscreen';
+  // `cross-origin-isolated`: inside a notebook page that is itself
+  // cross-origin isolated, Chromium and Safari isolate the framed app only
+  // where its frame is allowed to be (Firefox isolates it unasked). In any
+  // other notebook page the app is not isolated, with or without the word.
+  frame.allow = 'clipboard-write; cross-origin-isolated; fullscreen';
   frame.referrerPolicy = 'no-referrer';
   const status = document.createElement('div');
   status.className = 'cellucid-widget-status';

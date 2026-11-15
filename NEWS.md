@@ -9,6 +9,42 @@ the same version. Stores written by `cellucid_prepare()` and sessions saved
 
 ## The R package
 
+- The viewer's server sends the cross-origin isolation headers with the web
+  app it serves. Every answer to a path of the app (the page, every script,
+  every other file, a `HEAD`, an error) carries
+  `Cross-Origin-Opener-Policy: same-origin`,
+  `Cross-Origin-Embedder-Policy: require-corp` and
+  `Cross-Origin-Resource-Policy: cross-origin`, all three or none, as a host
+  of the app does and as cellucid-python's server does: a viewer in a browser
+  tab at a loopback address (`pane = "browser"`) is cross-origin isolated,
+  which is what lets a page share memory with its worker threads. The pages
+  the build's inventory lists as served without them (the window Google's
+  sign-in runs in) carry none, and neither do the data routes
+  (`/_cellucid/...`), the viewer channel and the agents' endpoint, which no
+  embedder policy checks; CORS stays the one rule for who reads the data.
+  `serve_web_ui = FALSE` sends none. The two packages' tests run one shared
+  table of requests (`tests/testthat/fixtures/isolation_headers_conformance.json`,
+  cellucid-python's byte for byte).
+- The web asset inventory (`cellucid-web-assets.json`) is exactly
+  `{version, build_id, pages_without_isolation_headers, assets}`: the new
+  field is a sorted list of the inventory's own HTML pages, and a listed path
+  that is anything else is refused with the inventory, as is an inventory
+  without the field. Use this release with the web app of this release.
+- In a Jupyter notebook the widget's frame allows `cross-origin-isolated`
+  (the front end is cellucid-python's, byte for byte): in a notebook page that
+  is itself cross-origin isolated, Chromium and Safari isolate the framed app
+  only where its frame allows it. In any other notebook the app in the output
+  is not isolated, as before.
+- A `HEAD` is answered with its headers alone. httpuv writes whatever body an
+  answer holds, so the viewer's server sent the whole body after a `HEAD`'s
+  headers (a key of the store, a served file, a page of the app), and a
+  client that kept its connection read those bytes as the start of its next
+  answer. A `HEAD` now states the length its `GET` would send and sends
+  nothing after its headers, and nothing is made or read for it. In a
+  notebook, a `HEAD`'s answer states that length as well, as
+  cellucid-python's does.
+- A plain request for the viewer channel (`GET /_cellucid/ws` without an
+  upgrade) is answered `426`, as cellucid-python answers it; it was a `404`.
 - A cells x genes `DelayedArray` (`gene_expression =`, or an assay
   transposed with `t()`) is read under its transposition, each block
   transposed in memory, never through DelayedArray's transposed view: on

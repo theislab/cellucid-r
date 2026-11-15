@@ -234,6 +234,16 @@ who it is within 60 seconds is closed. The web app itself is the
 published build of \url{https://www.cellucid.com}, downloaded once into
 \code{web_cache_dir} and checked file by file against its SHA-256 inventory
 before any byte is served; \code{\link{cellucid_clear_web_cache}()} removes it.
+With the app's own files the server sends the three cross-origin isolation
+headers (\code{Cross-Origin-Opener-Policy: same-origin},
+\code{Cross-Origin-Embedder-Policy: require-corp},
+\code{Cross-Origin-Resource-Policy: cross-origin}) on every answer, as a host
+of the app does, so a viewer in a browser tab at a loopback address is
+cross-origin isolated and may share memory between its threads. The pages the
+build's inventory lists as served without them (the window Google's sign-in
+runs in) carry none, and neither do the data routes and the channel, which
+the page reads without them. A viewer in the Viewer pane is a frame of the
+IDE's page, and a frame is isolated only when the page around it is.
 
 Several viewers run at once, each on its own port. \code{cellucid_stop()}
 tells an open page to freeze (it keeps its last complete view, since R no
@@ -254,7 +264,9 @@ reaches this R session through the kernel's own connection (a Jupyter comm).
 No server is started and no port is opened, so it works the same on a laptop
 and on a remote JupyterHub. It needs the \pkg{IRkernel} and \pkg{IRdisplay}
 packages and the \code{anywidget} Python package where the notebook server
-runs (\code{pip install anywidget}), which shows the widget.
+runs (\code{pip install anywidget}), which shows the widget. The app in the
+output is a frame of the notebook's page, so it is not cross-origin isolated:
+it works the same, on buffers handed between its threads.
 
 The kernel hands the widget the viewer's messages between cells: while a cell
 runs, the viewer waits for data it has not read yet, and a call that waits

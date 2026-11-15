@@ -35,6 +35,11 @@
 # does not name this server is answered 421 (DNS rebinding), and a WebSocket
 # upgrade from another origin 403 -- and its socket, which httpuv opens all
 # the same, closed at once (.on_server_ws_open()).
+#
+# Every answer is finished in one place (.finish_answer()): a HEAD's is its
+# headers alone (.headers_alone()), every answer carries the CORS headers
+# (.cors_headers()), and every answer to a path of the web app the
+# cross-origin isolation headers (.isolation_headers()).
 
 .viewer_registry <- new.env(parent = emptyenv())
 
@@ -145,8 +150,86 @@
   headers
 }
 
-.with_cors <- function(response, req) {
-  response$headers <- c(response$headers, .cors_headers(req))
+# What a host of the web app sends to make its tabs cross-origin isolated, as
+# cellucid-python sends them (_server_base.py ISOLATION_HEADERS; the web
+# app's scripts/browser-test-ports.mjs, and the rule of the proxy in front of
+# the hosted site): the opener and embedder policies isolate the page, a
+# worker's script must declare the embedder policy itself, and the resource
+# policy lets a page of another site that is itself isolated frame the app.
+# All three or none: the opener policy alone isolates nothing, and a page
+# under the embedder policy starts no worker from a script answered without
+# it.
+.isolation_header_values <- list(
+  `Cross-Origin-Opener-Policy` = "same-origin",
+  `Cross-Origin-Embedder-Policy` = "require-corp",
+  `Cross-Origin-Resource-Policy` = "cross-origin"
+)
+
+# The server's own routes (the dataset's documents, the store's bytes, the
+# viewer channel, the agents' endpoint) live under this first path segment;
+# every other path is the web app's.
+.server_route_segment <- "_cellucid"
+
+# Whether `path` (percent-decoded) names one of the server's own routes, as
+# .route() reads it: any leading slashes, then _cellucid and what is under it.
+.is_server_route <- function(path) {
+  route <- sub("^/+", "", path)
+  identical(route, .server_route_segment) || startsWith(route, paste0(.server_route_segment, "/"))
+}
+
+# The path of the web app's asset a request for `path` (percent-decoded)
+# names: the page for the root, else the path without its leading slash.
+.web_asset_path <- function(path) {
+  if (path %in% c("/", "/index.html")) "index.html" else substring(path, 2L)
+}
+
+# The path a request names, percent-decoded, as the routes read it; NULL
+# when it is not valid percent-encoded UTF-8 (a %00, a lone %ff), which names
+# nothing this server holds.
+.request_path <- function(req) {
+  tryCatch({
+    raw_path <- req$PATH_INFO %||% "/"
+    # URLdecode() would cut the path at an encoded NUL.
+    if (grepl("%00", raw_path, fixed = TRUE)) .abort("an encoded NUL")
+    # URLdecode() returns the bytes as native text; they are UTF-8.
+    decoded <- .as_utf8(utils::URLdecode(raw_path))
+    if (is.na(decoded)) .abort("not UTF-8")
+    decoded
+  }, error = function(error) NULL)
+}
+
+# The cross-origin isolation headers of the answer to `req`: all three
+# (.isolation_header_values) or none.
+#
+# A server that serves the web app is that app's host, and sends them as a
+# host does: on every answer to a path of the app, whatever it answers (the
+# page, a script, any other file, a HEAD, an error), so the tab is isolated,
+# each worker's script declares the embedder policy, and the page reads its
+# own policy from a HEAD of its address. The pages the build's inventory
+# lists (pages_without_isolation_headers: the window Google's sign-in runs
+# in) are answered without them.
+#
+# The server's own routes carry none, served beside the app or alone. A page
+# reads them with fetch (from this origin, or across origins under CORS) and
+# over the viewer channel, which no embedder policy checks; and
+# Cross-Origin-Resource-Policy: cross-origin would declare a private
+# dataset's bytes loadable into any isolated page's process, which the CORS
+# allow-list is there to refuse. A server that serves no web app
+# (serve_web_ui = FALSE) is nobody's page.
+.isolation_headers <- function(viewer, req) {
+  if (is.null(viewer$web)) return(list())
+  path <- .request_path(req)
+  if (is.null(path)) return(.isolation_header_values)
+  if (.is_server_route(path)) return(list())
+  if (.web_asset_path(path) %in% viewer$web$inventory$pages_without_isolation_headers) return(list())
+  .isolation_header_values
+}
+
+# `response` as it is sent: a HEAD's without its body, and with the headers
+# every answer of this server carries.
+.finish_answer <- function(viewer, response, req) {
+  if (identical(req$REQUEST_METHOD, "HEAD")) response <- .headers_alone(response)
+  response$headers <- c(response$headers, .cors_headers(req), .isolation_headers(viewer, req))
   response
 }
 
@@ -155,11 +238,11 @@
   # is bound to, and no browser's: its own checks, stricter than these.
   if (.is_agent_request(req)) return(.agent_request_refusal(req))
   if (!.host_is_authorized(viewer, req)) {
-    return(.with_cors(.text_response(421L, "Host header does not name this server"), req))
+    return(.finish_answer(viewer, .text_response(421L, "Host header does not name this server"), req))
   }
   upgrade <- .request_header(req, "Upgrade")
   if (!is.null(upgrade) && identical(tolower(upgrade), "websocket") && !.origin_is_allowed(viewer, req)) {
-    return(.with_cors(.text_response(403L, "WebSocket origin is not allowed"), req))
+    return(.finish_answer(viewer, .text_response(403L, "WebSocket origin is not allowed"), req))
   }
   NULL
 }
@@ -230,6 +313,41 @@
   headers
 }
 
+# The answer to a HEAD for bytes: the headers of the GET's with the length of
+# the body it would send, and no body made. httpuv states a length only from
+# a body it is given, and writes every body it is given (.headers_alone()).
+.bytes_head <- function(status, headers, size, interval) {
+  length <- if (is.null(interval)) size else interval[[2L]] - interval[[1L]] + 1
+  headers$`Content-Length` <- format(length, scientific = FALSE)
+  list(status = status, headers = headers, body = raw(0))
+}
+
+# The length in bytes of a body as httpuv sends it: raw bytes, text (as
+# UTF-8), or a file streamed from disk (.file_body()).
+.body_size <- function(body) {
+  if (is.list(body)) return(file.size(body$file))
+  if (is.raw(body)) return(length(body))
+  sum(nchar(enc2utf8(as.character(body)), type = "bytes"))
+}
+
+# A HEAD's answer: the headers of the GET's, the length of the body it would
+# send, and no body. httpuv writes whatever body an answer holds, for a HEAD
+# too, and a client that keeps its connection then reads those bytes as the
+# start of its next answer. The length is stated here, since httpuv states
+# one only from a body; the encoding is identity, which is the length stated
+# and keeps httpuv from gzipping (and so re-framing) an answer without a body.
+.headers_alone <- function(response) {
+  headers <- response$headers
+  body <- response$body
+  if (is.null(headers[["Content-Length"]])) {
+    size <- .body_size(body)
+    if (size > 0) headers[["Content-Length"]] <- format(size, scientific = FALSE)
+  }
+  if (is.null(headers[["Content-Encoding"]])) headers[["Content-Encoding"]] <- "identity"
+  if (is.list(body) && isTRUE(body$owned)) unlink(body$file)
+  list(status = response$status, headers = headers, body = raw(0))
+}
+
 # Bytes held in memory, or a range of them: exactly the bytes asked for.
 # A body of the store (.store_body()): only the interval asked for is made.
 .bytes_response <- function(req, source, etag, head_only) {
@@ -237,15 +355,12 @@
   size <- source$size
   interval <- .range_interval(req, size, etag)
   if (isFALSE(interval)) return(.range_not_satisfiable(size))
+  status <- if (is.null(interval)) 200L else 206L
+  headers <- .bytes_headers(size, interval, etag)
+  # A HEAD is what a reader sizes the resource from: nothing is made for it.
+  if (head_only) return(.bytes_head(status, headers, size, interval))
   body <- if (is.null(interval)) source$read(0, size) else source$read(interval[[1L]], interval[[2L]] + 1)
-  # A HEAD answer is given its body too: httpuv sends a HEAD's headers
-  # alone, with the body's Content-Length, which is what a reader sizes the
-  # resource from.
-  list(
-    status = if (is.null(interval)) 200L else 206L,
-    headers = .bytes_headers(size, interval, etag),
-    body = body
-  )
+  list(status = status, headers = headers, body = body)
 }
 
 
@@ -284,16 +399,15 @@
   if (isFALSE(interval)) return(.range_not_satisfiable(size))
   headers <- .bytes_headers(size, interval, etag)
   status <- if (is.null(interval)) 200L else 206L
-  # httpuv streams a file body from disk on its own thread, and answers a
-  # HEAD with the body's Content-Length and no body.
+  if (head_only) return(.bytes_head(status, headers, size, interval))
   if (size == 0) {
     return(list(status = status, headers = headers, body = raw(0)))
   }
+  # httpuv streams a file body from disk on its own thread.
   if (is.null(interval) || (interval[[1L]] == 0 && interval[[2L]] == size - 1)) {
     return(list(status = status, headers = headers, body = .file_body(path)))
   }
   length <- interval[[2L]] - interval[[1L]] + 1
-  if (head_only) return(list(status = status, headers = headers, body = raw(0)))
   read <- .native_file_range(path, interval[[1L]], length)
   if (is.null(read)) return(.text_response(404L, paste0(basename(path), " is no longer readable")))
   if (!identical(read$etag, etag) || length(read$bytes) != length) {
@@ -358,7 +472,7 @@
     .inform("Cellucid viewer: a request for ", req$PATH_INFO %||% "/", " failed: ", conditionMessage(error))
     .text_response(500L, "Internal server error")
   })
-  .with_cors(response, req)
+  .finish_answer(viewer, response, req)
 }
 
 .route <- function(viewer, req) {
@@ -368,26 +482,15 @@
     return(.text_response(405L, paste0(method, " is not supported; the viewer channel is the WebSocket at /", .viewer_channel_path)))
   }
   head_only <- identical(method, "HEAD")
-  # A path that is not valid percent-encoded UTF-8 (a %00, a lone %ff) names
-  # nothing this server holds.
-  path <- tryCatch({
-    raw_path <- req$PATH_INFO %||% "/"
-    # URLdecode() would cut the path at an encoded NUL.
-    if (grepl("%00", raw_path, fixed = TRUE)) .abort("an encoded NUL")
-    # URLdecode() returns the bytes as native text; they are UTF-8.
-    decoded <- .as_utf8(utils::URLdecode(raw_path))
-    if (is.na(decoded)) .abort("not UTF-8")
-    decoded
-  }, error = function(error) NULL)
+  path <- .request_path(req)
   if (is.null(path)) return(.text_response(400L, "The request path is not valid percent-encoded UTF-8"))
   if (!is.null(viewer$web)) {
-    asset <- if (path %in% c("/", "/index.html")) "index.html" else substring(path, 2L)
+    asset <- .web_asset_path(path)
     if (startsWith(path, "/") && !identical(asset, .web_inventory_file) && !grepl("[\\\\?#[:space:]]", asset)) {
       found <- .read_web_asset(viewer$web, asset)
       if (!is.null(found)) {
         return(list(
           status = 200L, headers = list(`Content-Type` = found$content_type),
-          # httpuv drops a HEAD's body and keeps its Content-Length.
           body = .file_body(found$file)
         ))
       }
@@ -398,6 +501,11 @@
   }
   route <- sub("^/+", "", path)
   if (route %in% c("", "index.html")) return(.text_response(503L, "Cellucid viewer UI unavailable"))
+  # The channel asked for as a plain request: httpuv takes an upgrade itself
+  # and never calls this for one.
+  if (identical(route, .viewer_channel_path)) {
+    return(.text_response(426L, "The viewer channel is a WebSocket: open it with new WebSocket(...)"))
+  }
   switch(route,
     `_cellucid/health` = return(.json_response(viewer$health)),
     `_cellucid/info` = return(.json_response(viewer$info)),

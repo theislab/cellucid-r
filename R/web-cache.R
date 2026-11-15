@@ -4,9 +4,12 @@
 # so both packages accept exactly the same builds:
 #
 # - The build publishes an inventory, cellucid-web-assets.json: exactly
-#   {version: 1, build_id, assets}, every asset exactly {path, sha256, bytes,
-#   content_type}, paths root-relative, portable, sorted and unique, and
-#   index.html among them.
+#   {version: 1, build_id, pages_without_isolation_headers, assets}, every
+#   asset exactly {path, sha256, bytes, content_type}, paths root-relative,
+#   portable, sorted and unique, and index.html among them;
+#   pages_without_isolation_headers the pages of the build a host serves
+#   without the cross-origin isolation headers (.isolation_headers(),
+#   viewer-server.R), each the path of an HTML asset, sorted and unique.
 # - index.html carries the build's id in exactly one
 #   <meta name="cellucid-web-build-id" content="..."> element, equal to the
 #   inventory's build_id.
@@ -149,9 +152,13 @@
     jsonlite::parse_json(text, simplifyVector = FALSE),
     error = function(error) .abort("Web asset inventory must be valid JSON.")
   )
-  if (!is.list(raw) || is.null(names(raw)) || !setequal(names(raw), c("version", "build_id", "assets")) ||
-      length(raw) != 3L) {
-    .abort("Web asset inventory must contain exactly version, build_id, and assets.")
+  if (!is.list(raw) || is.null(names(raw)) ||
+      !setequal(names(raw), c("version", "build_id", "pages_without_isolation_headers", "assets")) ||
+      length(raw) != 4L) {
+    .abort(
+      "Web asset inventory must contain exactly version, build_id, ",
+      "pages_without_isolation_headers, and assets."
+    )
   }
   if (!is.integer(raw$version) || !identical(raw$version, 1L)) {
     .abort("Web asset inventory version must be integer 1.")
@@ -195,7 +202,40 @@
   if (anyDuplicated(paths)) .abort("Web asset inventory paths must be unique.")
   if (!"index.html" %in% paths) .abort("Web asset inventory must contain index.html.")
   names(assets) <- paths
-  list(version = 1L, build_id = build_id, assets = assets)
+  list(
+    version = 1L, build_id = build_id,
+    pages_without_isolation_headers = .require_pages_without_isolation_headers(
+      raw$pages_without_isolation_headers, assets
+    ),
+    assets = assets
+  )
+}
+
+# The inventory's pages served without the isolation headers, checked. Only a
+# page of the build may be listed: an HTML document the inventory declares,
+# as the build's generator lists them. Every other file is served under the
+# headers, and a worker's script must be: a listed script would stop every
+# worker a page under the embedder policy starts from it.
+.require_pages_without_isolation_headers <- function(value, assets) {
+  if (!is.list(value) || !is.null(names(value))) {
+    .abort("Web asset inventory pages_without_isolation_headers must be an array.")
+  }
+  pages <- vapply(value, function(entry) {
+    page <- .require_asset_path(entry)
+    asset <- assets[[page]]
+    if (is.null(asset) || !endsWith(page, ".html") || !identical(.media_type(asset$content_type), "text/html")) {
+      .abort(
+        "Web asset inventory pages_without_isolation_headers entry '", page,
+        "' is not an HTML page of the inventory."
+      )
+    }
+    page
+  }, character(1L))
+  if (!identical(pages, sort(pages, method = "radix"))) {
+    .abort("Web asset inventory pages_without_isolation_headers must be sorted.")
+  }
+  if (anyDuplicated(pages)) .abort("Web asset inventory pages_without_isolation_headers must be unique.")
+  pages
 }
 
 # The single exact build stamp of index.html.

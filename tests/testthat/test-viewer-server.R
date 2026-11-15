@@ -52,6 +52,127 @@ test_that("the web build is served from the verified cache, and nothing else of 
   expect_identical(http_request(paste0(viewer$url, "/assets/app.js"))$status, 500L)
 })
 
+# Which answers carry the cross-origin isolation headers: the table this
+# package shares byte for byte with cellucid-python (its home:
+# cellucid-python's tests/fixtures/), whose server answers the same requests
+# the same way.
+test_that("the isolation headers conformance is cellucid-python's, byte for byte", {
+  expect_shared_file("tests/testthat/fixtures/isolation_headers_conformance.json",
+                     "tests/fixtures/isolation_headers_conformance.json", repository = "cellucid-python")
+})
+
+# A web cache holding the build the conformance describes: its files (any
+# bytes; index.html the fixture build's, for its build id), and an inventory
+# listing its pages served without the isolation headers.
+conformance_web_cache <- function(build) {
+  cache <- tempfile("cellucid_web_")
+  index <- testthat::test_path("fixtures", "web", "index.html")
+  assets <- lapply(names(build$files), function(path) {
+    bytes <- if (identical(path, "index.html")) readBin(index, "raw", file.size(index)) else charToRaw(paste0(path, "\n"))
+    dir.create(dirname(file.path(cache, path)), recursive = TRUE, showWarnings = FALSE)
+    writeBin(bytes, file.path(cache, path))
+    list(path = path, sha256 = cellucid:::.native_sha256(bytes), bytes = length(bytes), content_type = build$files[[path]])
+  })
+  inventory <- list(
+    version = 1L, build_id = "fixture-build-1",
+    pages_without_isolation_headers = build$pagesWithoutIsolationHeaders, assets = assets
+  )
+  writeLines(jsonlite::toJSON(inventory, auto_unbox = TRUE), file.path(cache, "cellucid-web-assets.json"))
+  writeLines("{\"version\":1,\"source_url\":\"https://www.cellucid.com\"}", file.path(cache, ".cellucid-web-source.json"), sep = "")
+  cache
+}
+
+test_that("every answer of the web app carries the isolation headers, and no other does", {
+  skip_without_sce()
+  conformance <- cellucid_read_fixture("isolation_headers_conformance.json")
+  expect_identical(cellucid:::.isolation_header_values, conformance$isolationHeaders)
+  serve <- function(...) cellucid_serve(small_sce(alt = FALSE), dataset_id = "s", dataset_name = "S", port = 0L, quiet = TRUE, ...)
+  viewers <- list(
+    beside = serve(web_cache_dir = conformance_web_cache(conformance$build), web_source_url = NULL),
+    alone = serve(serve_web_ui = FALSE)
+  )
+  on.exit(for (viewer in viewers) cellucid_stop(viewer))
+  names_sent <- tolower(names(conformance$isolationHeaders))
+  for (case in conformance$cases) {
+    viewer <- viewers[[if (case$serveWebUi) "beside" else "alone"]]
+    store <- paste0("/", http_json(paste0(viewer$url, "/_cellucid/datasets"))$datasets[[1L]]$anndata$file$url)
+    answer <- http_request(
+      paste0(viewer$url, sub("{store}", store, case$path, fixed = TRUE)), case$requestHeaders, method = case$method
+    )
+    sent <- answer$headers[names(answer$headers) %in% names_sent]
+    info <- paste0(case$about, " (", case$method, " ", case$path, if (case$serveWebUi) ", beside" else ", without", " the web app)")
+    expect_identical(answer$status, case$status, info = info)
+    expect_identical(
+      sent[order(names(sent))],
+      if (case$isolated) stats::setNames(conformance$isolationHeaders, names_sent)[order(names_sent)] else stats::setNames(list(), character()),
+      info = info
+    )
+    expect_identical(answer$headers[["access-control-allow-origin"]], case$allowOrigin, info = info)
+  }
+  # No embedder policy checks a WebSocket: the upgrade is not the web app's
+  # answer. Nor is the agents' endpoint's, which no browser may read.
+  channel <- ws_welcomed(viewers$beside)
+  expect_identical(channel$status, 101L)
+  expect_false(grepl("cross-origin-", tolower(channel$head), fixed = TRUE))
+  ws_send_close(channel)
+  ws_close(channel)
+  agents <- http_request(paste0(viewers$beside$url, "/_cellucid/agent/", viewers$beside$viewer_id))
+  expect_false(any(names(agents$headers) %in% names_sent))
+})
+
+test_that("a HEAD is answered with the GET's headers and no body, on a connection that answers on", {
+  skip_without_sce()
+  viewer <- test_viewer(small_sce(alt = FALSE), dataset_id = "s", dataset_name = "S")
+  connection <- socketConnection("127.0.0.1", viewer$port, blocking = FALSE, open = "r+b", timeout = 5)
+  on.exit(close(connection), add = TRUE)
+  held <- raw(0)
+  # One request on the kept connection, read as a client reads it: the
+  # headers, then for anything but a HEAD the body they declare. What a
+  # server sent after a HEAD's headers would be read as the next answer.
+  ask <- function(method, path, ...) {
+    writeBin(charToRaw(paste0(method, " ", path, " HTTP/1.1\r\nHost: 127.0.0.1:", viewer$port, "\r\n", ..., "\r\n")), connection)
+    more <- function() held <<- c(held, readBin(connection, "raw", 65536L))
+    run_loop_until(function() { more(); handshake_end(held) > 0L })
+    end <- handshake_end(held)
+    lines <- strsplit(rawToChar(held[seq_len(end)]), "\r\n", fixed = TRUE)[[1L]]
+    named <- grep(": ", lines, fixed = TRUE, value = TRUE)
+    fields <- regmatches(named, regexpr(": ", named, fixed = TRUE), invert = TRUE)
+    headers <- stats::setNames(lapply(fields, `[[`, 2L), tolower(vapply(fields, `[[`, "", 1L)))
+    length <- if (identical(method, "HEAD")) 0 else as.numeric(headers[["content-length"]])
+    run_loop_until(function() { more(); length(held) >= end + length })
+    body <- held[end + seq_len(length)]
+    held <<- held[-seq_len(end + length)]
+    list(first = lines[[1L]], headers = headers, body = body)
+  }
+  key <- sub(viewer$url, "", served_url(viewer, ".zmetadata"), fixed = TRUE)
+  for (path in c("/", "/assets/app.js", "/_cellucid/health", key, "/nothing")) {
+    got <- ask("GET", path)
+    head <- ask("HEAD", path)
+    expect_identical(head$first, got$first, info = path)
+    expect_identical(head$headers[["content-length"]], as.character(length(got$body)), info = path)
+    for (name in c("content-type", "etag", "cross-origin-embedder-policy")) {
+      expect_identical(head$headers[[name]], got$headers[[name]], info = paste(path, name))
+    }
+  }
+  part <- ask("HEAD", key, "Range: bytes=2-5\r\n")
+  expect_match(part$first, "^HTTP/1.1 206 ")
+  expect_identical(part[["headers"]][c("content-range", "content-length")],
+                   list(`content-range` = paste0("bytes 2-5/", length(ask("GET", key)$body)), `content-length` = "4"))
+  # The connection answered every request in turn, each from its first byte.
+  expect_identical(ask("GET", "/_cellucid/health")$first, "HTTP/1.1 200 OK")
+  expect_length(held, 0L)
+})
+
+test_that("a listed page is left out at every address that serves it, the root among them", {
+  serving <- function(pages) list(web = list(inventory = list(pages_without_isolation_headers = pages)))
+  sent <- function(pages, path) cellucid:::.isolation_headers(serving(pages), list(PATH_INFO = path))
+  for (path in c("/", "/index.html")) {
+    expect_identical(sent("index.html", path), list(), info = path)
+    expect_identical(sent("assets/auth/google.html", path), cellucid:::.isolation_header_values, info = path)
+  }
+  expect_identical(sent("index.html", "/assets/auth/google.html"), cellucid:::.isolation_header_values)
+})
+
 test_that("without the web build the data routes still answer", {
   skip_without_sce()
   viewer <- cellucid_serve(small_sce(alt = FALSE), dataset_id = "s", dataset_name = "S", port = 0L, serve_web_ui = FALSE, quiet = TRUE)

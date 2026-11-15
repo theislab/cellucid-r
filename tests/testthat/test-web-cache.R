@@ -35,7 +35,7 @@ test_that("the inventory is parsed with its one exact schema", {
   expect_identical(inventory$build_id, "fixture-build-1")
   expect_identical(names(inventory$assets), c("assets/app.js", "index.html"))
   expect_error(parse(inventory_with(function(x) { x$version <- 2L; x })), "version must be integer 1")
-  expect_error(parse(inventory_with(function(x) { x$extra <- 1L; x })), "exactly version, build_id, and assets")
+  expect_error(parse(inventory_with(function(x) { x$extra <- 1L; x })), "exactly version, build_id")
   expect_error(parse(inventory_with(function(x) { x$assets <- rev(x$assets); x })), "must be sorted")
   expect_error(parse(inventory_with(function(x) { x$assets <- x$assets[1]; x })), "must contain index.html")
   expect_error(parse(inventory_with(function(x) { x$assets[[1]]$path <- "../app.js"; x })), "empty or dot segment")
@@ -43,6 +43,39 @@ test_that("the inventory is parsed with its one exact schema", {
   expect_error(parse(inventory_with(function(x) { x$assets[[1]]$sha256 <- "abc"; x })), "invalid sha256")
   expect_error(parse(inventory_with(function(x) { x$assets[[1]]$content_type <- "Text/JS"; x })), "MIME type")
   expect_error(parse(charToRaw("{")), "valid JSON")
+})
+
+test_that("the inventory names the pages served without the isolation headers, each an HTML page of its own", {
+  parse <- cellucid:::.parse_web_inventory
+  expect_identical(parse(inventory_bytes())$pages_without_isolation_headers, character())
+  listing <- function(pages, ...) inventory_with(function(x) {
+    # One more page, assets/page.html, unless `...` says otherwise.
+    page <- utils::modifyList(
+      list(path = "assets/page.html", sha256 = strrep("ab", 32L), bytes = 8L, content_type = "text/html; charset=utf-8"),
+      list(...)
+    )
+    x$assets <- c(x$assets[1L], list(page), x$assets[-1L])
+    x$pages_without_isolation_headers <- pages
+    x
+  })
+  expect_identical(
+    parse(listing(list("assets/page.html", "index.html")))$pages_without_isolation_headers,
+    c("assets/page.html", "index.html")
+  )
+  expect_error(parse(inventory_with(function(x) { x$pages_without_isolation_headers <- NULL; x })), "exactly version, build_id")
+  expect_error(parse(listing("index.html")), "must be an array")
+  expect_error(parse(listing(list(index.html = TRUE))), "must be an array")
+  expect_error(parse(listing(list(7L))), "non-empty string")
+  expect_error(parse(listing(list("/index.html"))), "not root-relative")
+  expect_error(parse(listing(list("assets/auth/google.html"))), "not an HTML page of the inventory")
+  expect_error(parse(listing(list("assets/app.js"))), "not an HTML page of the inventory")
+  expect_error(parse(listing(list("assets/page.js"), path = "assets/page.js")), "not an HTML page of the inventory")
+  expect_error(
+    parse(listing(list("assets/page.html"), content_type = "text/javascript; charset=utf-8")),
+    "not an HTML page of the inventory"
+  )
+  expect_error(parse(listing(list("index.html", "assets/page.html"))), "must be sorted")
+  expect_error(parse(listing(list("index.html", "index.html"))), "must be unique")
 })
 
 test_that("the WebAssembly decoders are listed with the type compileStreaming needs", {

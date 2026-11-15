@@ -1,0 +1,472 @@
+{
+  "_about": [
+    "Which answers of the Python and R packages' servers carry the cross-origin isolation headers, and which origin each lets read it.",
+    "Home: cellucid-python/tests/fixtures/isolation_headers_conformance.json. cellucid-r/tests/testthat/fixtures holds a byte-for-byte copy.",
+    "Each package's test serves one small dataset twice: beside `build` (a web build of these files, any bytes, whose inventory lists `pagesWithoutIsolationHeaders`), and without a web app (`serveWebUi` false). It makes each request of `cases` and compares the answer.",
+    "`{store}` in a path is the address of the served store, as the dataset list names it (/_cellucid/anndata/<name>/).",
+    "`isolated` true: the answer carries exactly `isolationHeaders`. false: it carries none of them.",
+    "`allowOrigin`: the answer's Access-Control-Allow-Origin, null when it has none."
+  ],
+  "version": 1,
+  "isolationHeaders": {
+    "Cross-Origin-Opener-Policy": "same-origin",
+    "Cross-Origin-Embedder-Policy": "require-corp",
+    "Cross-Origin-Resource-Policy": "cross-origin"
+  },
+  "build": {
+    "pagesWithoutIsolationHeaders": [
+      "assets/auth/google.html"
+    ],
+    "files": {
+      "assets/auth/callback.html": "text/html; charset=utf-8",
+      "assets/auth/google.html": "text/html; charset=utf-8",
+      "assets/css/main.css": "text/css; charset=utf-8",
+      "assets/js/app.js": "text/javascript; charset=utf-8",
+      "index.html": "text/html; charset=utf-8"
+    }
+  },
+  "cases": [
+    {
+      "about": "the page",
+      "serveWebUi": true,
+      "method": "GET",
+      "path": "/",
+      "requestHeaders": {},
+      "status": 200,
+      "isolated": true,
+      "allowOrigin": null
+    },
+    {
+      "about": "the page's headers alone, as the page asks for its own policy",
+      "serveWebUi": true,
+      "method": "HEAD",
+      "path": "/",
+      "requestHeaders": {},
+      "status": 200,
+      "isolated": true,
+      "allowOrigin": null
+    },
+    {
+      "about": "the page by its file name, with a query",
+      "serveWebUi": true,
+      "method": "GET",
+      "path": "/index.html?viewer=true",
+      "requestHeaders": {},
+      "status": 200,
+      "isolated": true,
+      "allowOrigin": null
+    },
+    {
+      "about": "a script (any script may be a worker's)",
+      "serveWebUi": true,
+      "method": "GET",
+      "path": "/assets/js/app.js",
+      "requestHeaders": {},
+      "status": 200,
+      "isolated": true,
+      "allowOrigin": null
+    },
+    {
+      "about": "a script's headers alone",
+      "serveWebUi": true,
+      "method": "HEAD",
+      "path": "/assets/js/app.js",
+      "requestHeaders": {},
+      "status": 200,
+      "isolated": true,
+      "allowOrigin": null
+    },
+    {
+      "about": "a script asked for in part",
+      "serveWebUi": true,
+      "method": "GET",
+      "path": "/assets/js/app.js",
+      "requestHeaders": {
+        "Range": "bytes=0-3"
+      },
+      "status": 200,
+      "isolated": true,
+      "allowOrigin": null
+    },
+    {
+      "about": "a file that is neither a page nor a script",
+      "serveWebUi": true,
+      "method": "GET",
+      "path": "/assets/css/main.css",
+      "requestHeaders": {},
+      "status": 200,
+      "isolated": true,
+      "allowOrigin": null
+    },
+    {
+      "about": "a page the inventory does not list",
+      "serveWebUi": true,
+      "method": "GET",
+      "path": "/assets/auth/callback.html",
+      "requestHeaders": {},
+      "status": 200,
+      "isolated": true,
+      "allowOrigin": null
+    },
+    {
+      "about": "a file of the app read from the hosted app's origin",
+      "serveWebUi": true,
+      "method": "GET",
+      "path": "/assets/css/main.css",
+      "requestHeaders": {
+        "Origin": "https://www.cellucid.com"
+      },
+      "status": 200,
+      "isolated": true,
+      "allowOrigin": "https://www.cellucid.com"
+    },
+    {
+      "about": "the page the inventory lists",
+      "serveWebUi": true,
+      "method": "GET",
+      "path": "/assets/auth/google.html",
+      "requestHeaders": {},
+      "status": 200,
+      "isolated": false,
+      "allowOrigin": null
+    },
+    {
+      "about": "the listed page's headers alone",
+      "serveWebUi": true,
+      "method": "HEAD",
+      "path": "/assets/auth/google.html",
+      "requestHeaders": {},
+      "status": 200,
+      "isolated": false,
+      "allowOrigin": null
+    },
+    {
+      "about": "the listed page with a query",
+      "serveWebUi": true,
+      "method": "GET",
+      "path": "/assets/auth/google.html?step=sign-in",
+      "requestHeaders": {},
+      "status": 200,
+      "isolated": false,
+      "allowOrigin": null
+    },
+    {
+      "about": "the listed page, its path percent-encoded",
+      "serveWebUi": true,
+      "method": "GET",
+      "path": "/assets/auth/google%2Ehtml",
+      "requestHeaders": {},
+      "status": 200,
+      "isolated": false,
+      "allowOrigin": null
+    },
+    {
+      "about": "a file the build does not declare",
+      "serveWebUi": true,
+      "method": "GET",
+      "path": "/assets/js/missing.js",
+      "requestHeaders": {},
+      "status": 404,
+      "isolated": true,
+      "allowOrigin": null
+    },
+    {
+      "about": "the inventory itself, which is never served",
+      "serveWebUi": true,
+      "method": "GET",
+      "path": "/cellucid-web-assets.json",
+      "requestHeaders": {},
+      "status": 404,
+      "isolated": true,
+      "allowOrigin": null
+    },
+    {
+      "about": "a path that names nothing",
+      "serveWebUi": true,
+      "method": "GET",
+      "path": "/nothing",
+      "requestHeaders": {},
+      "status": 404,
+      "isolated": true,
+      "allowOrigin": null
+    },
+    {
+      "about": "a method the server refuses",
+      "serveWebUi": true,
+      "method": "POST",
+      "path": "/",
+      "requestHeaders": {},
+      "status": 405,
+      "isolated": true,
+      "allowOrigin": null
+    },
+    {
+      "about": "a preflight",
+      "serveWebUi": true,
+      "method": "OPTIONS",
+      "path": "/assets/js/app.js",
+      "requestHeaders": {},
+      "status": 204,
+      "isolated": true,
+      "allowOrigin": null
+    },
+    {
+      "about": "a Host that does not name the server",
+      "serveWebUi": true,
+      "method": "GET",
+      "path": "/",
+      "requestHeaders": {
+        "Host": "attacker.example"
+      },
+      "status": 421,
+      "isolated": true,
+      "allowOrigin": null
+    },
+    {
+      "about": "a document of the dataset",
+      "serveWebUi": true,
+      "method": "GET",
+      "path": "/_cellucid/health",
+      "requestHeaders": {},
+      "status": 200,
+      "isolated": false,
+      "allowOrigin": null
+    },
+    {
+      "about": "a document's headers alone",
+      "serveWebUi": true,
+      "method": "HEAD",
+      "path": "/_cellucid/health",
+      "requestHeaders": {},
+      "status": 200,
+      "isolated": false,
+      "allowOrigin": null
+    },
+    {
+      "about": "the dataset list read from the hosted app's origin",
+      "serveWebUi": true,
+      "method": "GET",
+      "path": "/_cellucid/datasets",
+      "requestHeaders": {
+        "Origin": "https://www.cellucid.com"
+      },
+      "status": 200,
+      "isolated": false,
+      "allowOrigin": "https://www.cellucid.com"
+    },
+    {
+      "about": "the dataset list read from another site",
+      "serveWebUi": true,
+      "method": "GET",
+      "path": "/_cellucid/datasets",
+      "requestHeaders": {
+        "Origin": "https://attacker.example"
+      },
+      "status": 200,
+      "isolated": false,
+      "allowOrigin": null
+    },
+    {
+      "about": "the server's description",
+      "serveWebUi": true,
+      "method": "GET",
+      "path": "/_cellucid/info",
+      "requestHeaders": {},
+      "status": 200,
+      "isolated": false,
+      "allowOrigin": null
+    },
+    {
+      "about": "the viewer channel's description",
+      "serveWebUi": true,
+      "method": "GET",
+      "path": "/_cellucid/protocol",
+      "requestHeaders": {},
+      "status": 200,
+      "isolated": false,
+      "allowOrigin": null
+    },
+    {
+      "about": "a key of the store",
+      "serveWebUi": true,
+      "method": "GET",
+      "path": "{store}.zmetadata",
+      "requestHeaders": {},
+      "status": 200,
+      "isolated": false,
+      "allowOrigin": null
+    },
+    {
+      "about": "a key of the store read from the hosted app's origin",
+      "serveWebUi": true,
+      "method": "GET",
+      "path": "{store}.zmetadata",
+      "requestHeaders": {
+        "Origin": "https://www.cellucid.com"
+      },
+      "status": 200,
+      "isolated": false,
+      "allowOrigin": "https://www.cellucid.com"
+    },
+    {
+      "about": "a key's headers alone",
+      "serveWebUi": true,
+      "method": "HEAD",
+      "path": "{store}.zmetadata",
+      "requestHeaders": {},
+      "status": 200,
+      "isolated": false,
+      "allowOrigin": null
+    },
+    {
+      "about": "a part of a key",
+      "serveWebUi": true,
+      "method": "GET",
+      "path": "{store}.zmetadata",
+      "requestHeaders": {
+        "Range": "bytes=0-0"
+      },
+      "status": 206,
+      "isolated": false,
+      "allowOrigin": null
+    },
+    {
+      "about": "a part the key does not have",
+      "serveWebUi": true,
+      "method": "GET",
+      "path": "{store}.zmetadata",
+      "requestHeaders": {
+        "Range": "bytes=999999999-"
+      },
+      "status": 416,
+      "isolated": false,
+      "allowOrigin": null
+    },
+    {
+      "about": "a key the store does not have",
+      "serveWebUi": true,
+      "method": "GET",
+      "path": "{store}no/such/key",
+      "requestHeaders": {},
+      "status": 404,
+      "isolated": false,
+      "allowOrigin": null
+    },
+    {
+      "about": "a route the server does not have",
+      "serveWebUi": true,
+      "method": "GET",
+      "path": "/_cellucid/nothing",
+      "requestHeaders": {},
+      "status": 404,
+      "isolated": false,
+      "allowOrigin": null
+    },
+    {
+      "about": "a document reached through a doubled slash",
+      "serveWebUi": true,
+      "method": "GET",
+      "path": "//_cellucid/health",
+      "requestHeaders": {},
+      "status": 200,
+      "isolated": false,
+      "allowOrigin": null
+    },
+    {
+      "about": "the viewer channel asked for without an upgrade",
+      "serveWebUi": true,
+      "method": "GET",
+      "path": "/_cellucid/ws",
+      "requestHeaders": {},
+      "status": 426,
+      "isolated": false,
+      "allowOrigin": null
+    },
+    {
+      "about": "a method the server refuses, on a route of its own",
+      "serveWebUi": true,
+      "method": "POST",
+      "path": "/_cellucid/health",
+      "requestHeaders": {},
+      "status": 405,
+      "isolated": false,
+      "allowOrigin": null
+    },
+    {
+      "about": "a preflight of a route of its own",
+      "serveWebUi": true,
+      "method": "OPTIONS",
+      "path": "/_cellucid/datasets",
+      "requestHeaders": {
+        "Origin": "https://www.cellucid.com"
+      },
+      "status": 204,
+      "isolated": false,
+      "allowOrigin": "https://www.cellucid.com"
+    },
+    {
+      "about": "a Host that does not name the server, on a route of its own",
+      "serveWebUi": true,
+      "method": "GET",
+      "path": "/_cellucid/health",
+      "requestHeaders": {
+        "Host": "attacker.example"
+      },
+      "status": 421,
+      "isolated": false,
+      "allowOrigin": null
+    },
+    {
+      "about": "the page of a server without the web app",
+      "serveWebUi": false,
+      "method": "GET",
+      "path": "/",
+      "requestHeaders": {},
+      "status": 503,
+      "isolated": false,
+      "allowOrigin": null
+    },
+    {
+      "about": "its headers alone",
+      "serveWebUi": false,
+      "method": "HEAD",
+      "path": "/",
+      "requestHeaders": {},
+      "status": 503,
+      "isolated": false,
+      "allowOrigin": null
+    },
+    {
+      "about": "a file of the app asked of a server without it",
+      "serveWebUi": false,
+      "method": "GET",
+      "path": "/assets/js/app.js",
+      "requestHeaders": {},
+      "status": 404,
+      "isolated": false,
+      "allowOrigin": null
+    },
+    {
+      "about": "a document of the dataset",
+      "serveWebUi": false,
+      "method": "GET",
+      "path": "/_cellucid/health",
+      "requestHeaders": {},
+      "status": 200,
+      "isolated": false,
+      "allowOrigin": null
+    },
+    {
+      "about": "a key of the store read from the hosted app's origin",
+      "serveWebUi": false,
+      "method": "GET",
+      "path": "{store}.zmetadata",
+      "requestHeaders": {
+        "Origin": "https://www.cellucid.com"
+      },
+      "status": 200,
+      "isolated": false,
+      "allowOrigin": "https://www.cellucid.com"
+    }
+  ]
+}
