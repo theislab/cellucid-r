@@ -185,6 +185,36 @@ test_that("push sends the field.push action at once; gene sets, subsets and sele
                                            cells = c(1, 4), values = c(-1, 2.5)))
   expect_identical(vapply(frame$json$arrays, function(array) array$type, ""), c("uint32", "float32"))
   expect_error(cellucid_push(viewer, c(nope = 1), key = "x"), "not cells of the viewer's dataset")
+
+  # An embedding: rows named by cell, in another order; ascending by original position, float32 rows.
+  rows <- rbind(c(1, 2), c(3, NA))
+  rownames(rows) <- colnames(object)[c(5, 2)]
+  embedding <- cellucid_push_embedding(viewer, rows, key = "X_some")
+  frame <- ws_receive(client)
+  expect_identical(frame$opcode, 2L)
+  expect_identical(frame$json$action, "embedding.push")
+  expect_identical(frame$json$requestId, embedding$id)
+  expect_identical(frame$json$params[c("key", "n_obs", "cells", "dimensions")],
+                   list(key = "X_some", n_obs = as.integer(n), cells = c(1, 4), dimensions = 2L))
+  expect_identical(frame$json$params$values, c(3, NaN, 1, 2))
+  expect_identical(vapply(frame$json$arrays, function(array) array$type, ""), c("uint32", "float32"))
+  expect_error(cellucid_push_embedding(viewer, matrix(0, n, 4), key = "X_wide"), "2 or 3 coordinates")
+  expect_error(cellucid_push_embedding(viewer, matrix(0, n - 1, 2), key = "X_short"), "one per cell in order")
+  expect_error(cellucid_push_embedding(viewer, matrix(Inf, n, 2), key = "X_inf"), "holds an infinity")
+
+  # A graph: every cell in order, compressed rows, stored zeros left out.
+  ring <- Matrix::sparseMatrix(i = c(seq_len(n), seq_len(n)), j = c(c(2:n, 1), c(n, seq_len(n - 1))), x = 0.5, dims = c(n, n))
+  graph <- cellucid_push_graph(viewer, ring, key = "ring")
+  frame <- ws_receive(client)
+  expect_identical(frame$json$action, "graph.push")
+  expect_identical(frame$json$requestId, graph$id)
+  expect_identical(frame$json$params$key, "ring")
+  expect_null(frame$json$params$cells)
+  expect_identical(frame$json$params$indptr, as.double(2 * (0:n)))
+  expect_identical(frame$json$params$indices[1:2], c(1, n - 1))
+  expect_identical(unique(frame$json$params$data), 0.5)
+  expect_identical(vapply(frame$json$arrays, function(array) array$type, ""), c("uint32", "uint32", "float32"))
+  expect_error(cellucid_push_graph(viewer, matrix(0, 2, 3), key = "bad"), "a row and a column a cell")
   cellucid_gene_set_save(viewer, "T cells", c("CD3E", "CD3D"))
   expect_identical(ws_receive(client)$json$params, list(name = "T cells", genes = list("CD3E", "CD3D")))
 

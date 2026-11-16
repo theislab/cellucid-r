@@ -9,6 +9,60 @@ the same version. Stores written by `cellucid_prepare()` and sessions saved
 
 ## The R package
 
+- **`cellucid_apply_session()` writes what Compute made in the viewer.** A
+  session names the results of the computations its dataset was shown with
+  (neighbors, UMAP, Leiden clusters) and carries their values when it was
+  saved with them (Share: Results, and Intermediates for a neighbor graph).
+  Each element the file carries is one row of the plan (`kind` `"computed"`,
+  named `slot/key`) and is written where `cellucid_view()` reads that kind
+  of data from: a clustering as a factor column, an embedding `X_<name>` as
+  a Seurat reduction or a `reducedDim`, a graph as a Seurat `Graph` or a
+  `colPair`, a record (`neighbors`, `umap`, `leiden`) in `misc` or
+  `metadata(x)`. A cell outside the cells a result was computed on is `NA`
+  in a column, a row of `NaN` in an embedding, and has no edge. Elements are
+  written by structure from one table shared with the web app and
+  cellucid-python (`inst/computed_structures.json`), never by method, and no
+  method is computed in R: a result the file holds as its recipe only is
+  `"not-applied"`, with how to get its values. An embedding or a graph
+  `cellucid_push_embedding()` or `cellucid_push_graph()` gave the viewer is
+  always in the session with its values and is written the same way. A key
+  the object holds that Cellucid did not write is never replaced. A computed column renamed or
+  relabeled in the session is, on the object. `cellucid_computed_applied()`
+  lists the results an object holds (`cellucid$computed`), each with its
+  recipe. `cellucid_read_session()` gives the carried values as
+  `session$computed`, and its `scope` the new `intermediates`.
+- A session's data mapping, or a column its state uses, that the session's
+  own computed results present is no longer asked of the object: the apply
+  writes it.
+- `cellucid_methods()` follows a computation's step with what to cite for it
+  in square brackets, and `cellucid_pseudocode()` with a `# Cite:` line, as
+  the web app's exports do.
+
+- **`cellucid_push_embedding()` and `cellucid_push_graph()` send an embedding
+  or a neighbor graph to an open viewer**, beside `cellucid_push()` for a
+  column: a matrix of 2 or 3 coordinates a cell (rows in order, or named by
+  cell), and a symmetric sparse or dense matrix over every cell. The viewer
+  keeps each as it keeps one it computed itself (listed in the data mapping,
+  shown in a view or drawn as edges, one step of the history); pushing a key
+  again replaces it, and a key the dataset's file stores, or one the viewer
+  computed, is refused. They are the viewer's `embedding.push` and
+  `graph.push` actions (`cellucid_embedding_push()`,
+  `cellucid_graph_push()`), as cellucid-python's `viewer.push_embedding()`
+  and `viewer.push_graph()` are.
+- **Compute from R.** `cellucid_compute_neighbors()`,
+  `cellucid_compute_umap()` and `cellucid_compute_leiden()` have the viewer
+  compute a neighbor graph, a UMAP and Leiden clusters in the browser (the
+  web app's `compute.*` actions, with scanpy's parameter names; nothing is
+  computed in R), with `cellucid_compute_price()`, `cellucid_compute_list()`,
+  `cellucid_compute_result()`, `cellucid_compute_remove()` and
+  `cellucid_compute_cancel()`. Their help pages say what the four parameters
+  every method has do (`cells`, `key_added`, `if_exists`, `show`) and what
+  each of a method's own options does; `cellucid_compute_umap()` takes
+  `alpha`.
+- `cellucid_stored_list()` names the hosts whose requests the viewer spaces
+  apart (`request_spacing`: each host, the spacing and when it was kept), and
+  `cellucid_stored_remove(viewer, request_spacing = "zenodo.org")` forgets
+  one host's.
 - The viewer's server sends the cross-origin isolation headers with the web
   app it serves. Every answer to a path of the app (the page, every script,
   every other file, a `HEAD`, an error) carries
@@ -452,7 +506,15 @@ the same version. Stores written by `cellucid_prepare()` and sessions saved
   with a sentence naming the web app's way in: a dropped session file now
   loads there, its dataset opened with it.
 
-The viewer of this release opens a dataset with no starting view (an object
+The viewer of this release computes: a new Compute section of its Analysis
+panel calculates a neighbor graph, a UMAP in 2 or 3 dimensions and Leiden
+clusters in the browser, from a latent space the object or file stores (a
+PCA or an integrated reduction), with scanpy's parameter names and keys and
+the same result in every browser. What is computed is colored, filtered,
+mapped and analysed like stored data, is a step of the history, travels in a
+session and is written back onto the object by `cellucid_apply_session()`.
+
+It opens a dataset with no starting view (an object
 served from R among them) colored by its best categorical field: a cell
 type, another annotation, a lineage, clusters, the tissue, a condition or the
 cell-cycle phase, never a sample, batch, id or quality flag; the analyses'

@@ -6,6 +6,7 @@
 \alias{cellucid_apply_session}
 \alias{cellucid_apply_plan}
 \alias{cellucid_history_applied}
+\alias{cellucid_computed_applied}
 \title{Apply one step of a saved Cellucid history to an object: a plan first}
 \usage{
 cellucid_apply_session(
@@ -24,6 +25,8 @@ cellucid_apply_session(
 cellucid_apply_plan(plan)
 
 cellucid_history_applied(data)
+
+cellucid_computed_applied(data)
 }
 \arguments{
 \item{data}{The Seurat, SingleCellExperiment or SummarizedExperiment object
@@ -66,12 +69,14 @@ is a request.}
 a list of \code{session_sha256}, \code{tracker}, \code{branch} and
 \code{step} (the ids chosen), \code{requires} (the obs columns and genes the
 step's state uses: \code{obs}, \code{var}) and \code{rows}, a data frame of
-one row per change, in domain order: \code{kind} (\code{"column-renamed"},
+one row per change, in domain order: \code{kind} (\code{"computed"},
+\code{"column-renamed"},
 \code{"categories-renamed"}, \code{"categories-merged"},
 \code{"field-deleted"}, \code{"user-field"}, \code{"gene-set"},
 \code{"highlight"}, \code{"column-colors"}, \code{"presentation"}),
 \code{domain}, \code{name} (the column, category or gene set it writes, or
-whose colors it writes), \code{column} (the column a category
+whose colors it writes; a computed element as \code{slot/key}:
+\code{"obsm/X_umap"}), \code{column} (the column a category
 is in), \code{from} (a list column: the old name or category), \code{cells}
 (the cells it labels), \code{status} (\code{"write"}; \code{"unchanged"}: the
 object holds it already; \code{"replace"}: an earlier apply's, with
@@ -79,7 +84,8 @@ object holds it already; \code{"replace"}: an earlier apply's, with
 sentence). Printing it shows the rows.
 
 \code{cellucid_apply_plan()}, and \code{cellucid_apply_session(dry_run =
-FALSE)}: the object with the plan written -- its labels renamed in place,
+FALSE)}: the object with the plan written -- each computed result the
+session carries the values of (see Details), its labels renamed in place,
 each user-defined field and highlight group a column of its cell metadata
 (Seurat \code{meta.data}; \code{colData}), its gene sets in
 \code{cellucid$gene_sets} (origin \code{"session"}) and as columns of the
@@ -109,6 +115,15 @@ matrices keep their values. cellucid-python's
 holds no \code{source} (where the viewer opened the dataset, which may be a
 private link); with \code{keep_session = TRUE} it keeps the whole file,
 its \code{source} included unless the file was shared without one.
+
+\code{cellucid_computed_applied()}: the computed results the object holds
+from an apply, oldest first, each a list: \code{id} (the SHA-256 of the
+result's recipe), \code{method} (the method that made it), \code{recipe}
+(everything its values depend on: the method's parameters, its inputs, the
+cells it ran on, the seed and the keys) and \code{keys} (the elements of it
+the object holds, each \code{slot/key}: \code{"obs/leiden"},
+\code{"obsm/X_umap"}). cellucid-python's
+\code{uns['cellucid']['computed']} holds the same records.
 }
 \description{
 What was made in the viewer, as it stood at one step of its history --
@@ -140,6 +155,41 @@ never replaced: its row says so and the rest applies. Presentation (filters,
 colors, views, the camera, analyses) is reported, one row per domain that
 differs from the tracker's opening, never applied. A session shared as its
 steps only (without the values they leave behind) cannot be applied.
+
+\strong{Computed results.} What Compute made in the viewer (a clustering,
+an embedding, a neighbor graph, the record of each) is written when the
+session file carries its values: one row an element, \code{kind}
+\code{"computed"}, before every other row, so a computed column renamed,
+relabeled or recolored in the session is, on the object. No method is
+computed here. An element is written by its structure, from one table the
+web app, cellucid-python and this package share
+(\code{computed_structures.json}), where \code{\link{cellucid_view}()}
+reads that kind of data from, so the object shows again as the session
+showed it: a clustering as a factor column of the cell metadata, an
+embedding \code{X_<name>} as the reduction \code{<name>} of a Seurat
+object or the \code{reducedDim} \code{<name>} of a SingleCellExperiment, a
+graph as a \code{Graph} in a Seurat object's \code{graphs} or a
+\code{colPair}, a record (\code{neighbors}, \code{umap}, \code{leiden})
+where the object keeps what an AnnData keeps in \code{uns} (Seurat
+\code{misc}; \code{metadata(x)}). A cell outside the cells a result was
+computed on is \code{NA} in a column, a row of \code{NaN} in an embedding,
+and has no edge in a graph. A SummarizedExperiment and a data frame hold no
+embedding and no graph: those rows are \code{"not-applied"} and say so. An embedding or a graph \code{\link{cellucid_push_embedding}()} or
+\code{\link{cellucid_push_graph}()} gave the viewer is always in the session
+with its values and is written the same way; one the saving browser no longer
+held is \code{"not-applied"}: push it again. A
+key the object already holds that Cellucid did not write is never replaced;
+one an earlier apply wrote from another result is replaced only with
+\code{overwrite = TRUE}; one from the same result is \code{"unchanged"}. A
+result the session holds as its recipe only (saved with Results or
+Intermediates set to compute again on open, or not in the browser that
+saved it) is \code{"not-applied"}, and its note says how to get its values:
+Cellucid computes it again when they are first needed, and the session
+saved with them (the Share dialog's Results or Intermediates set to Include)
+applies.
+A key of the session's data mapping, or a column its state uses, that the
+session's own computed results present is not asked of the object before
+the apply writes it.
 
 A highlight group's column is
 \code{cellucid_highlight__<page>__<group>}, from the page's name and the

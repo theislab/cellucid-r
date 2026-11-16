@@ -14,7 +14,13 @@
 #                                 datasetFingerprint, source, requires,
 #                                 chrome (page chrome outside the history),
 #                                 cells? (a subsample), genes? (a gene
-#                                 sample), activeTracker, trackers (each the
+#                                 sample), computed (the computed results
+#                                 its values name: each with its scope and
+#                                 its elements, and, when the file carries
+#                                 their values, each element's literals and
+#                                 its arrays as digests of array chunks on
+#                                 the scope's rows; scopes: the cells of
+#                                 each scope), activeTracker, trackers (each the
 #                                 model's Tracker, its steps, journal and
 #                                 conversations as chunk ids), chunks
 #   [u32 LE, chunk bytes] ...     one frame per chunk, in the manifest's
@@ -449,13 +455,26 @@
   value
 }
 
+# A manifest with what a file may leave out, as every file written before
+# these existed does: it names no computed result, and what was computed on
+# the way to a result is computed again.
+.session_manifest_whole <- function(manifest) {
+  if (!("computed" %in% names(manifest))) {
+    manifest$computed <- list(results = list(), scopes = structure(list(), names = character()))
+  }
+  if (.is_json_object(manifest$scope) && !("intermediates" %in% names(manifest$scope))) {
+    manifest$scope$intermediates <- "recompute"
+  }
+  manifest
+}
+
 # A whole format-4 manifest, checked before any chunk is read; returns the
 # dataset's fingerprint, its mapping in canonical form.
 .validate_history_manifest <- function(manifest) {
   if (!.is_json_object(manifest)) .session_damaged("its manifest must be a record.")
   header <- c("createdAt", "app", "actions", "scope", "datasetFingerprint", "source", "requires", "chrome",
               if ("cells" %in% names(manifest)) "cells", if ("genes" %in% names(manifest)) "genes")
-  .require_session_keys(manifest, c(header, "activeTracker", "trackers", "chunks"), "its manifest")
+  .require_session_keys(manifest, c(header, "computed", "activeTracker", "trackers", "chunks"), "its manifest")
   .session_model_record("AppStamp", manifest$app, "session.app")
   if (!.is_json_array(manifest$actions)) .session_damaged("session.actions must be a list.")
   for (at in seq_along(manifest$actions)) .session_model_record("ActionStamp", manifest$actions[[at]], paste0("session.actions[", at - 1L, "]"))
@@ -494,6 +513,27 @@
   }
   digests <- vapply(manifest$chunks[kinds == "array"], function(entry) entry$digest, "")
   if (anyDuplicated(digests)) .session_damaged("it stores one array twice.")
+  # What it says of its computed results: the model's ComputedCarried, every
+  # array it names a chunk of the file, the cells of each scope a
+  # Uint32Array among the first chunks (what a restore mounts on).
+  computed <- .session_model_record("ComputedCarried", manifest$computed, "session.computed")
+  eager_arrays <- vapply(manifest$chunks[kinds == "array" & priorities == "eager"], function(entry) entry$digest, "")
+  for (scope_name in names(computed$scopes)) {
+    digest <- computed$scopes[[scope_name]]
+    if (!grepl("^[0-9a-f]{16}$", scope_name) || !.is_json_string(digest) || !digest %in% eager_arrays ||
+        !identical(.parse_array_digest(digest)$type, "Uint32Array")) {
+      .session_damaged("the cells of a scope its computed results name are not a Uint32Array among its first chunks.")
+    }
+  }
+  for (result in computed$results) {
+    for (element in result$elements) {
+      for (digest in element$arrays) {
+        if (!.is_json_string(digest) || !digest %in% digests) {
+          .session_damaged("its computed result ", substr(result$id, 1L, 12L), "... names an array the file does not hold.")
+        }
+      }
+    }
+  }
   if (identical(scope$content, "steps")) {
     if (any(kinds == "values")) .session_damaged("it was shared as its steps only (scope.content), and holds values.")
   } else if (!any(kinds == "values" & priorities == "eager")) {
@@ -771,6 +811,7 @@ cellucid_read_session <- function(path) {
 .read_session_body <- function(file, bytes, size, at, manifest) {
   if (!.is_json_object(manifest)) .abort("Invalid session file (manifest must be a JSON object).")
   if (!.is_json_array(manifest$chunks)) .abort("Invalid session file (manifest.chunks must be an array).")
+  manifest <- .session_manifest_whole(manifest)
   fingerprint <- .validate_history_manifest(manifest)
   scope <- manifest$scope
 
@@ -870,6 +911,11 @@ cellucid_read_session <- function(path) {
   # While the values the active head shows are walked, a part or an array
   # only the lazy chunks hold is refused: the web app shows the head from the
   # eager chunks alone.
+  # The arrays the computed results name are theirs, whatever else names them.
+  for (digest in unlist(manifest$computed$scopes)) assign(digest, TRUE, envir = referenced_arrays)
+  for (result in manifest$computed$results) {
+    for (element in result$elements) for (digest in unlist(element$arrays)) assign(digest, TRUE, envir = referenced_arrays)
+  }
   eager_only <- FALSE
   part_lengths <- new.env(parent = emptyenv())
   visiting <- new.env(parent = emptyenv())
@@ -1005,7 +1051,8 @@ cellucid_read_session <- function(path) {
   session_record <- list(
     createdAt = manifest$createdAt, app = manifest$app, actions = manifest$actions, scope = scope,
     datasetFingerprint = manifest$datasetFingerprint, source = manifest$source, requires = manifest$requires,
-    cells = manifest$cells, genes = manifest$genes, activeTracker = manifest$activeTracker, trackers = trackers
+    cells = manifest$cells, genes = manifest$genes, computed = manifest$computed,
+    activeTracker = manifest$activeTracker, trackers = trackers
   )
   # cells and genes are present (null when absent), as the model reads a session.
   session_record["cells"] <- list(manifest$cells)
@@ -1049,6 +1096,7 @@ cellucid_read_session <- function(path) {
 
   cells <- if (is.null(manifest$cells)) NULL else .session_cells(manifest$cells, fingerprint$cellCount)
   genes <- if (is.null(manifest$genes)) NULL else .session_genes(manifest$genes, fingerprint$cellCount)
+  computed <- .session_computed(manifest$computed, arrays, if (is.null(cells)) fingerprint$cellCount else cells$spec$nObs)
   facts <- list(
     name = fingerprint$name,
     cells = if (is.null(cells)) fingerprint$cellCount else cells$spec$nObs,
@@ -1079,11 +1127,63 @@ cellucid_read_session <- function(path) {
       chrome = manifest$chrome,
       cells = cells,
       genes = genes,
+      # The computed results its states name, by id, with the values the file carries of them.
+      computed = computed,
       active_tracker = manifest$activeTracker,
       trackers = built
     ),
     class = "cellucid_session"
   )
+}
+
+# The computed results a file names, by id: list(id, cells, elements). `cells`
+# is the scope it was computed on, ascending 0-based original positions
+# (NULL: every cell), checked against the digest that names it; `elements`,
+# when the file carries its values, is each element by its name (slot/key):
+# list(slot, key, modality, role, literals, parts), `parts` its arrays (plain
+# vectors, each with its JavaScript type as the attribute "cellucid_array")
+# on those cells' rows. NULL elements: the file holds its recipe only.
+.session_literals <- function(value) {
+  if (!is.list(value)) return(value)
+  if (identical(names(value), "$number")) {
+    if (!.is_json_string(value[[1L]]) || !value[[1L]] %in% names(.session_special_numbers)) {
+      .session_damaged("a computed element names a number that is none.")
+    }
+    return(.session_special_numbers[[value[[1L]]]])
+  }
+  lapply(value, .session_literals)
+}
+
+.computed_element_name <- function(slot, key, modality = NULL) {
+  if (is.null(modality)) paste0(slot, "/", key) else paste0(modality, ":", slot, "/", key)
+}
+
+.session_computed <- function(carried, arrays, n_cells) {
+  scopes <- list()
+  for (name in names(carried$scopes)) {
+    cells <- as.vector(get(carried$scopes[[name]], envir = arrays))
+    ascending <- length(cells) > 0L && !is.unsorted(cells, strictly = TRUE) && cells[[length(cells)]] < n_cells
+    if (!ascending || !identical(.subsample_digest(n_cells, cells), name)) {
+      .session_damaged("the cells of the scope ", name, " are not the cells its digest names.")
+    }
+    scopes[[name]] <- cells
+  }
+  out <- list()
+  for (result in carried$results) {
+    elements <- NULL
+    if (!is.null(result$elements[[1L]]$arrays)) {
+      elements <- list()
+      for (element in result$elements) {
+        elements[[.computed_element_name(element$slot, element$key, element$modality)]] <- list(
+          slot = element$slot, key = element$key, modality = element$modality, role = element$role,
+          literals = .session_literals(element$literals),
+          parts = lapply(element$arrays, function(digest) get(digest, envir = arrays))
+        )
+      }
+    }
+    out[[result$id]] <- list(id = result$id, cells = if (is.null(result$scope)) NULL else scopes[[result$scope]], elements = elements)
+  }
+  out
 }
 
 # --- What a session holds ----------------------------------------------------------

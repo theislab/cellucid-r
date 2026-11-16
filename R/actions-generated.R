@@ -506,6 +506,90 @@ cellucid_color_continuous_zero_gray <- function(viewer, field, enabled) {
   .act(viewer, "color.continuous.zero-gray", params, "cellucid_color_continuous_zero_gray()")
 }
 
+# compute.cancel: Stop a computation
+cellucid_compute_cancel <- function(viewer, run = NULL) {
+  params <- list()
+  if (!missing(run)) params["run"] <- list(run)
+  .act(viewer, "compute.cancel", params, "cellucid_compute_cancel()")
+}
+
+# compute.leiden: Compute Leiden clusters
+cellucid_compute_leiden <- function(viewer, cells = "all", graph = NULL, if_exists = "replace", key_added = NULL, n_iterations = 2, random_state = 0, resolution = 1, show = FALSE) {
+  params <- list()
+  if (!missing(cells)) params["cells"] <- list(cells)
+  if (!missing(graph)) params["graph"] <- list(graph)
+  if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
+  if (!missing(key_added)) params["key_added"] <- list(key_added)
+  if (!missing(n_iterations)) params["n_iterations"] <- list(n_iterations)
+  if (!missing(random_state)) params["random_state"] <- list(random_state)
+  if (!missing(resolution)) params["resolution"] <- list(resolution)
+  if (!missing(show)) params["show"] <- list(show)
+  .act(viewer, "compute.leiden", params, "cellucid_compute_leiden()")
+}
+
+# compute.list: List the computed results
+cellucid_compute_list <- function(viewer) {
+  params <- list()
+  .act(viewer, "compute.list", params, "cellucid_compute_list()")
+}
+
+# compute.neighbors: Compute neighbors
+cellucid_compute_neighbors <- function(viewer, cells = "all", if_exists = "replace", key_added = NULL, n_neighbors = 15, n_pcs = NULL, random_state = 0, show = FALSE, use_rep = NULL) {
+  params <- list()
+  if (!missing(cells)) params["cells"] <- list(cells)
+  if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
+  if (!missing(key_added)) params["key_added"] <- list(key_added)
+  if (!missing(n_neighbors)) params["n_neighbors"] <- list(n_neighbors)
+  if (!missing(n_pcs)) params["n_pcs"] <- list(n_pcs)
+  if (!missing(random_state)) params["random_state"] <- list(random_state)
+  if (!missing(show)) params["show"] <- list(show)
+  if (!missing(use_rep)) params["use_rep"] <- list(use_rep)
+  .act(viewer, "compute.neighbors", params, "cellucid_compute_neighbors()")
+}
+
+# compute.price: Price a computation
+cellucid_compute_price <- function(viewer, method, cells = "all", options) {
+  if (missing(method)) .missing_action_param("cellucid_compute_price", "method")
+  params <- list(method = method)
+  if (!missing(cells)) params["cells"] <- list(cells)
+  if (!missing(options)) params["options"] <- list(options)
+  .act(viewer, "compute.price", params, "cellucid_compute_price()")
+}
+
+# compute.remove: Remove a computed result
+cellucid_compute_remove <- function(viewer, result, with_dependents = FALSE) {
+  if (missing(result)) .missing_action_param("cellucid_compute_remove", "result")
+  params <- list(result = result)
+  if (!missing(with_dependents)) params["with_dependents"] <- list(with_dependents)
+  .act(viewer, "compute.remove", params, "cellucid_compute_remove()")
+}
+
+# compute.result: Read a computed result
+cellucid_compute_result <- function(viewer, result) {
+  if (missing(result)) .missing_action_param("cellucid_compute_result", "result")
+  params <- list(result = result)
+  .act(viewer, "compute.result", params, "cellucid_compute_result()")
+}
+
+# compute.umap: Compute UMAP
+cellucid_compute_umap <- function(viewer, alpha = 1, cells = "all", gamma = 1, graph = NULL, if_exists = "replace", key_added = NULL, maxiter = 300, min_dist = 0.5, n_components = 2, negative_sample_rate = 5, random_state = 0, show = FALSE, spread = 1) {
+  params <- list()
+  if (!missing(alpha)) params["alpha"] <- list(alpha)
+  if (!missing(cells)) params["cells"] <- list(cells)
+  if (!missing(gamma)) params["gamma"] <- list(gamma)
+  if (!missing(graph)) params["graph"] <- list(graph)
+  if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
+  if (!missing(key_added)) params["key_added"] <- list(key_added)
+  if (!missing(maxiter)) params["maxiter"] <- list(maxiter)
+  if (!missing(min_dist)) params["min_dist"] <- list(min_dist)
+  if (!missing(n_components)) params["n_components"] <- list(n_components)
+  if (!missing(negative_sample_rate)) params["negative_sample_rate"] <- list(negative_sample_rate)
+  if (!missing(random_state)) params["random_state"] <- list(random_state)
+  if (!missing(show)) params["show"] <- list(show)
+  if (!missing(spread)) params["spread"] <- list(spread)
+  .act(viewer, "compute.umap", params, "cellucid_compute_umap()")
+}
+
 # dataset.open: Open a dataset
 cellucid_dataset_open <- function(viewer, name, allocation = "proportional", count, embedding, field, fraction, kind = "any", method = NULL, seed = NULL) {
   if (missing(name)) .missing_action_param("cellucid_dataset_open", "name")
@@ -543,6 +627,18 @@ cellucid_datasets_list <- function(viewer) {
 cellucid_display_reset <- function(viewer) {
   params <- list()
   .act(viewer, "display.reset", params, "cellucid_display_reset()")
+}
+
+# embedding.push: Add an embedding
+cellucid_embedding_push <- function(viewer, key, n_obs, cells, dimensions, values, show = FALSE) {
+  if (missing(key)) .missing_action_param("cellucid_embedding_push", "key")
+  if (missing(n_obs)) .missing_action_param("cellucid_embedding_push", "n_obs")
+  if (missing(cells)) .missing_action_param("cellucid_embedding_push", "cells")
+  if (missing(dimensions)) .missing_action_param("cellucid_embedding_push", "dimensions")
+  if (missing(values)) .missing_action_param("cellucid_embedding_push", "values")
+  params <- list(key = key, n_obs = n_obs, cells = cells, dimensions = dimensions, values = values)
+  if (!missing(show)) params["show"] <- list(show)
+  .act(viewer, "embedding.push", params, "cellucid_embedding_push()")
 }
 
 # expression.transform.set: Set the expression values
@@ -815,6 +911,19 @@ cellucid_genes_search <- function(viewer, limit = 20, names, query) {
   if (!missing(names)) params["names"] <- list(names)
   if (!missing(query)) params["query"] <- list(query)
   .act(viewer, "genes.search", params, "cellucid_genes_search()")
+}
+
+# graph.push: Add a neighbor graph
+cellucid_graph_push <- function(viewer, key, n_obs, cells, indptr, indices, data, show = FALSE) {
+  if (missing(key)) .missing_action_param("cellucid_graph_push", "key")
+  if (missing(n_obs)) .missing_action_param("cellucid_graph_push", "n_obs")
+  if (missing(cells)) .missing_action_param("cellucid_graph_push", "cells")
+  if (missing(indptr)) .missing_action_param("cellucid_graph_push", "indptr")
+  if (missing(indices)) .missing_action_param("cellucid_graph_push", "indices")
+  if (missing(data)) .missing_action_param("cellucid_graph_push", "data")
+  params <- list(key = key, n_obs = n_obs, cells = cells, indptr = indptr, indices = indices, data = data)
+  if (!missing(show)) params["show"] <- list(show)
+  .act(viewer, "graph.push", params, "cellucid_graph_push()")
 }
 
 # highlight.category: Highlight categories
@@ -1239,12 +1348,13 @@ cellucid_history_search <- function(viewer, bookmarked, by, domain, flagged, has
 }
 
 # history.share: Share the history as a file
-cellucid_history_share <- function(viewer, chats = FALSE, content = "history", file, include, journal = FALSE, notes = TRUE, results = "include", source = "full", times) {
+cellucid_history_share <- function(viewer, chats = FALSE, content = "history", file, include, intermediates = "recompute", journal = FALSE, notes = TRUE, results = "include", source = "full", times) {
   params <- list()
   if (!missing(chats)) params["chats"] <- list(chats)
   if (!missing(content)) params["content"] <- list(content)
   if (!missing(file)) params["file"] <- list(file)
   if (!missing(include)) params["include"] <- list(include)
+  if (!missing(intermediates)) params["intermediates"] <- list(intermediates)
   if (!missing(journal)) params["journal"] <- list(journal)
   if (!missing(notes)) params["notes"] <- list(notes)
   if (!missing(results)) params["results"] <- list(results)
@@ -1477,7 +1587,7 @@ cellucid_stored_list <- function(viewer) {
 }
 
 # stored.remove: Remove what this browser keeps
-cellucid_stored_remove <- function(viewer, connection_speeds = FALSE, dataset, decoder_choices = FALSE, everything = FALSE, items, my_datasets = FALSE, saved_states = FALSE) {
+cellucid_stored_remove <- function(viewer, connection_speeds = FALSE, dataset, decoder_choices = FALSE, everything = FALSE, items, my_datasets = FALSE, request_spacing, saved_states = FALSE) {
   params <- list()
   if (!missing(connection_speeds)) params["connection_speeds"] <- list(connection_speeds)
   if (!missing(dataset)) params["dataset"] <- list(dataset)
@@ -1485,6 +1595,7 @@ cellucid_stored_remove <- function(viewer, connection_speeds = FALSE, dataset, d
   if (!missing(everything)) params["everything"] <- list(everything)
   if (!missing(items)) params["items"] <- list(items)
   if (!missing(my_datasets)) params["my_datasets"] <- list(my_datasets)
+  if (!missing(request_spacing)) params["request_spacing"] <- list(request_spacing)
   if (!missing(saved_states)) params["saved_states"] <- list(saved_states)
   .act(viewer, "stored.remove", params, "cellucid_stored_remove()")
 }

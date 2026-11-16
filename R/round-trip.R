@@ -966,6 +966,58 @@ cellucid_gene_sets <- function(viewer, symbols = FALSE) {
        values = .typed_array(as.double(values), "float32"))
 }
 
+# The embedding.push parameters of one embedding: a matrix of one row of 2 or 3
+# coordinates per cell in order, or one with row names that name the viewer's
+# cells (some or all; a cell not named has no position). Rows go one after
+# another as float32, NaN for a coordinate that is NA.
+.embedding_push_params <- function(values, key, n, cell_names) {
+  if (is.data.frame(values)) values <- as.matrix(values)
+  if (!is.matrix(values) || !is.numeric(values)) {
+    .abort("Push an embedding as a numeric matrix: one row of 2 or 3 coordinates per cell.")
+  }
+  if (!ncol(values) %in% c(2L, 3L)) .abort("An embedding has 2 or 3 coordinates a cell; this one has ", ncol(values), ".")
+  cells <- NULL
+  given <- rownames(values)
+  if (!is.null(given) && !is.null(cell_names) && !identical(given, cell_names)) {
+    positions <- match(given, cell_names)
+    if (anyNA(positions)) {
+      .abort(sum(is.na(positions)), " of the embedding's row names are not cells of the viewer's dataset (first: '",
+             given[is.na(positions)][[1L]], "').")
+    }
+    if (anyDuplicated(positions)) .abort("The embedding names a cell twice.")
+    order_of <- order(positions)
+    values <- values[order_of, , drop = FALSE]
+    cells <- positions[order_of] - 1
+    if (length(cells) == n) cells <- NULL
+  } else if (!is.null(n) && nrow(values) != n) {
+    .abort("The embedding has ", nrow(values), " ", .plural(nrow(values), "row"), " for the viewer's ", n, " ", .plural(n, "cell"),
+           "; give one per cell in order, or name the rows by cell.")
+  }
+  if (any(is.infinite(values))) .abort("The embedding holds an infinity; the viewer takes finite coordinates (NA for no position).")
+  rows <- as.double(t(values))
+  rows[is.na(rows)] <- NaN
+  list(key = key, n_obs = n %||% nrow(values), cells = if (is.null(cells)) NULL else .typed_array(cells, "uint32"),
+       dimensions = ncol(values), values = .typed_array(rows, "float32"))
+}
+
+# The graph.push parameters of one neighbor graph over every cell in order: a
+# sparse or dense square matrix, in compressed rows (the columns of its
+# transpose), stored zeros left out, uint32 row starts and neighbors and
+# float32 weights. The viewer checks the rest (symmetric, weights finite and
+# not negative).
+.graph_push_params <- function(graph, key, n) {
+  matrix <- tryCatch(methods::as(methods::as(methods::as(graph, "dMatrix"), "generalMatrix"), "CsparseMatrix"),
+                     error = function(error) NULL)
+  if (is.null(matrix)) .abort("Push a neighbor graph as a sparse or dense square matrix (a Seurat Graph, a dgCMatrix).")
+  if (nrow(matrix) != ncol(matrix) || (!is.null(n) && nrow(matrix) != n)) {
+    .abort("The graph is ", nrow(matrix), " by ", ncol(matrix), " and the viewer's dataset has ", n %||% nrow(matrix), " ",
+           .plural(n %||% nrow(matrix), "cell"), ": a neighbor graph has a row and a column a cell.")
+  }
+  rows <- Matrix::drop0(Matrix::t(matrix))
+  list(key = key, n_obs = nrow(matrix), cells = NULL, indptr = .typed_array(as.double(rows@p), "uint32"),
+       indices = .typed_array(as.double(rows@i), "uint32"), data = .typed_array(as.double(rows@x), "float32"))
+}
+
 # The cells of the dataset this viewer serves: read by R, or reported by the
 # viewer (its ready event); NULL before either.
 .dataset_cell_count <- function(viewer) viewer$n_cells %||% viewer$ready$n_obs
@@ -979,4 +1031,23 @@ cellucid_push <- function(viewer, values, key = NULL) {
   key <- .validate_required_string(trimws(key), "key")
   .act(viewer, "field.push", .field_push_params(values, key, .dataset_cell_count(viewer), viewer$cell_names),
        "cellucid_push()")
+}
+
+# An embedding computed in R (a t-SNE, a UMAP with other parameters) as the
+# viewer's embedding.push action, and a neighbor graph as its graph.push
+# action: the viewer keeps each as it keeps one it computed. Sent at once (or
+# when the viewer's channel opens). Help page: man/cellucid_push_embedding.Rd.
+cellucid_push_embedding <- function(viewer, values, key) {
+  .require_viewer(viewer)
+  if (missing(key) || is.null(key)) .abort("Name the embedding in the viewer: key = \"X_tsne\".")
+  key <- .validate_required_string(trimws(key), "key")
+  .act(viewer, "embedding.push", .embedding_push_params(values, key, .dataset_cell_count(viewer), viewer$cell_names),
+       "cellucid_push_embedding()")
+}
+
+cellucid_push_graph <- function(viewer, graph, key) {
+  .require_viewer(viewer)
+  if (missing(key) || is.null(key)) .abort("Name the graph in the viewer: key = \"connectivities\".")
+  key <- .validate_required_string(trimws(key), "key")
+  .act(viewer, "graph.push", .graph_push_params(graph, key, .dataset_cell_count(viewer)), "cellucid_push_graph()")
 }

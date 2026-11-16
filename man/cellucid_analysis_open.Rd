@@ -9,7 +9,7 @@ cellucid_analysis_open(viewer, analysis, window = FALSE)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
-\item{analysis}{The analysis: markers (marker genes), differential (differential expression), dotplot, signature (gene signature), composition, quick, detailed, correlation. One of \code{"markers"}, \code{"differential"}, \code{"dotplot"}, \code{"signature"}, \code{"composition"}, \code{"quick"}, \code{"detailed"}, \code{"correlation"}. Required.}
+\item{analysis}{The analysis: markers (marker genes), differential (differential expression), dotplot, signature (gene signature), composition, quick, detailed, correlation. Or a row of Compute: neighbors (neighbors and embeddings), clustering (clustering), computed (what was computed). One of \code{"markers"}, \code{"differential"}, \code{"dotplot"}, \code{"signature"}, \code{"composition"}, \code{"quick"}, \code{"detailed"}, \code{"correlation"}, \code{"neighbors"}, \code{"clustering"}, \code{"computed"}. Required.}
 \item{window}{Open it in a new floating window. \code{TRUE} or \code{FALSE}. Default \code{FALSE}, the viewer's own.}
 }
 \value{
@@ -17,7 +17,7 @@ A \code{cellucid_action_request}, at once and invisibly: the action is sent now,
 \code{\link{cellucid_action_result}(request)} returns its outcome (what it did, as names, counts and ids), or \code{NULL} when it had nothing to report; \code{request$step} is the history step it made.
 }
 \description{
-Show an analysis in the Analysis panel, or open it in a new floating window with the panel's settings.
+Show an analysis or a row of Compute in the Analysis panel, or open an analysis in a new floating window with the panel's settings.
 }
 \details{
 The viewer's action \code{analysis.open} (Analysis). It changes the viewer's state: one step of the viewer's history, labeled as R's, undone like any other. The state it can change: \code{analysis}, \code{layout}.

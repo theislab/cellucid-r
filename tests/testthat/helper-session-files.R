@@ -23,7 +23,7 @@ json_object <- function(...) {
   out
 }
 
-session_array_sizes <- c(Uint8Array = 1L, Uint16Array = 2L, Uint32Array = 4L, Float32Array = 4L, Float64Array = 8L)
+session_array_sizes <- c(Int8Array = 1L, Uint8Array = 1L, Uint16Array = 2L, Int32Array = 4L, Uint32Array = 4L, Float32Array = 4L, Float64Array = 8L)
 
 # A typed array as a value holds one (Uint32Array, Float32Array...).
 typed <- function(type, values) {
@@ -106,6 +106,7 @@ session_group <- function(group_id, label, members, kind = "lasso", enabled = TR
 session_state <- function(...) {
   out <- list(
     cells = list(open = NULL, genes = NULL),
+    computed = list(results = list(), inputs = json_object()),
     mapping = session_mapping(),
     `field-overlays` = session_overlays(),
     `gene-sets` = list(sets = list()),
@@ -262,9 +263,15 @@ session_unframe <- function(bytes) {
 # opening, by the person); a squashed step's `carried` is empty unless given. content = "steps"
 # writes the steps only (no values); "state" marks a state without its history
 # (its one tracker the root and one squashed step of cause "share").
+# `computed` lists the computed results the trackers' "computed" values name,
+# as the file carries them (manifest.computed): each list(id, cells =
+# ascending 0-based original positions or NULL for every cell, elements =
+# list(list(slot, key, role?, literals?, parts? = list(part = typed(...))))).
+# An element without parts travels as its recipe (every element of a result,
+# or none).
 session_file <- function(path, fingerprint, trackers, active = NULL, requires = list(obs = list(), var = list()),
                          cells_record = NULL, app_version = "0.9.6", content = "history", times = "exact",
-                         piece_chars = session_chunk_text_chars, codec = "auto") {
+                         piece_chars = session_chunk_text_chars, codec = "auto", computed = list(), intermediates = "recompute") {
   values <- !identical(content, "steps")
   domains <- cellucid:::.history_domains
   arrays <- new.env(parent = emptyenv())
@@ -387,6 +394,34 @@ session_file <- function(path, fingerprint, trackers, active = NULL, requires = 
       queue[[length(queue) + 1L]] <- get(name, envir = parts)
     }
   }
+  # The computed results: the cells of each scope and each carried element's arrays, among the first chunks.
+  n_cells <- if (is.null(cells_record)) fingerprint$cellCount else cells_record$spec$nObs
+  hold <- function(array) {
+    if (!exists(array$digest, envir = arrays, inherits = FALSE)) {
+      assign(array$digest, array, envir = arrays)
+      arrays$.order <- c(arrays$.order, array$digest)
+    }
+    eager_arrays <<- union(eager_arrays, array$digest)
+    array$digest
+  }
+  carried <- list(results = list(), scopes = json_object())
+  for (result in computed[order(vapply(computed, function(result) result$id, ""), method = "radix")]) {
+    scope <- NULL
+    if (!is.null(result$cells)) {
+      scope <- cellucid:::.subsample_digest(n_cells, as.double(result$cells))
+      carried$scopes[[scope]] <- hold(session_cells(result$cells))
+    }
+    entry <- list(id = result$id, scope = scope, elements = lapply(result$elements, function(element) {
+      out <- list(slot = element$slot, key = element$key, modality = NULL, role = element$role %||% "final", literals = NULL, arrays = NULL)
+      if (!is.null(element$parts)) {
+        out$literals <- element$literals
+        out$arrays <- if (length(element$parts) == 0L) json_object() else lapply(element$parts, hold)
+      }
+      out[c("slot", "key", "modality", "role", "literals", "arrays")]
+    }))
+    entry["scope"] <- list(scope)
+    carried$results[[length(carried$results) + 1L]] <- entry
+  }
   entries <- list()
   add <- function(meta, payload) entries[[length(entries) + 1L]] <<- list(meta = meta, payload = payload)
   for (index in seq_along(records)) {
@@ -436,8 +471,12 @@ session_file <- function(path, fingerprint, trackers, active = NULL, requires = 
       chrome = list(pressed = json_object())
     ),
     if (!is.null(cells_record)) list(cells = cells_record),
+    # A file says its computed results only when it names one.
+    if (length(carried$results) > 0L || length(carried$scopes) > 0L) list(computed = carried),
     list(activeTracker = active_id, trackers = lapply(records, function(record) record$manifest), chunks = metas)
   )
+  # And its intermediates only when they are included.
+  if (values && identical(intermediates, "include")) manifest$scope$intermediates <- "include"
   writeBin(session_frame(manifest, chunks), path)
   path
 }

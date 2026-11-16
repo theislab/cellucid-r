@@ -371,13 +371,13 @@ test_that("man/ and NAMESPACE are hand-written and match the code exactly", {
     "cellucid_stop", "cellucid_stop_all", "cellucid_viewers", "cellucid_act", "cellucid_action_result",
     "cellucid_on", "cellucid_off", "cellucid_selection", "cellucid_wait_event", "cellucid_wait_ready",
     "cellucid_clear_web_cache", "cellucid_debug_connection", "cellucid_apply_session", "cellucid_read_session",
-    "cellucid_apply_plan", "cellucid_history_applied", "cellucid_trackers", "cellucid_tracker", "cellucid_branches",
+    "cellucid_apply_plan", "cellucid_history_applied", "cellucid_computed_applied", "cellucid_trackers", "cellucid_tracker", "cellucid_branches",
     "cellucid_branch", "cellucid_groups", "cellucid_group", "cellucid_steps", "cellucid_step", "cellucid_step_state", "cellucid_step_diff",
     "cellucid_stale", "cellucid_notes", "cellucid_turns", "cellucid_journal", "cellucid_methods", "cellucid_pseudocode",
     "cellucid_conversations", "cellucid_turn", "cellucid_load_session", "cellucid_load_session_result",
     "cellucid_last_history_change", "cellucid_mcp",
     "cellucid_subsample_cells", "cellucid_restore_original_order", "cellucid_pull", "cellucid_results", "cellucid_subset",
-    "cellucid_gene_sets", "cellucid_push", "cellucid_write_gmt",
+    "cellucid_gene_sets", "cellucid_push", "cellucid_push_embedding", "cellucid_push_graph", "cellucid_write_gmt",
     "cellucid_read_gmt", "cellucid_request_session", "cellucid_session_result"
   )
   catalog <- jsonlite::read_json(file.path(repository_root, "inst", "action_catalog.json"), simplifyVector = FALSE)

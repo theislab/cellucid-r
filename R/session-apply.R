@@ -14,7 +14,11 @@
 # compared with one shared expected plan, the var columns each apply writes
 # included (tests/testthat/fixtures/history_golden/history_golden.expected.json).
 #
-# - Rows, in domain order: field-overlays (renamed columns, renamed or merged
+# - Rows, in domain order: computed (one row an element of every computed
+#   result the step mounts -- a column, an embedding, a neighbor graph, an
+#   uns record -- written by its structure, never by its method:
+#   R/session-computed.R; every row after it is planned against the object
+#   with those elements written), field-overlays (renamed columns, renamed or merged
 #   categories, deleted fields, user-defined fields), gene-sets, highlights
 #   (one TRUE/FALSE column per group, cellucid_highlight__<page>__<group>
 #   from the page's name and the group's label), and one presentation row per
@@ -574,7 +578,10 @@
   "This session was shared as its steps only, without the values they leave behind, so it cannot be applied to an object; ",
   "replay it in Cellucid on its dataset instead."
 )
-.apply_data_domains <- c("cells", "field-overlays", "gene-sets", "highlights")
+.apply_data_domains <- c("cells", "computed", "field-overlays", "gene-sets", "highlights")
+# The data domains every session's state holds a value of (a session from
+# before computations holds none of "computed": nothing was computed).
+.apply_required_domains <- c("cells", "field-overlays", "gene-sets", "highlights")
 
 # The expression values a step's state holds (its "expression" value), as the
 # provenance records them (the history model's ExpressionValues):
@@ -713,6 +720,8 @@
   for (domain in c("filters", "colors")) for (view in state[[domain]]$views) for (entry in view) add(entry$field)
   for (ref in state[["active-field"]]$views) add(ref)
   for (page in state$highlights$pages) for (group in page$groups) add(group$field)
+  # A column a computation made is the session's own, as a field the person made is.
+  obs <- setdiff(obs, .computed_obs_keys(state$computed))
   order <- function(keys) {
     keys <- unique(keys)
     keys[.utf16_order(keys)]
@@ -1461,7 +1470,8 @@ cellucid_history_applied <- function(data) {
   view <- .session_view(data, extra)
   mapping <- fingerprint$dataMapping
   tryCatch(.require_mapping_modality(mapping, view$modality_names), cellucid_data_mapping_error = function(error) .abort(conditionMessage(error)))
-  .require_mapping_matches_view(view, mapping)
+  # A key the session's own computed results present is written by the apply: it is not asked of the object.
+  .require_mapping_matches_view(view, .mapping_without_computed(mapping, session$manifest$computed))
   genes <- .session_var_count(view, mapping)
   if (fingerprint$varCount != genes) {
     .abort("This session was saved on a dataset of ", fingerprint$varCount, " ", .plural(fingerprint$varCount, "gene"),
@@ -1473,7 +1483,7 @@ cellucid_history_applied <- function(data) {
   state <- .history_raw_state(tracker_record, chosen$step$id)
   hashes <- .history_hashes(tracker_record, chosen$step$id)
   root <- .history_hashes(tracker_record, tracker_record$root_id)
-  for (domain in .apply_data_domains) {
+  for (domain in .apply_required_domains) {
     if (is.null(state[[domain]])) .abort("This session's state at step ", chosen$step$id, " holds no ", domain, " value.")
   }
   requires <- .apply_required_fields(state)
@@ -1485,11 +1495,14 @@ cellucid_history_applied <- function(data) {
   earlier <- unlist(lapply(applied, function(record) record$renamed), recursive = FALSE)
 
   known <- .session_known_cells(saved_on, state$cells, view, n, chosen$step$id)
+  # The computed elements first: everything after is planned against the object with its computed columns written.
+  computed <- .computed_plan(state$computed, data, session$computed, overwrite)
+  planned <- .object_with_computed(data, Filter(function(write) identical(write$slot, "obs"), computed$writes))
   overlays <- .session_keys(state[["field-overlays"]], .session_domain_keys$overlays, "field-overlays value")
   modality_columns <- setdiff(names(view$obs), .object_column_names(data))
-  labels <- .apply_plan_labels(overlays, data, earlier, modality_columns)
-  present_after <- c(setdiff(.object_column_names(data), names(labels$rename)), unname(labels$rename))
-  table <- .object_cell_table(data)
+  labels <- .apply_plan_labels(overlays, planned, earlier, modality_columns)
+  present_after <- c(setdiff(.object_column_names(planned), names(labels$rename)), unname(labels$rename))
+  table <- .object_cell_table(planned)
   columns <- list()
   settle <- function(candidate, domain) {
     name <- candidate$name
@@ -1529,11 +1542,11 @@ cellucid_history_applied <- function(data) {
   # an apply plans may write, rename or replace it.
   touched <- c(vapply(columns, function(column) column$name, ""), names(labels$replaced), names(labels$rename), unname(labels$rename))
   if (.original_position_column %in% touched) .abort(.apply_original_position_message)
-  column_colors <- .apply_column_colors(.apply_focused_column_recolors(state[["colors"]], state[["views"]]), data, labels,
+  column_colors <- .apply_column_colors(.apply_focused_column_recolors(state[["colors"]], state[["views"]]), planned, labels,
                                         modality_columns)
   # Whether any colors went with a column: a field's, or a recolored dataset column's.
   colors_went <- recolored_written || any(vapply(column_colors$rows, function(row) row$status != "not-applied", logical(1L)))
-  by_domain <- list(`field-overlays` = c(labels$rows, field_rows), `gene-sets` = gene_sets$rows, highlights = highlight_rows)
+  by_domain <- list(computed = computed$rows, `field-overlays` = c(labels$rows, field_rows), `gene-sets` = gene_sets$rows, highlights = highlight_rows)
   rows <- list()
   for (domain in .history_domains) {
     presentation <- NULL
@@ -1560,7 +1573,8 @@ cellucid_history_applied <- function(data) {
       keep_session = keep_session, shown_as = shown_as, expression = .apply_expression_values(state[["expression"]], chosen$step$id),
       writes = list(columns = columns, replaced = labels$replaced, sources = labels$sources, rename = labels$rename, gene_sets = gene_sets$writes,
                     feature_frame = feature_frame, var_columns = var_columns$columns, var_notes = var_columns$notes,
-                    renamed = labels$renamed, recolor = column_colors$recolor)
+                    renamed = labels$renamed, recolor = column_colors$recolor, computed = computed$writes,
+                    computed_record = computed$record)
     )
   )
 }
@@ -1613,6 +1627,9 @@ cellucid_history_applied <- function(data) {
     record$gene_sets <- sets
   }
   record$history_applied <- c(cellucid_history_applied(data), list(provenance))
+  if (!is.null(writes$computed_record)) record$computed <- writes$computed_record
+  # The computed elements first: the labels of the step rename and relabel their columns as any other.
+  data <- .object_with_computed(data, writes$computed)
   data <- .object_with_relabels(data, writes$replaced, writes$rename, writes$sources, writes$recolor)
   data <- .object_with_columns(data, writes$columns)
   data <- .object_with_feature_columns(data, writes$feature_frame, writes$var_columns)

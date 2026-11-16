@@ -301,8 +301,10 @@ render_rd <- function(action) {
   items <- "\\item{viewer}{A viewer \\code{\\link{cellucid_view}()} or \\code{\\link{cellucid_serve}()} returned.}"
   for (param in ordered_params(action)) {
     schema <- properties[[param]]
+    # A parameter every tool is told of once (`x-doc`) carries its words for people here.
+    words <- if (is.null(schema$description)) schema[["x-doc"]] else schema$description
     text <- c(
-      if (!is.null(schema$description) && !names_cells(schema)) sub("\\.?$", ".", rd_text(schema$description)),
+      if (!is.null(words) && !names_cells(schema)) sub("\\.?$", ".", rd_text(words)),
       paste0(describe_type(schema), "."),
       if (param %in% required) {
         "Required."

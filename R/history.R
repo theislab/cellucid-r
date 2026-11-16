@@ -31,7 +31,7 @@
 
 # Each state domain's name, as a person reads it (app/actions/domains.js DOMAINS).
 .history_domain_names <- c(
-  cells = "Open cells", mapping = "Data mapping", expression = "Expression values", `field-overlays` = "Fields and labels", `gene-sets` = "Gene sets",
+  cells = "Open cells", computed = "Computed data", mapping = "Data mapping", expression = "Expression values", `field-overlays` = "Fields and labels", `gene-sets` = "Gene sets",
   views = "Views", `active-field` = "Active field", filters = "Filters", colors = "Colors", visibility = "Hidden cells",
   highlights = "Highlights", camera = "Camera", `camera-path` = "Camera path", settings = "Settings",
   analysis = "Analysis", layout = "Layout"
@@ -558,7 +558,7 @@ cellucid_step_diff <- function(tracker, a, b, other = NULL) {
 
 # --- Who took a step, the methods paragraph, the pseudocode ---------------------------
 
-.history_method_domains <- c("mapping", "expression", "field-overlays", "gene-sets", "active-field", "filters", "visibility", "highlights", "analysis")
+.history_method_domains <- c("computed", "mapping", "expression", "field-overlays", "gene-sets", "active-field", "filters", "visibility", "highlights", "analysis")
 
 # Who acted (a By record: step$by, note$by): a key for its look and a short name (originOf).
 .history_origin_of <- function(by) {
@@ -697,7 +697,16 @@ cellucid_step_diff <- function(tracker, a, b, other = NULL) {
     return(paste0(.history_in_sentence(.history_squash_phrase(step$squashed)),
                   if (length(touches) > 0L) paste0(" (", .history_lower_domains(touches), ")") else ""))
   }
-  .history_in_sentence(.history_trim_end(step$label))
+  cite <- .history_citation_of(step)
+  paste0(.history_in_sentence(.history_trim_end(step$label)), if (is.null(cite)) "" else paste0(" [", .history_trim_end(cite), "]"))
+}
+
+# What a step's result is cited by, as its action answered it (the outcome's
+# cite: the method of a computation, with its DOI), or NULL for a step that
+# names nothing to cite (citationOf).
+.history_citation_of <- function(step) {
+  cite <- if (is.list(step$outcome)) step$outcome$cite else NULL
+  if (.is_json_string(cite) && nzchar(trimws(cite))) trimws(cite) else NULL
 }
 
 # "Step 2 was taken by ..., and steps 4-6 by ...", or NULL when the person took them all.
@@ -817,6 +826,8 @@ cellucid_methods <- function(tracker, branch = NULL) {
     if (!is.null(name)) lines <- c(lines, paste0("# --- ", name, " ---"))
     for (step in run$steps) {
       lines <- c(lines, .history_pseudocode_line(step))
+      cite <- if (identical(step$kind, "action") && !identical(step$status, "unapplicable")) .history_citation_of(step) else NULL
+      if (!is.null(cite)) lines <- c(lines, paste0("# Cite: ", .history_comment(cite)))
       if (!is.null(step$bookmark)) lines <- c(lines, paste0("# Bookmark: ", .history_comment(step$bookmark)))
       if (identical(step$kind, "squashed")) {
         for (bookmark in unlist(step$squashed$carried$bookmarks)) {

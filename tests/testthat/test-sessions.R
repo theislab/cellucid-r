@@ -268,7 +268,7 @@ test_that("records are found by name or id and refused naming the others", {
   expect_identical(cellucid_branch(tracker, "b2")$name, "Clusters")
   expect_identical(cellucid_branch(tracker)$id, tracker$active_branch)
   expect_error(cellucid_branch(tracker, "Gone"),
-               'There is no branch "Gone"; the branches are "Main", "Without score", "Clusters", "Scratch" and "Tidy fork".', fixed = TRUE)
+               'There is no branch "Gone"; the branches are "Main", "Without score", "Clusters", "Scratch", "Tidy fork" and "Computed".', fixed = TRUE)
   expect_error(cellucid_step(tracker, "s11"),
                'There is no step "s11" in the tracker "Annotation"; cellucid_steps(tracker) lists its steps.', fixed = TRUE)
 })
@@ -385,7 +385,7 @@ test_that("the apply sequence gives the shared plans", {
   expect_identical(list(gene_set$genes, gene_set$origin), list(c("CD3E", "NKG7"), "session"))
   expect_identical(names(SummarizedExperiment::rowData(object)), "cellucid_gene_set__T_cell_markers")
   records <- cellucid_history_applied(object)
-  expect_identical(lapply(records, function(record) c(record$step, record$branch)), list(c("s13", "b0"), c("s8", "b1")))
+  expect_identical(lapply(records, function(record) c(record$step, record$branch)), list(c("s13", "b0"), c("s8", "b1"), c("s23", "b5")))
 })
 
 test_that("applying again changes nothing, and dry_run = FALSE applies at once", {
@@ -1701,4 +1701,421 @@ test_that("a session requested from a viewer is collected, then applied", {
   expect_true("score" %in% plan$rows$name)
   expect_error(cellucid_apply_session(golden_sce(), viewer), "Ask the viewer for its session first")
   ws_close(client)
+})
+
+# =============================================================================
+# Computed results (R/session-computed.R)
+# =============================================================================
+#
+# A session names the results of the computations its dataset was shown with
+# (a clustering, an embedding, a neighbor graph, an uns record) and carries
+# their values beside its history when it was saved with them. The golden
+# history holds one result of every structure a method writes (the web app's
+# own kernels computed them): each is written by its structure on the
+# object's cells, as history_golden.expected.json's computed.elements says
+# (what the web app's copy and cellucid-python write too), on a
+# SingleCellExperiment and on a Seurat object. Then the rules the golden does
+# not hold, on small sessions, and the structure table.
+
+computed_expected <- function() golden_expected()$computed
+
+computed_rows <- function(plan) {
+  rows <- plan$rows[plan$rows$kind == "computed", ]
+  stats::setNames(rows$status, rows$name)
+}
+
+# The object holds each computed element the golden file carries, as the
+# shared expected values say; `embedding`, `graph` and `record` read one from
+# the object.
+expect_golden_elements <- function(table, embedding, graph, record, relabeled) {
+  expected <- computed_expected()
+  elements <- expected$elements
+  n <- golden_expected()$dataset$n_obs
+  outside <- rep(TRUE, n)
+  outside[unlist(expected$scope$cells) + 1L] <- FALSE
+  # The clustering: a factor, NA outside the cells it was computed on.
+  column <- table[["leiden_2"]]
+  want <- elements[["obs/leiden_2"]]
+  categories <- unlist(want$categories)
+  if (relabeled) categories[[1L]] <- "T-like"
+  expect_s3_class(column, "factor")
+  expect_identical(levels(column), categories)
+  codes <- unlist(want$codes)
+  expect_identical(as.integer(column) - 1L, ifelse(codes < 0L, NA_integer_, codes))
+  expect_identical(is.na(column), outside)
+  # The embedding: one row a cell, NaN outside.
+  values <- embedding("X_umap_2")
+  expect_identical(dim(values), as.integer(unlist(elements[["obsm/X_umap_2"]]$shape)))
+  expect_true(all(is.nan(values[outside, ])) && !anyNA(values[!outside, ]))
+  wanted <- do.call(rbind, lapply(elements[["obsm/X_umap_2"]]$rows[!outside], function(row) as.double(unlist(row))))
+  expect_equal(unname(values[!outside, ]), wanted, tolerance = 0)
+  # Each graph: cells by cells, no edge of a cell outside.
+  for (key in c("connectivities", "distances")) {
+    matrix <- methods::as(methods::as(graph(key), "CsparseMatrix"), "RsparseMatrix")
+    want <- elements[[paste0("obsp/", key)]]
+    expect_identical(dim(matrix), as.integer(unlist(want$shape)), info = key)
+    expect_identical(length(matrix@x), want$nnz, info = key)
+    expect_identical(matrix@p, as.integer(unlist(want$indptr)), info = key)
+    expect_identical(sum(as.numeric(matrix@j)), as.numeric(want$index_sum), info = key)
+    expect_equal(sum(matrix@x), want$data_sum, tolerance = 1e-6, info = key)
+    expect_identical(sum(diff(matrix@p)[outside]), 0L, info = key)
+    expect_false(any(outside[matrix@j + 1L]), info = key)
+    for (cell in names(want$rows)) {
+      at <- as.integer(cell) + 1L
+      entries <- seq.int(matrix@p[[at]] + 1L, length.out = matrix@p[[at + 1L]] - matrix@p[[at]])
+      # A row is its entries, whatever order a sparse matrix class keeps them in.
+      order <- order(matrix@j[entries])
+      wanted <- order(as.integer(unlist(want$rows[[cell]]$indices)))
+      expect_identical(matrix@j[entries][order], as.integer(unlist(want$rows[[cell]]$indices))[wanted], info = paste(key, cell))
+      expect_equal(matrix@x[entries][order], as.double(unlist(want$rows[[cell]]$data))[wanted], tolerance = 0, info = paste(key, cell))
+    }
+  }
+  # Each record, as scanpy keeps it.
+  for (key in c("neighbors", "leiden_2", "umap_2")) {
+    expect_identical(record(key), elements[[paste0("uns/", key)]]$value, info = key)
+  }
+  expect_false("leiden_r0.5" %in% names(table))
+  expect_null(record("leiden_r0.5"))
+}
+
+test_that("the golden session carries its computed results", {
+  session <- golden()
+  expected <- computed_expected()
+  expect_identical(session$scope$intermediates, "include")
+  carried <- session$computed
+  expect_setequal(names(carried), vapply(expected$results, function(result) result$id, ""))
+  for (result in expected$results) {
+    held <- carried[[result$id]]
+    expect_identical(as.double(held$cells), as.double(unlist(expected$scope$cells)))
+    if (!result$carried) {
+      expect_null(held$elements)
+    } else {
+      expect_identical(names(held$elements), unlist(result$keys))
+    }
+  }
+  tracker <- cellucid_tracker(session)
+  tip <- cellucid_step_state(tracker, cellucid_branch(tracker, "Computed")$tip)$computed
+  expect_identical(vapply(tip$results, function(result) result$id, ""), vapply(expected$results, function(result) result$id, ""))
+  expect_identical(length(cellucid_step_state(tracker, tracker$head_id)$computed$results), 0L)
+})
+
+test_that("the computed branch is written by structure on a SingleCellExperiment's cells", {
+  skip_without_sce()
+  session <- golden()
+  expected <- computed_expected()
+  object <- golden_sce()
+  plan <- cellucid_apply_session(object, session, branch = "Computed")
+  rows <- computed_rows(plan)
+  recipe_only <- unlist(lapply(Filter(function(result) !result$carried, expected$results), function(result) unlist(result$keys)))
+  expect_setequal(names(rows)[rows == "write"], names(expected$elements))
+  expect_setequal(names(rows)[rows == "not-applied"], recipe_only)
+  expect_identical(plan$rows$note[plan$rows$name == "obs/leiden_r0.5"], expected$recipe_only_notes$final)
+  expect_identical(as.list(cellucid:::.computed_recipe_only_notes), expected$recipe_only_notes)
+  # A dry run writes nothing.
+  expect_false("leiden_2" %in% names(SummarizedExperiment::colData(object)))
+  applied <- cellucid_apply_plan(plan)
+  expect_true(attr(applied, "cellucid_apply_report")$applied)
+  expect_golden_elements(
+    SummarizedExperiment::colData(applied),
+    function(key) SingleCellExperiment::reducedDim(applied, sub("^X_", "", key)),
+    function(key) SingleCellExperiment::colPair(applied, key, asSparse = TRUE),
+    function(key) S4Vectors::metadata(applied)[[key]],
+    relabeled = TRUE
+  )
+  # The record: each result written, with its recipe and the elements of it the object holds.
+  expect_identical(lapply(cellucid_computed_applied(applied), cellucid:::.computed_record_json), expected$record)
+  # The viewer shows the object again as the session showed it: the embedding and the graph where it reads them.
+  view <- cellucid:::.session_view(applied, list())
+  expect_true("X_umap_2" %in% names(view$obsm))
+  # Again: every element is there from this result already; nothing is written.
+  again <- cellucid_apply_session(applied, session, branch = "Computed", dry_run = FALSE)
+  expect_false(attr(again, "cellucid_apply_report")$applied)
+  rows <- computed_rows(attr(again, "cellucid_apply_report")$plan)
+  expect_setequal(names(rows)[rows == "unchanged"], names(expected$elements))
+})
+
+test_that("the computed branch is written into a Seurat object: a reduction, graphs, misc", {
+  skip_without_seurat()
+  session <- golden()
+  dataset <- golden_expected()$dataset
+  cells <- unlist(dataset$obs_names)
+  genes <- unlist(dataset$var_names)
+  counts <- Matrix::Matrix(0, length(genes), length(cells), sparse = TRUE, dimnames = list(genes, cells))
+  metadata <- data.frame(row.names = cells)
+  for (name in names(dataset$obs)) {
+    categories <- unlist(dataset$obs[[name]]$categories)
+    metadata[[name]] <- factor(categories[unlist(dataset$obs[[name]]$codes) + 1L], levels = categories)
+  }
+  object <- suppressWarnings(SeuratObject::CreateSeuratObject(counts = counts, meta.data = metadata))
+  # The session was saved on these columns alone (a Seurat object adds its own counts columns and identity).
+  umap <- do.call(rbind, lapply(dataset$obsm$X_umap, function(row) as.double(unlist(row))))
+  dimnames(umap) <- list(cells, c("umap_1", "umap_2"))
+  object[["umap"]] <- suppressWarnings(SeuratObject::CreateDimReducObject(embeddings = umap, key = "umap_", assay = "RNA"))
+  applied <- cellucid_apply_session(object, session, branch = "Computed", dry_run = FALSE)
+  report <- attr(applied, "cellucid_apply_report")
+  expect_true(report$applied)
+  rows <- computed_rows(report$plan)
+  expect_setequal(names(rows)[rows == "write"], names(computed_expected()$elements))
+  expect_golden_elements(
+    methods::slot(applied, "meta.data"),
+    function(key) unname(methods::slot(methods::slot(applied, "reductions")[[sub("^X_", "", key)]], "cell.embeddings")),
+    function(key) methods::as(methods::slot(applied, "graphs")[[key]], "CsparseMatrix"),
+    function(key) methods::slot(applied, "misc")[[key]],
+    relabeled = TRUE
+  )
+  expect_s4_class(methods::slot(applied, "graphs")[["connectivities"]], "Graph")
+  expect_identical(length(cellucid_computed_applied(applied)), 3L)
+})
+
+# --- The rules, on small sessions --------------------------------------------------
+
+computed_result <- function(id, elements, method = "leiden", n = 6L, scope = NULL) {
+  list(
+    id = id, method = method, asked = list(type = paste0("compute.", method), v = 1L, params = json_object()),
+    recipe = list(method = method, params = json_object(), inputs = list(), scope = list(cells = scope, n = n), seed = 0L, keys = json_object()),
+    elements = lapply(elements, function(element) list(
+      slot = element$slot, key = element$key, modality = NULL, role = element$role %||% "final", structure = element$structure,
+      digest = strrep("d", 64L), about = json_object()
+    )),
+    summary = list(cells = n)
+  )
+}
+`%||%` <- function(a, b) if (is.null(a)) b else a
+
+computed_labels <- list(slot = "obs", key = "clusters", structure = "obs.labels",
+                        literals = list(form = "column", kind = "categorical", categories = list("0", "1"), ordered = FALSE))
+computed_embedding <- list(slot = "obsm", key = "X_made", structure = "obsm.embedding", literals = list(form = "array", shape = list(6L, 2L)))
+computed_graph <- list(slot = "obsp", key = "connectivities", structure = "obsp.connectivities", role = "intermediate",
+                       literals = list(form = "sparse", format = "csr", shape = list(6L, 6L)))
+computed_record <- list(slot = "uns", key = "neighbors", structure = "uns.record", role = "intermediate",
+                        literals = list(form = "value", value = list(connectivities_key = "connectivities", params = list(n_neighbors = 2L, method = "umap"))))
+
+computed_parts <- function(element, n = 6L) {
+  switch(element$slot,
+    obs = list(codes = typed("Int8Array", (seq_len(n) - 1L) %% 2L)),
+    obsm = list(values = typed("Float32Array", (seq_len(2L * n) - 1L) / 4)),
+    obsp = list(
+      indptr = typed("Int32Array", (seq_len(n + 1L) - 1L) * 2L),
+      indices = typed("Int32Array", unlist(lapply(seq_len(n) - 1L, function(row) sort(c((row - 1L) %% n, (row + 1L) %% n))))),
+      data = typed("Float32Array", rep(0.5, 2L * n))
+    ),
+    list()
+  )
+}
+
+# A session of one step that lands `results`: each list(mounted, elements, cells, carried).
+computed_session <- function(results, mapping = NULL, set = list(), opening = session_state()) {
+  value <- list(results = lapply(results, function(result) result$mounted), inputs = json_object())
+  carried <- lapply(results, function(result) {
+    n <- if (is.null(result$cells)) 6L else length(result$cells)
+    list(id = result$mounted$id, cells = result$cells, elements = lapply(result$elements, function(element) {
+      out <- list(slot = element$slot, key = element$key, role = element$role %||% "final")
+      if (isTRUE(result$carried)) {
+        literals <- element$literals
+        if (identical(element$slot, "obsm")) literals$shape <- list(n, 2L)
+        if (identical(element$slot, "obsp")) literals$shape <- list(n, n)
+        out$literals <- literals
+        out$parts <- computed_parts(element, n)
+      }
+      out
+    }))
+  })
+  fingerprint <- small_fingerprint()
+  if (!is.null(mapping)) fingerprint$dataMapping <- mapping
+  path <- tempfile(fileext = ".cellucid-session")
+  session_file(path, fingerprint, list(list(id = "t1", name = "Computed", root = opening,
+                                            steps = list(list(type = "compute.leiden", set = c(list(computed = value), set))))),
+               computed = carried, intermediates = "include")
+}
+
+mounted <- function(id, elements, cells = NULL, carried = TRUE, ...) {
+  list(mounted = computed_result(id, elements, ..., n = if (is.null(cells)) 6L else length(cells), scope = if (is.null(cells)) NULL else strrep("0", 16L)),
+       elements = elements, cells = cells, carried = carried)
+}
+
+test_that("a result on every cell and one on some of them", {
+  skip_without_sce()
+  sub_graph <- utils::modifyList(computed_graph, list(key = "sub"))
+  sub_labels <- utils::modifyList(computed_labels, list(key = "sub_clusters"))
+  path <- computed_session(list(
+    mounted(strrep("a", 64L), list(computed_labels, computed_embedding)),
+    mounted(strrep("b", 64L), list(sub_graph, sub_labels), cells = c(1, 2, 4), method = "neighbors")
+  ))
+  applied <- small_apply(path, dry_run = FALSE)
+  rows <- attr(applied, "cellucid_apply_report")$plan$rows
+  rows <- rows[rows$kind == "computed", ]
+  expect_identical(rows$name, c("obs/clusters", "obsm/X_made", "obsp/sub", "obs/sub_clusters"))
+  expect_identical(rows$status, rep("write", 4L))
+  expect_identical(rows$cells, c(6L, 6L, 3L, 3L))
+  data <- SummarizedExperiment::colData(applied)
+  expect_identical(as.character(data$clusters), rep(c("0", "1"), 3L))
+  expect_equal(unname(SingleCellExperiment::reducedDim(applied, "made")), matrix((seq_len(12L) - 1L) / 4, ncol = 2L, byrow = TRUE))
+  # Some cells: the others have no category and no edge; an edge names its cells by their place in the object.
+  expect_identical(as.integer(data$sub_clusters) - 1L, c(NA, 0L, 1L, NA, 0L, NA))
+  graph <- methods::as(SingleCellExperiment::colPair(applied, "sub", asSparse = TRUE), "TsparseMatrix")
+  edges <- paste(graph@i, graph@j)
+  expect_setequal(edges, c("1 2", "1 4", "2 1", "2 4", "4 1", "4 2"))
+})
+
+test_that("a key the object holds of its own is never replaced, and an earlier apply's only with overwrite", {
+  skip_without_sce()
+  path <- computed_session(list(mounted(strrep("a", 64L), list(computed_labels, computed_embedding, computed_record))))
+  own <- tiny_sce()
+  SummarizedExperiment::colData(own)$clusters <- factor(rep("mine", 6L))
+  S4Vectors::metadata(own)$neighbors <- list(mine = TRUE)
+  for (overwrite in c(FALSE, TRUE)) {
+    plan <- small_apply(path, own, overwrite = overwrite)
+    rows <- plan$rows[plan$rows$kind == "computed", ]
+    expect_identical(rows$status, c("not-applied", "write", "not-applied"))
+    expect_identical(rows$note[[1L]], "The object already has obs['clusters'] that Cellucid did not write; it is never replaced.")
+    expect_identical(rows$note[[3L]], "The object already has uns['neighbors'] that Cellucid did not write; it is never replaced.")
+  }
+  applied <- small_apply(path, own, dry_run = FALSE)
+  expect_identical(as.character(SummarizedExperiment::colData(applied)$clusters), rep("mine", 6L))
+  # The record names what the object holds of the result, and nothing it does not.
+  record <- cellucid_computed_applied(applied)
+  expect_identical(lapply(record, function(entry) entry$keys), list("obsm/X_made"))
+
+  # Another session computed other values under the same keys: kept without overwrite, replaced with it.
+  first <- small_apply(path, dry_run = FALSE)
+  later <- computed_session(list(mounted(strrep("b", 64L), list(computed_embedding), method = "umap")))
+  kept <- small_apply(later, first)
+  expect_identical(kept$rows$status[kept$rows$kind == "computed"], "not-applied")
+  expect_identical(kept$rows$note[kept$rows$kind == "computed"],
+                   "An earlier apply wrote obsm['X_made'] from another computation; overwrite replaces it.")
+  replaced <- small_apply(later, first, overwrite = TRUE, dry_run = FALSE)
+  rows <- attr(replaced, "cellucid_apply_report")$plan$rows
+  expect_identical(rows$status[rows$kind == "computed"], "replace")
+  expect_identical(lapply(cellucid_computed_applied(replaced), function(entry) list(entry$id, entry$keys)),
+                   list(list(strrep("a", 64L), c("obs/clusters", "uns/neighbors")), list(strrep("b", 64L), "obsm/X_made")))
+})
+
+test_that("a recipe-only result is reported with how to get its values", {
+  skip_without_sce()
+  path <- computed_session(list(
+    mounted(strrep("a", 64L), list(computed_labels)),
+    mounted(strrep("b", 64L), list(computed_graph, computed_record), carried = FALSE, method = "neighbors")
+  ))
+  expect_null(cellucid_read_session(path)$computed[[strrep("b", 64L)]]$elements)
+  applied <- small_apply(path, dry_run = FALSE)
+  rows <- attr(applied, "cellucid_apply_report")$plan$rows
+  rows <- rows[rows$kind == "computed", ]
+  expect_identical(rows$status, c("write", "not-applied", "not-applied"))
+  expect_identical(rows$note[2:3], rep(cellucid:::.computed_recipe_only_notes[["intermediate"]], 2L))
+  expect_false("connectivities" %in% SingleCellExperiment::colPairNames(applied))
+  expect_identical(vapply(cellucid_computed_applied(applied), function(entry) entry$id, ""), strrep("a", 64L))
+})
+
+test_that("an array a notebook pushed is written by its structure, and one not in the file says why", {
+  skip_without_sce()
+  # No method is looked up: an embedding and a graph a notebook pushed into the viewer are written as any
+  # result of their structures, on the cells they were pushed for.
+  pushed_graph <- utils::modifyList(computed_graph, list(key = "given_graph", role = "final"))
+  sub <- utils::modifyList(pushed_graph, list(key = "sub"))
+  path <- computed_session(list(
+    mounted(strrep("a", 64L), list(computed_embedding), method = "pushed"),
+    mounted(strrep("b", 64L), list(sub), cells = c(1, 2, 4), method = "pushed"),
+    mounted(strrep("c", 64L), list(pushed_graph), carried = FALSE, method = "pushed")
+  ))
+  applied <- small_apply(path, dry_run = FALSE)
+  rows <- attr(applied, "cellucid_apply_report")$plan$rows
+  rows <- rows[rows$kind == "computed", ]
+  expect_identical(paste(rows$name, rows$status), c("obsm/X_made write", "obsp/sub write", "obsp/given_graph not-applied"))
+  expect_equal(unname(SingleCellExperiment::reducedDim(applied, "made")), matrix((seq_len(12L) - 1L) / 4, ncol = 2L, byrow = TRUE))
+  graph <- methods::as(SingleCellExperiment::colPair(applied, "sub", asSparse = TRUE), "TsparseMatrix")
+  expect_setequal(paste(graph@i, graph@j), c("1 2", "1 4", "2 1", "2 4", "4 1", "4 2"))
+  # Nothing computes a pushed array again: the row says to push it again.
+  expect_identical(rows$note[[3L]], cellucid:::.computed_recipe_only_notes[["pushed"]])
+  expect_false("given_graph" %in% SingleCellExperiment::colPairNames(applied))
+  expect_identical(lapply(cellucid_computed_applied(applied), function(entry) list(entry$method, entry$keys)),
+                   list(list("pushed", "obsm/X_made"), list("pushed", "obsp/sub")))
+})
+
+test_that("a key the session's own results present is not asked of the dataset", {
+  skip_without_sce()
+  mapping <- session_mapping(
+    embeddings = list(
+      enabled = list(list(key = "X_made", columns = list(0L, 1L)), list(key = "X_umap", columns = list(0L, 1L))),
+      defaults = list(`1d` = NULL, `2d` = list(key = "X_made", columns = list(0L, 1L)), `3d` = NULL)
+    ),
+    knn = "connectivities"
+  )
+  results <- list(mounted(strrep("a", 64L), list(computed_labels, computed_embedding, computed_graph)))
+  opening <- session_state(`active-field` = list(views = list(NULL)))
+  path <- computed_session(results, mapping = mapping, opening = opening,
+                           set = list(`active-field` = list(views = list(list(source = "obs", key = "clusters")))))
+  plan <- small_apply(path)
+  # The column its state is colored by is the session's own: not among the fields the dataset is asked for.
+  expect_identical(plan$requires$obs, character())
+  applied <- cellucid_apply_plan(plan)
+  expect_true("clusters" %in% names(SummarizedExperiment::colData(applied)))
+  expect_true("made" %in% SingleCellExperiment::reducedDimNames(applied))
+  expect_true("connectivities" %in% SingleCellExperiment::colPairNames(applied))
+  # The same mapping in a session that computed none of it is refused: the dataset does not have those keys.
+  fingerprint <- small_fingerprint()
+  fingerprint$dataMapping <- mapping
+  plain <- session_file(tempfile(fileext = ".cellucid-session"), fingerprint,
+                        list(list(id = "t1", name = "Plain", root = session_state(), steps = list())))
+  expect_error(small_apply(plain), "X_made", fixed = TRUE)
+})
+
+test_that("a computed column is renamed and relabeled as the object's own", {
+  skip_without_sce()
+  overlays <- session_overlays(
+    renamed_fields = list(list(source = "obs", key = "clusters", name = "groups")),
+    renamed_categories = list(list(source = "obs", field = "clusters", category = "1", name = "one"))
+  )
+  path <- computed_session(list(mounted(strrep("a", 64L), list(computed_labels))), set = list(`field-overlays` = overlays))
+  applied <- small_apply(path, dry_run = FALSE)
+  rows <- attr(applied, "cellucid_apply_report")$plan$rows
+  rows <- rows[rows$domain %in% c("computed", "field-overlays"), ]
+  expect_identical(paste(rows$kind, rows$name, rows$status),
+                   c("computed obs/clusters write", "column-renamed groups write", "categories-renamed one write"))
+  data <- SummarizedExperiment::colData(applied)
+  expect_false("clusters" %in% names(data))
+  expect_identical(as.character(data$groups), rep(c("0", "one"), 3L))
+})
+
+test_that("an object with no place for an embedding or a graph says so, and takes the rest", {
+  path <- computed_session(list(mounted(strrep("a", 64L), list(computed_labels, computed_embedding, computed_graph, computed_record))))
+  frame <- as.data.frame(SummarizedExperiment::colData(tiny_sce()))
+  skip_without_sce()
+  plain <- SummarizedExperiment::SummarizedExperiment(
+    assays = list(logcounts = SummarizedExperiment::assay(tiny_sce(), "logcounts")), colData = SummarizedExperiment::colData(tiny_sce())
+  )
+  # A SummarizedExperiment has no embedding the session's fingerprint could name: the plan is made of the rows alone.
+  computed <- cellucid:::.computed_plan(
+    cellucid_step_state(cellucid_tracker(cellucid_read_session(path)), "s1")$computed, plain, cellucid_read_session(path)$computed, FALSE
+  )
+  statuses <- vapply(computed$rows, function(row) row$status, "")
+  expect_identical(statuses, c("write", "not-applied", "not-applied", "write"))
+  expect_match(computed$rows[[2L]]$note, "A SummarizedExperiment holds no embedding", fixed = TRUE)
+  expect_match(computed$rows[[3L]]$note, "A SummarizedExperiment holds no neighbor graph", fixed = TRUE)
+  on_frame <- cellucid:::.computed_plan(
+    cellucid_step_state(cellucid_tracker(cellucid_read_session(path)), "s1")$computed, frame, cellucid_read_session(path)$computed, FALSE
+  )
+  expect_match(on_frame$rows[[2L]]$note, "A data frame holds no embedding", fixed = TRUE)
+  written <- cellucid:::.object_with_computed(frame, on_frame$writes)
+  expect_identical(as.character(written$clusters), rep(c("0", "1"), 3L))
+  expect_identical(attr(written, "neighbors")$connectivities_key, "connectivities")
+})
+
+# --- The structure table --------------------------------------------------------------
+
+test_that("the structure table is the web app's byte for byte", {
+  expect_shared_file("inst/computed_structures.json", "tests/fixtures/computed-structures.json")
+})
+
+test_that("every structure a method writes has a writer", {
+  document <- cellucid:::.computed_structures()
+  expect_identical(document$schema, 1L)
+  for (name in names(document$structures)) {
+    structure <- document$structures[[name]]
+    expect_true(paste0(structure$encoding, "/", structure$outside %||% "") %in% names(cellucid:::.computed_writers),
+                info = paste0(name, ": R/session-computed.R writes no ", structure$encoding, " with ", structure$outside %||% "nothing", " outside its cells"))
+    expect_true(startsWith(name, paste0(structure$slot, ".")), info = name)
+  }
+  # The golden history holds a result of every one, so each writer above is run on real values.
+  held <- unique(vapply(computed_expected()$elements, function(element) element$structure, ""))
+  expect_setequal(held, names(document$structures))
 })

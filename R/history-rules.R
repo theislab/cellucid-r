@@ -661,13 +661,56 @@
     .history_fail("session.actions must stamp exactly each action and version its steps use")
   }
   .history_check_scope_holds(session$scope, session$trackers)
+  .history_validate_carried(session$computed, session$scope)
   invisible(session)
+}
+
+# The computed results a file names (ComputedCarried) against what it shares
+# (validateCarried): each result once, in the order of their ids, with each
+# element once; its values are carried for every element or for none, and
+# with them the file holds the cells of the scope their rows are; a file of
+# steps only names none.
+.history_validate_carried <- function(carried, scope) {
+  .history_check_record("ComputedCarried", carried, "session.computed")
+  if (identical(scope$content, "steps") && (length(carried$results) > 0L || length(carried$scopes) > 0L)) {
+    .history_fail("session.computed of steps only names no computed result")
+  }
+  ids <- vapply(carried$results, function(result) result$id, "")
+  # Compared as text by code point, as JavaScript compares them (ids are lowercase hex).
+  if (length(ids) > 1L && any(vapply(seq_len(length(ids) - 1L), function(at) !(ids[[at]] < ids[[at + 1L]]), logical(1L)))) {
+    .history_fail("session.computed.results must be sorted by id, each result once")
+  }
+  for (at in seq_along(carried$results)) {
+    result <- carried$results[[at]]
+    where <- paste0("session.computed.results[", at - 1L, "]")
+    if (length(result$elements) == 0L) .history_fail(where, " names no element")
+    with_values <- !is.null(result$elements[[1L]]$arrays)
+    if (with_values && !is.null(result$scope) && !result$scope %in% names(carried$scopes)) {
+      .history_fail(where, " carries values on a scope the file does not hold the cells of")
+    }
+    seen <- character()
+    for (element in result$elements) {
+      key <- paste(element$modality %||% "", element$slot, element$key, sep = "\u0001")
+      if (key %in% seen) .history_fail(where, " holds ", element$slot, "/", element$key, " twice")
+      seen <- c(seen, key)
+      if (is.null(element$arrays) == with_values || is.null(element$literals) == with_values) {
+        .history_fail(where, " carries the values of every element of it, or of none")
+      }
+      for (digest in element$arrays) {
+        if (!.is_json_string(digest)) .history_fail(where, " names an array of ", element$slot, "/", element$key, " without its digest")
+      }
+    }
+  }
+  for (digest in carried$scopes) {
+    if (!.is_json_string(digest)) .history_fail("session.computed.scopes must name each scope's cells by the digest of an array")
+  }
+  invisible(carried)
 }
 
 # What the share chose is what the file holds (checkScopeHolds).
 .history_check_scope_holds <- function(scope, trackers) {
-  if (identical(scope$content, "steps") && !identical(scope$results, "recompute")) {
-    .history_fail("session.scope of steps only holds no results (results is recompute)")
+  if (identical(scope$content, "steps") && (!identical(scope$results, "recompute") || !identical(scope$intermediates, "recompute"))) {
+    .history_fail("session.scope of steps only holds no results (results and intermediates are recompute)")
   }
   for (tracker in trackers) {
     where <- paste0("session: tracker \"", tracker$id, "\"")

@@ -31,16 +31,20 @@ become a **Cellucid-ready MuData**.
   second; do anything a person can do in the
   viewer from R -- every action of its catalog, `cellucid_act(viewer, "color.by", ...)` or its own function,
   `cellucid_color_by()`, `cellucid_highlight_cells()`, `cellucid_history_get()`, ... -- each one step of the
-  viewer's history, labeled as R's; listen with `cellucid_on("selection", ...)`; ask for its session (its whole
+  viewer's history, labeled as R's; have the viewer compute a neighbor graph, a UMAP or Leiden clusters in the
+  browser with `cellucid_compute_neighbors()`, `cellucid_compute_umap()` and `cellucid_compute_leiden()` (scanpy's
+  parameter names and keys; nothing is computed in R); listen with `cellucid_on("selection", ...)`; ask for its session (its whole
   history) with `cellucid_request_session()` (then `cellucid_session_result()`), read it with
   `cellucid_read_session()` -- trackers, branches, groups, steps, notes and turns as data frames (`cellucid_steps()`,
   `cellucid_groups()`, `cellucid_turns()`, ...), the methods paragraph and pseudocode of a branch -- and apply any step or branch back
-  onto the object with `cellucid_apply_session()` (a plan first, then `cellucid_apply_plan()`; each apply recorded);
+  onto the object with `cellucid_apply_session()` (a plan first, then `cellucid_apply_plan()`; each apply recorded; what Compute made in
+  the viewer -- clusters, an embedding, a neighbor graph -- is written too, where `cellucid_view()` reads it);
   group R's actions into one turn of the history with `cellucid_turn()`, hear every change with
   `cellucid_on("history_changed", ...)` and push a session file into the viewer with `cellucid_load_session()`;
   write everything made in it (highlights, labels, scores, gene sets) back onto the
   object in one call with `cellucid_pull(seu, viewer)` (or from the web app's exports,
-  `cellucid_pull(seu, "exports/")`), and send a column to it with `cellucid_push()` (a gene set with
+  `cellucid_pull(seu, "exports/")`), and send a column to it with `cellucid_push()` (an embedding with
+  `cellucid_push_embedding()`, a neighbor graph with `cellucid_push_graph()`, a gene set with
   `cellucid_gene_set_save()`); `cellucid_serve()` for a cluster behind an SSH tunnel; in a
   Jupyter notebook (IRkernel) the viewer is the cell's output, the widget cellucid-python shows, with no port
 - **Objects in, directly**: `cellucid_prepare(data = seu)` reads Seurat (v3–v5), SingleCellExperiment and
@@ -113,6 +117,8 @@ cellucid_color_by(viewer, field = list(source = "obs", key = "seurat_clusters"))
 cellucid_selection(viewer)                   # the cells you selected in the viewer
 seu <- cellucid_pull(seu, viewer)            # every highlight, label and score made in the viewer, as meta.data columns
 cellucid_push(viewer, seu$seurat_clusters, key = "seurat_clusters")  # a column of yours, into the viewer
+cellucid_push_embedding(viewer, Embeddings(seu, "tsne"), key = "X_tsne")  # an embedding of yours
+cellucid_push_graph(viewer, seu[["RNA_snn"]], key = "snn")                # a neighbor graph of yours
 cellucid_stop(viewer)
 
 # Write it for sharing

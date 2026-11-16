@@ -11,6 +11,7 @@ cellucid_history_share(
   content = "history",
   file,
   include,
+  intermediates = "recompute",
   journal = FALSE,
   notes = TRUE,
   results = "include",
@@ -24,9 +25,10 @@ cellucid_history_share(
 \item{content}{history: the trackers and branches with their values; state: the current state only, without its history (one squashed step "Shared state"); steps: the steps only, no cells or values (a replay plan for any dataset). One of \code{"history"}, \code{"state"}, \code{"steps"}. Default \code{"history"}, the viewer's own.}
 \item{file}{The file's name; the dataset's name when left out. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
 \item{include}{The trackers to include, each with its branches (its main and shown branches when left out); the tracker in use when left out. A vector or list of a named list (at least 1 item). Left out unless given (the viewer then chooses as its own control does).}
+\item{intermediates}{What was computed on the way to a result (a neighbor graph): leave its values out to compute again when first needed, or include them (larger; never for steps). One of \code{"recompute"}, \code{"include"}. Default \code{"recompute"}, the viewer's own.}
 \item{journal}{Recently deleted (never with a state). \code{TRUE} or \code{FALSE}. Default \code{FALSE}, the viewer's own.}
 \item{notes}{Notes and bookmarks (never with a state). \code{TRUE} or \code{FALSE}. Default \code{TRUE}, the viewer's own.}
-\item{results}{Analysis results: include them, or leave them out to compute again on open from their recorded inputs (smaller; always so for steps). Steps only always recompute, whatever is given. One of \code{"include"}, \code{"recompute"}. Default \code{"include"}, the viewer's own.}
+\item{results}{Analysis results, and the values of computed results (a clustering, an embedding): include them, or leave them out to compute again on open from their recorded inputs (smaller; always so for steps). Steps only always recompute, whatever is given. One of \code{"include"}, \code{"recompute"}. Default \code{"include"}, the viewer's own.}
 \item{source}{full: the dataset's name and where it opens from; name: its name only. One of \code{"full"}, \code{"name"}. Default \code{"full"}, the viewer's own.}
 \item{times}{exact; dates (each rounded down to its day); none. When left out: exact for a history or steps, none for a state. One of \code{"exact"}, \code{"dates"}, \code{"none"}. Left out unless given (the viewer then chooses as its own control does).}
 }

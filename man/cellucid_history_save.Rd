@@ -11,7 +11,7 @@ cellucid_history_save(viewer, content = "history", name, results = "include")
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
 \item{content}{history: the trackers and branches with their values; state: the current state only, without its history (one squashed step "Shared state"); steps: the steps only, no cells or values (a replay plan for any dataset). One of \code{"history"}, \code{"state"}, \code{"steps"}. Default \code{"history"}, the viewer's own.}
 \item{name}{Its name; the dataset's name and the time when left out. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
-\item{results}{Analysis results: include them, or leave them out to compute again on open from their recorded inputs (smaller; always so for steps). One of \code{"include"}, \code{"recompute"}. Default \code{"include"}, the viewer's own.}
+\item{results}{Analysis results, and the values of computed results (a clustering, an embedding): include them, or leave them out to compute again on open from their recorded inputs (smaller; always so for steps). One of \code{"include"}, \code{"recompute"}. Default \code{"include"}, the viewer's own.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.

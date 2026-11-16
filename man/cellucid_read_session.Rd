@@ -31,7 +31,10 @@ digest of its parameters' schema), \code{scope} (what the share or save kept:
 \code{"state"} for the current state only (one tracker: the dataset as
 opened and one squashed step, read and applied as any session), or
 \code{"steps"} for the steps only, no values --, \code{results}
-(\code{"include"} or \code{"recompute"}), \code{notes}, \code{chats},
+(\code{"include"} or \code{"recompute"}: analysis results, and the values
+of the computed results a person asked for), \code{intermediates} (the
+same for what was computed on the way to those, a neighbor graph),
+\code{notes}, \code{chats},
 \code{journal}, \code{times} and \code{source}),
 \code{dataset_fingerprint}, \code{source} (where the viewer opened the
 dataset; \code{NULL} when the share left it out), \code{requires} (the obs
@@ -40,7 +43,15 @@ the history, which the web app puts back after a load:
 \code{list(pressed = list(<group id> = <button id>))}, the pressed button of
 each pressed-button group, such as the selection tool; empty from a file
 written without a page; read, never applied), \code{cells} and \code{genes} (the
-subsamples it was saved on, or \code{NULL}), \code{active_tracker} (an id)
+subsamples it was saved on, or \code{NULL}), \code{computed} (the computed
+results its states name, by id: each \code{list(id, cells, elements)},
+\code{cells} the cells it was computed on as ascending 0-based original
+positions, \code{NULL} for every cell, and \code{elements}, by
+\code{slot/key}, each \code{list(slot, key, modality, role, literals,
+parts)} with its arrays on those cells' rows; \code{elements} is
+\code{NULL} for a result the file holds as its recipe only, which Cellucid
+computes again when its values are first needed;
+\code{\link{cellucid_apply_session}()} writes the carried ones), \code{active_tracker} (an id)
 and \code{trackers} (each a \code{cellucid_tracker}, named by id: see
 \code{\link{cellucid_trackers}()}). Printing it shows the dataset, the
 trackers and the step shown.

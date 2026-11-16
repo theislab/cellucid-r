@@ -104,11 +104,20 @@ reference:
       - cellucid_color_continuous_range
       - cellucid_color_continuous_rescale
       - cellucid_color_continuous_zero_gray
+      - cellucid_compute_cancel
+      - cellucid_compute_leiden
+      - cellucid_compute_list
+      - cellucid_compute_neighbors
+      - cellucid_compute_price
+      - cellucid_compute_remove
+      - cellucid_compute_result
+      - cellucid_compute_umap
       - cellucid_dataset_open
       - cellucid_dataset_share_link
       - cellucid_dataset_summary
       - cellucid_datasets_list
       - cellucid_display_reset
+      - cellucid_embedding_push
       - cellucid_expression_transform_set
       - cellucid_field_categories
       - cellucid_field_consensus
@@ -138,6 +147,7 @@ reference:
       - cellucid_filter_remove
       - cellucid_gene_set_save
       - cellucid_genes_search
+      - cellucid_graph_push
       - cellucid_highlight_category
       - cellucid_highlight_cells
       - cellucid_highlight_clear_all
@@ -236,6 +246,7 @@ reference:
     contents:
       - cellucid_pull
       - cellucid_push
+      - cellucid_push_embedding
   - title: Sessions and the history
     contents:
       - cellucid_read_session
