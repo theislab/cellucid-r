@@ -39,6 +39,20 @@ test_that("a multimodal object's served MuData store holds its prepared store's 
   expect_true("mod/ADT/X/data/0" %in% store$keys)
 })
 
+test_that("an object with no embedding is served as it is prepared, of one assay or several", {
+  # cellucid_view() and cellucid_serve() show it with nothing drawn.
+  skip_without_seurat()
+  for (object in list(pbmc_seurat(), pbmc_multimodal())) {
+    object@reductions <- list()
+    folder <- suppressMessages(cellucid_prepare(store_path(), "zarr", data = object, dataset_id = "bare", dataset_name = "Bare", priority_seed = NULL))
+    store <- suppressMessages(memory_store_of(
+      cellucid:::.dataset_components(object, list(dataset_id = "bare", dataset_name = "Bare"))
+    ))
+    expect_same_arrays(folder, store)
+    expect_false(any(grepl("^obsm/X_", store$keys)))
+  }
+})
+
 test_that("a SingleCellExperiment's served store holds its prepared store's arrays", {
   skip_without_sce()
   object <- small_sce()
@@ -92,11 +106,11 @@ test_that("a served store declares no compressor and no shuffle, and keeps its c
     cellucid:::.dataset_components(object, list(dataset_id = "a", dataset_name = "A"))
   ))
   served <- dump_store(store)
-  meta <- jsonlite::read_json(file.path(served, "obsm", "X_UMAP", ".zarray"))
+  meta <- jsonlite::read_json(file.path(served, "obsm", "X_umap", ".zarray"))
   expect_null(meta$compressor)
   expect_null(meta$filters)
   umap <- SingleCellExperiment::reducedDim(object, "UMAP")
-  chunk <- cellucid:::.store_get(store, "obsm/X_UMAP/0.0")
+  chunk <- cellucid:::.store_get(store, "obsm/X_umap/0.0")
   expect_identical(length(chunk), as.integer(4L * prod(unlist(meta$chunks))))
   # Row-major float32, the cells' coordinates in order.
   values <- readBin(chunk, "double", n = length(umap), size = 4L, endian = "little")

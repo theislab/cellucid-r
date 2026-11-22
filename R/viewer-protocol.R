@@ -316,7 +316,11 @@
     ready = {
       if (!.is_count(event$n_cells)) bad("n_cells must be a count")
       if (!.is_count(event$n_obs) || event$n_obs < event$n_cells) bad("n_obs must be a count of at least n_cells")
-      if (!.is_count(event$dimensions) || !event$dimensions %in% 1:3) bad("dimensions must be 1, 2 or 3")
+      # null: the viewer opened with no embedding shown (a dataset that stores
+      # none); a later first embedding is not a protocol event.
+      if (!is.null(event$dimensions) && (!.is_count(event$dimensions) || !event$dimensions %in% 1:3)) {
+        bad("dimensions must be 1, 2 or 3, or null")
+      }
     },
     pong = {
       if (!.is_exact_text(event$requestId)) bad("requestId must be exact text")

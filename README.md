@@ -31,14 +31,17 @@ become a **Cellucid-ready MuData**.
   second; do anything a person can do in the
   viewer from R -- every action of its catalog, `cellucid_act(viewer, "color.by", ...)` or its own function,
   `cellucid_color_by()`, `cellucid_highlight_cells()`, `cellucid_history_get()`, ... -- each one step of the
-  viewer's history, labeled as R's; have the viewer compute a neighbor graph, a UMAP or Leiden clusters in the
-  browser with `cellucid_compute_neighbors()`, `cellucid_compute_umap()` and `cellucid_compute_leiden()` (scanpy's
-  parameter names and keys; nothing is computed in R); listen with `cellucid_on("selection", ...)`; ask for its session (its whole
+  viewer's history, labeled as R's; have the viewer compute QC metrics and flags, a gene selection, PCA, a neighbor
+  graph, a UMAP or Leiden clusters in the browser with `cellucid_compute_qc_metrics()`, `cellucid_compute_qc_flags()`,
+  `cellucid_compute_highly_variable_genes()`, `cellucid_compute_pca()`, `cellucid_compute_neighbors()`,
+  `cellucid_compute_umap()` and `cellucid_compute_leiden()` (scanpy's parameter names and keys; nothing is computed in
+  R); listen with `cellucid_on("selection", ...)`; ask for its session (its whole
   history) with `cellucid_request_session()` (then `cellucid_session_result()`), read it with
   `cellucid_read_session()` -- trackers, branches, groups, steps, notes and turns as data frames (`cellucid_steps()`,
   `cellucid_groups()`, `cellucid_turns()`, ...), the methods paragraph and pseudocode of a branch -- and apply any step or branch back
   onto the object with `cellucid_apply_session()` (a plan first, then `cellucid_apply_plan()`; each apply recorded; what Compute made in
-  the viewer -- clusters, an embedding, a neighbor graph -- is written too, where `cellucid_view()` reads it);
+  the viewer -- clusterings, embeddings, graphs, QC columns, gene selections (also `VariableFeatures()`), PCA -- is written
+  too, where `cellucid_view()` reads it, and the Marker genes results as scanpy's `rank_genes_groups`);
   group R's actions into one turn of the history with `cellucid_turn()`, hear every change with
   `cellucid_on("history_changed", ...)` and push a session file into the viewer with `cellucid_load_session()`;
   write everything made in it (highlights, labels, scores, gene sets) back onto the
@@ -143,6 +146,9 @@ cellucid_prepare(
   latent_key = "X_pca"
 )
 ```
+
+A count matrix with its cells and genes is enough: an object with no reduction is written with an empty `obsm`, opens
+in the viewer with nothing drawn, and Cellucid computes an embedding there.
 
 In a Jupyter notebook show the viewer in one cell and call `cellucid_pull()` in
 the next: R hears the viewer between cells. Seven runnable notebooks, each

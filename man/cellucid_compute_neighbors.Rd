@@ -21,7 +21,7 @@ cellucid_compute_neighbors(
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
 \item{cells}{The cells it is computed on: every open cell, the cells the view in focus shows, a highlight page, or some categories of a field. The other cells get no value: a missing label, no position, no edge. Either text; or a named list. Default \code{"all"}, the viewer's own. \describe{\item{\code{categories}}{A vector or list of text (at least 1 character) (at least 1 item, each once). Required.}\item{\code{field}}{Text (at least 1 character). Required.}}}
 \item{if_exists}{What happens when an earlier computed result has the name. Replace it: the earlier one leaves with this step, and Undo brings it back. Keep both: this one gets the next free number (leiden_2). One of \code{"replace"}, \code{"keep"}. Default \code{"replace"}, the viewer's own.}
-\item{key_added}{The name the result is written under, as scanpy's key_added. Left blank, it is the method's usual name (leiden, X_umap, neighbors). A name the file already stores is never replaced: the usual name then gets a number (leiden_2), and a name you typed is refused with one that is free. Text or \code{NULL} (at least 1 character). Default \code{NULL}, the viewer's own.}
+\item{key_added}{The name the result is written under. For a method scanpy names with key_added (neighbors, Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics, QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the file stores is never replaced: the usual name then gets a number, every key of the result together (leiden_2, total_counts_2), and a name you typed is refused with one that is free. Text or \code{NULL} (at least 1 character). Default \code{NULL}, the viewer's own.}
 \item{n_neighbors}{The cell itself counted. A whole number (at least 2). Default \code{15}, the viewer's own.}
 \item{n_pcs}{The latent's first columns (null: all). A whole number or \code{NULL} (at least 1). Default \code{NULL}, the viewer's own.}
 \item{random_state}{The seed of its random draws. The same seed gives the same result in every browser and on any number of cores; another seed gives another result of the same kind. A whole number (at least 0, at most 4294967295). Default \code{0}, the viewer's own.}
@@ -33,7 +33,7 @@ A \code{cellucid_action_request}, at once and invisibly: the action is sent now,
 \code{\link{cellucid_action_result}(request)} returns its outcome (what it did, as names, counts and ids), or \code{NULL} when it had nothing to report; \code{request$step} is the history step it made.
 }
 \description{
-The k-nearest-neighbor graph of a latent space, with the recall of its search (sc.pp.neighbors): obsp distances and connectivities, uns neighbors.
+The k-nearest-neighbor graph of a latent space, with the recall of its search (sc.pp.neighbors): obsp distances and connectivities, uns neighbors. Computes PCA first when there is no latent space.
 }
 \details{
 The viewer's action \code{compute.neighbors} (Compute). It changes the viewer's state: one step of the viewer's history, labeled as R's, undone like any other. The state it can change: \code{computed}, \code{mapping}, \code{views}, \code{active-field}, \code{filters}, \code{colors}, \code{highlights}, \code{camera}.

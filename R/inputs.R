@@ -7,7 +7,13 @@
 
 # Each embedding becomes obsm[[id]], whole: every column, at its own
 # coordinates. The viewer picks the columns it plots and normalizes them.
+# NULL or list() is no embedding: the viewer opens the dataset with nothing
+# drawn and computes one on request. Returns the matrices and their cells
+# (NULL with no embedding), as .cells_of() takes them.
 .resolve_embeddings <- function(embeddings) {
+  if (is.null(embeddings)) {
+    return(list(matrices = list(), cells = NULL))
+  }
   if (!is.list(embeddings) || is.object(embeddings) || is.data.frame(embeddings)) {
     .abort(
       "embeddings must be a named list mapping each obsm key to a matrix, ",
@@ -15,7 +21,7 @@
     )
   }
   if (length(embeddings) == 0L) {
-    .abort("embeddings must contain at least one embedding.")
+    return(list(matrices = list(), cells = NULL))
   }
   ids <- names(embeddings)
   if (is.null(ids) || anyNA(ids) || any(!nzchar(ids))) {
@@ -43,10 +49,40 @@
     }
     matrices[[id]] <- matrix
   }
-  if (n_cells < 1L) {
-    .abort("Embeddings must contain at least one cell.")
+  list(matrices = matrices, cells = .cells(n_cells, paste0("embedding '", first, "'")))
+}
+
+# --- The cells ----------------------------------------------------------------
+
+# A dataset's cell count and the component it was taken from, named in a
+# refusal as the subject of "has" ("obs", "embedding 'X_umap'").
+.cells <- function(count, source) list(count = as.integer(count), source = source)
+
+# The dataset's cells: the first count given (the embeddings', obs's,
+# gene_expression's, then the object's), every other one the same. A dataset
+# needs no embedding, so the cells come from whichever component names them;
+# one that disagrees is refused, naming both (cellucid-python's cells_of).
+.cells_of <- function(counts) {
+  given <- Filter(Negate(is.null), counts)
+  if (length(given) == 0L) {
+    .abort("Cellucid needs the cells: give data =, obs =, gene_expression = or embeddings =.")
   }
-  list(matrices = matrices, n_cells = as.integer(n_cells))
+  first <- given[[1L]]
+  for (other in given[-1L]) {
+    if (other$count != first$count) {
+      .abort(
+        other$source, " has ", other$count, " ", .plural(other$count, "row"), ", but ", first$source,
+        " has ", first$count, ".",
+        if (identical(other$source, "gene_expression")) {
+          " gene_expression is cells x genes; transpose a genes x cells matrix with t()."
+        }
+      )
+    }
+  }
+  if (first$count < 1L) {
+    .abort("A dataset needs at least one cell, and ", first$source, " has none.")
+  }
+  first
 }
 
 # embedding_defaults names the embedding each dimension shows first: an obsm
@@ -278,10 +314,12 @@
 
 # The conventional names of one UMAP, in the order the default rule takes
 # them (UMAP_KEYS in the web app's data-mapping.js): Scanpy's X_umap (also a
-# Seurat object's umap reduction), a SingleCellExperiment's UMAP reducedDim
-# (scater's runUMAP()), then a Seurat object's weighted-nearest-neighbor and
-# Azimuth reference UMAPs. Reductions and reducedDims are obsm['X_<name>']
-# with the name's case kept.
+# Seurat object's umap reduction and a SingleCellExperiment's UMAP
+# reducedDim), the same name in capitals (a Seurat reduction named UMAP, or a
+# file written elsewhere), then a Seurat object's weighted-nearest-neighbor
+# and Azimuth reference UMAPs. Reductions are obsm['X_<name>'] with the
+# name's case kept, and reducedDims too but for scater's three names
+# (.reduction_obsm_keys).
 .umap_keys <- c("X_umap", "X_UMAP", "X_wnn.umap", "X_ref.umap")
 
 # The embedding of each dimension slot a store opens with: the web app's

@@ -7,7 +7,7 @@
 # cellucid-python's (data_mapping.validate_data_mapping), case for case: the
 # shared conformance fixture tests/testthat/fixtures/data_mapping_conformance.json
 # pins the reason code of every refusal (sections dataMapping and
-# mappingModality).
+# mappingModality) and the facts of a valid mapping (mappingReport).
 #
 # A mapping arrives as jsonlite::parse_json(simplifyVector = FALSE) parses
 # JSON: an object is a named list, an array an unnamed list, null NULL.
@@ -131,13 +131,15 @@
   .is_json_string(value) && (value %in% c("X", "raw") || (startsWith(value, "layer:") && nchar(value) > 6L))
 }
 
+# The embeddings group: `enabled` lists every representation the dataset can
+# be shown with, sorted, without repeats, and may be empty (a dataset shown
+# with nothing drawn, .data_mapping_report()); `defaults` names at most one
+# enabled representation per dimension slot, and at least one when anything
+# is enabled: a mapping that enables an embedding opens on one.
 .validate_embeddings_group <- function(value, label) {
   group <- .require_mapping_keys(value, c("enabled", "defaults"), label)
   if (!.is_json_array(group[["enabled"]])) {
     stop(.data_mapping_error("not_list", paste0(label, ".enabled must be a list.")))
-  }
-  if (length(group[["enabled"]]) == 0L) {
-    stop(.data_mapping_error("no_embedding", paste0(label, ".enabled must list at least one embedding.")))
   }
   enabled <- lapply(seq_along(group[["enabled"]]), function(position) {
     .validate_embedding_ref(group[["enabled"]][[position]], NULL, paste0(label, ".enabled[", position - 1L, "]"))
@@ -164,10 +166,22 @@
     }
     defaults[slot] <- list(valid)
   }
-  if (all(vapply(defaults, is.null, logical(1L)))) {
-    stop(.data_mapping_error("no_embedding", paste0(label, ".defaults must name at least one default.")))
+  if (length(enabled) > 0L && all(vapply(defaults, is.null, logical(1L)))) {
+    stop(.data_mapping_error("no_default", paste0(label, ".defaults must name a default when an embedding is enabled.")))
   }
   list(enabled = enabled, defaults = defaults)
+}
+
+# The facts of a valid data mapping a person or an agent is told, sorted:
+# "no_embedding" when it enables no embedding (the dataset is shown with
+# nothing drawn, and an embedding is computed on request). Nothing refuses
+# on them; a new fact of the same kind joins this list (the web app's
+# mappingReport, cellucid-python's mapping_report).
+.data_mapping_report <- function(mapping) {
+  embeddings <- .validate_data_mapping(mapping)$embeddings
+  facts <- character()
+  if (length(embeddings$enabled) == 0L) facts <- c(facts, "no_embedding")
+  .sort_code_points(facts)
 }
 
 .validate_log1p <- function(value, label) {

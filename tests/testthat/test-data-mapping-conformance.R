@@ -11,11 +11,16 @@
 # cellucid_prepare() names each vector field '<field>_<basis>' and checks that
 # the viewer reads it back as that field on 'X_<basis>' (in its modality's
 # namespace), and the default neighbor graph (defaultGraph), by which it
-# chooses the graph it writes. All four are run here case for case. The other sections hold rules this package has no counterpart
-# for: the best-guess embedding and expression choices, the representations
-# enabled when a file opens, the default vector bindings, the "nothing to
-# plot" text, DataMapping validation, and the check of a mapping's modality
-# (mappingModality) are what a reader does with an AnnData or MuData file; and
+# chooses the graph it writes. A session file is checked by DataMapping
+# validation (dataMapping), the facts of a valid mapping (mappingReport) and
+# the check of a mapping's modality (mappingModality); the slots a store opens
+# with (embeddingSlots) and the default modality (defaultModality) are the
+# reader's rules cellucid_view() follows. All of these are run here case for
+# case. The other sections hold rules this package has no counterpart for: the
+# best-guess embedding and expression choices, the representations enabled
+# when a file opens, the default vector bindings and what obsm holds when none
+# of it is an embedding (noEmbeddingDetail) are what a reader does with an
+# AnnData or MuData file; and
 # embeddingColumns and canonicalEmbeddingId describe the
 # 0-based, typed column selection of cellucid-python's guessing API.
 # cellucid_prepare() takes caller-named embedding ids and 1-based columns
@@ -27,15 +32,15 @@ test_that("the conformance fixture is the web app's, byte for byte", {
 
 test_that("the conformance fixture has the sections this suite runs", {
   fixture <- cellucid_read_fixture("data_mapping_conformance.json")
-  expect_identical(fixture$version, 9L)
+  expect_identical(fixture$version, 10L)
   expect_identical(
     names(fixture),
     c(
       "_about", "version", "makeUniqueNames", "uniqueNamesNote",
       "bestGuessTier", "embeddingSlots", "enabledEmbeddings",
       "embeddingColumns", "canonicalEmbeddingId", "defaultExpression",
-      "vectorFieldKeys", "defaultVectorBindings", "nothingPlottable",
-      "dataMapping", "defaultModality", "mappingModality", "defaultGraph"
+      "vectorFieldKeys", "defaultVectorBindings", "noEmbeddingDetail",
+      "dataMapping", "mappingReport", "defaultModality", "mappingModality", "defaultGraph"
     )
   )
 })
@@ -107,6 +112,60 @@ test_that("the vector-field key rule matches every case of the shared conformanc
       )
     })
     expect_identical(found, expected, info = case$name)
+  }
+})
+
+# A mapping as the fixture holds it and as .validate_data_mapping() returns
+# it, in one form: every embedding reference's columns an integer vector.
+comparable_mapping <- function(value) {
+  if (!is.list(value)) return(value)
+  out <- lapply(seq_along(value), function(index) {
+    key <- names(value)[[index]]
+    item <- value[[index]]
+    if (identical(key, "columns")) as.integer(unlist(item)) else comparable_mapping(item)
+  })
+  names(out) <- names(value)
+  out
+}
+
+test_that("data mapping validation matches every case of the shared conformance fixture", {
+  # The rule a session file's mapping is checked by (R/session-file.R).
+  fixture <- cellucid_read_fixture("data_mapping_conformance.json")
+  expect_gt(length(fixture$dataMapping), 0L)
+  for (case in fixture$dataMapping) {
+    if (!is.null(case$expected$error)) {
+      condition <- tryCatch(cellucid:::.validate_data_mapping(case$value), cellucid_data_mapping_error = identity)
+      expect_s3_class(condition, "cellucid_data_mapping_error")
+      expect_identical(condition$code, case$expected$error, info = case$name)
+      next
+    }
+    canonical <- cellucid:::.validate_data_mapping(case$value)
+    expect_identical(comparable_mapping(canonical), comparable_mapping(case$expected), info = case$name)
+    expect_identical(names(canonical), names(case$expected), info = case$name)
+  }
+})
+
+test_that("the facts of a mapping match every case of the shared conformance fixture", {
+  fixture <- cellucid_read_fixture("data_mapping_conformance.json")
+  expect_gt(length(fixture$mappingReport), 0L)
+  for (case in fixture$mappingReport) {
+    expect_identical(cellucid:::.data_mapping_report(case$value), as.character(unlist(case$expected)), info = case$name)
+  }
+})
+
+test_that("a mapping's modality is checked as every case of the shared conformance fixture", {
+  fixture <- cellucid_read_fixture("data_mapping_conformance.json")
+  expect_gt(length(fixture$mappingModality), 0L)
+  for (case in fixture$mappingModality) {
+    modalities <- if (is.null(case$modalities)) NULL else as.character(unlist(case$modalities))
+    run <- function() cellucid:::.require_mapping_modality(case$mapping, modalities)
+    if (is.null(case$expected)) {
+      expect_null(run(), info = case$name)
+      next
+    }
+    condition <- tryCatch(run(), cellucid_data_mapping_error = identity)
+    expect_s3_class(condition, "cellucid_data_mapping_error")
+    expect_identical(condition$code, case$expected$error, info = case$name)
   }
 })
 

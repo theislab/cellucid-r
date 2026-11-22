@@ -9,13 +9,13 @@ cellucid_compute_price(viewer, method, cells = "all", options)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
-\item{method}{A method, by its id. One of \code{"neighbors"}, \code{"umap"}, \code{"leiden"}. Required.}
+\item{method}{A method, by its id. One of \code{"qc-metrics"}, \code{"qc-flags"}, \code{"highly-variable-genes"}, \code{"pca"}, \code{"neighbors"}, \code{"umap"}, \code{"leiden"}. Required.}
 \item{cells}{Either text; or a named list. Default \code{"all"}, the viewer's own. \describe{\item{\code{categories}}{A vector or list of text (at least 1 character) (at least 1 item, each once). Required.}\item{\code{field}}{Text (at least 1 character). Required.}}}
 \item{options}{The method's options that are not at their default, each by its name and value. A vector or list of a named list. Left out unless given (the viewer then chooses as its own control does).}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
-\code{\link{cellucid_action_result}(request)} returns what it read: a list of \code{download_bytes} (What it reads of the file that is not read yet), \code{estimated} (A time rests on a rate not measured on this machine), \code{limit} (Why it may not finish here, or null), \code{ms} (Its time (null: a program has not run here yet and states no rate)), \code{peak_bytes} (The memory it holds at its peak), \code{smaller} (A number of cells it would fit at, where it has a limit; else null), \code{steps}, \code{transport} (Whether its workers share memory with the page), \code{words} (The price in one line, as the form says it), \code{workers}. Cells in it are original positions (0-based rows of the dataset's obs).
+\code{\link{cellucid_action_result}(request)} returns what it read: a list of \code{download_bytes} (What it reads of the file that is not read yet), \code{estimated} (A time rests on a rate not measured on this machine), \code{keeps_bytes} (What it adds to what this browser keeps), \code{kept_bytes} (What this browser keeps already of the matrix it reads), \code{limit} (Why it may not finish here, or null), \code{matrix_reads} (Those that read the matrix from its source; the rest read what the run holds of it), \code{ms} (Its time (null: a program has not run here yet and states no rate)), \code{passed_over} (Stored latent spaces an option left to Automatic passed over (no name Cellucid recognizes): with the option set to one, it is read and instead_of is not computed), \code{passes} (Its traversals of the expression matrix), \code{peak_bytes} (The memory it holds at its peak), \code{reads} (The matrix it reads and the values it computes from, or null when it reads none), \code{resident_bytes} (What it holds of the matrix to read it once (part of peak_bytes)), \code{smaller} (A number of cells it would fit at, where it has a limit; else null), \code{steps}, \code{transport} (Whether its workers share memory with the page), \code{words} (The price in one line, as the form says it), \code{workers}. Cells in it are original positions (0-based rows of the dataset's obs).
 }
 \description{
 What a method would cost here before it runs: time, memory, what it needs first and what it reuses. It never refuses: a limit is said, and the run stays the person's to start.
@@ -31,7 +31,7 @@ collects its answer.
 if (interactive() && requireNamespace("SeuratObject", quietly = TRUE)) {
   data("pbmc_small", package = "SeuratObject")
   viewer <- cellucid_view(SeuratObject::UpdateSeuratObject(pbmc_small))
-  request <- cellucid_compute_price(viewer, method = "neighbors")
+  request <- cellucid_compute_price(viewer, method = "qc-metrics")
   print(request)
   # cellucid_action_result(request) waits for what it read.
   cellucid_stop(viewer)

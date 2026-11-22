@@ -23,24 +23,29 @@ golden_sha256 <- function() cellucid_file_sha256(golden_path())
 golden <- function() cellucid_read_session(golden_path())
 
 # The dataset the golden session was saved on, as expected.json describes it:
-# a SingleCellExperiment (its reducedDim umap is obsm X_umap).
-golden_sce <- function() {
-  dataset <- golden_expected()$dataset
+# a SingleCellExperiment of its counts (X, cells by genes, as genes by
+# cells), its var (rowData) and its obs; its reducedDim umap is obsm X_umap.
+golden_sce <- function(dataset = golden_expected()$dataset) {
   cells <- unlist(dataset$obs_names)
-  genes <- unlist(dataset$var_names)
   obs <- S4Vectors::DataFrame(row.names = cells)
   for (name in names(dataset$obs)) {
     column <- dataset$obs[[name]]
     categories <- unlist(column$categories)
     obs[[name]] <- factor(categories[unlist(column$codes) + 1L], levels = categories)
   }
-  object <- SingleCellExperiment::SingleCellExperiment(
-    assays = list(logcounts = Matrix::Matrix(0, length(genes), length(cells), sparse = TRUE, dimnames = list(genes, cells))),
-    colData = obs
-  )
-  SingleCellExperiment::reducedDim(object, "umap") <- do.call(rbind, lapply(dataset$obsm$X_umap, function(row) as.double(unlist(row))))
+  object <- SingleCellExperiment::SingleCellExperiment(assays = list(counts = golden_counts(dataset$X, unlist(dataset$var_names), cells)), colData = obs)
+  for (name in names(dataset$var)) SummarizedExperiment::rowData(object)[[name]] <- unlist(dataset$var[[name]])
+  SingleCellExperiment::reducedDim(object, "umap") <- golden_umap(dataset)
   object
 }
+
+# A CSR matrix of cells by genes (expected.json's X) as a genes by cells dgCMatrix.
+golden_counts <- function(x, genes, cells) {
+  Matrix::sparseMatrix(i = as.integer(unlist(x$indices)) + 1L, p = as.integer(unlist(x$indptr)), x = as.double(unlist(x$data)),
+                       dims = c(length(genes), length(cells)), dimnames = list(genes, cells))
+}
+
+golden_umap <- function(dataset) do.call(rbind, lapply(dataset$obsm$X_umap, function(row) as.double(unlist(row))))
 
 # A plan's rows as the shared expected plans write them.
 plan_rows <- function(plan) {
@@ -51,6 +56,34 @@ plan_rows <- function(plan) {
     cells = if (is.na(rows$cells[[at]])) NULL else rows$cells[[at]], status = rows$status[[at]],
     note = if (is.na(rows$note[[at]])) NULL else rows$note[[at]]
   ))
+}
+
+# A uns['rank_genes_groups'] record of expected.json (record arrays, data
+# frames) as R holds one: a data frame a record array, one column a group;
+# pts by gene.
+expected_rank_genes_groups <- function(record) {
+  frame <- function(columns, names, row_names = NULL) {
+    out <- data.frame(stats::setNames(lapply(columns, function(column) unlist(column$values)), names), check.names = FALSE)
+    if (!is.null(row_names)) rownames(out) <- row_names
+    out
+  }
+  out <- list(params = record$params)
+  for (field in c("names", "scores", "logfoldchanges", "pvals", "pvals_adj")) {
+    fields <- record[[field]][["$records"]]$fields
+    out[[field]] <- frame(fields, vapply(fields, function(item) item$name, ""))
+  }
+  for (field in intersect(c("pts", "pts_rest"), names(record))) {
+    columns <- record[[field]][["$frame"]]$columns
+    out[[field]] <- frame(columns, vapply(columns, function(item) item$name, ""), unlist(record[[field]][["$frame"]]$index))
+  }
+  out
+}
+
+# The object holds each Marker genes result of the golden's applies as scanpy keeps it (`record(key)` reads one).
+expect_golden_analyses <- function(record) {
+  for (key in names(golden_expected()$apply$analyses)) {
+    expect_equal(record(key), expected_rank_genes_groups(golden_expected()$apply$analyses[[key]]), tolerance = 0, info = key)
+  }
 }
 
 as_json_value <- function(value) jsonlite::parse_json(jsonlite::toJSON(value, auto_unbox = TRUE, null = "null", digits = NA),
@@ -98,9 +131,21 @@ test_that("the web app's current state only reads as one state", {
   shown <- cellucid:::.history_hashes(tracker, shared$id)
   was <- cellucid:::.history_hashes(was_tracker, was_tracker$head_id)
   expect_setequal(names(shown), names(was))
-  for (domain in setdiff(names(shown), "field-overlays")) expect_identical(shown[[domain]], was[[domain]], info = domain)
+  for (domain in setdiff(names(shown), c("field-overlays", "analysis"))) expect_identical(shown[[domain]], was[[domain]], info = domain)
   fields <- cellucid_step_state(tracker, shared$id)[["field-overlays"]]$userFields
   expect_true(all(vapply(fields, function(field) is.null(field$createdAt), TRUE)))
+  # An analysis result's time is in its encoded payload: the two are the same result once decoded, its time left out.
+  docked <- function(value) {
+    result <- value$docked$modes$markers$result
+    value$docked$modes$markers$result <- NULL
+    result$payload <- cellucid:::.read_result_envelope(result, "markers")
+    list(value = value, result = result)
+  }
+  now <- docked(cellucid_step_state(tracker, shared$id)$analysis)
+  before <- docked(cellucid_step_state(was_tracker, was_tracker$head_id)$analysis)
+  expect_true(is.finite(before$result$payload$stats$computedAt))
+  before$result$payload$stats["computedAt"] <- list(NULL)
+  expect_identical(now, before)
 })
 
 test_that("the header reads as written", {
@@ -124,6 +169,25 @@ test_that("the header reads as written", {
   expect_null(session$cells)
   expect_null(session$genes)
   expect_output(print(session), "Cellucid session")
+})
+
+test_that("a session of a dataset shown with no embedding digests its obs names", {
+  # Nothing drawn: the mapping enables no embedding, and the cell-order digest
+  # is over the cells' obs names (embedding and dimension both null).
+  nothing <- list(enabled = list(), defaults = list(`1d` = NULL, `2d` = NULL, `3d` = NULL))
+  fingerprint <- session_fingerprint(6L, 2L, data_mapping = session_mapping(embeddings = nothing))
+  fingerprint$cellOrder <- list(embedding = NULL, dimension = NULL, digest = "ea48ecd4fb41d8e9")
+  read_back <- function(fingerprint) {
+    cellucid_read_session(session_file(tempfile(fileext = ".cellucid-session"), fingerprint,
+                                       list(list(id = "t1", name = "Tracker 1", root = session_state(), steps = list()))))
+  }
+  session <- read_back(fingerprint)
+  expect_identical(session$dataset_fingerprint$cellOrder, list(embedding = NULL, dimension = NULL, digest = "ea48ecd4fb41d8e9"))
+  expect_length(session$dataset_fingerprint$dataMapping$embeddings$enabled, 0L)
+  for (half in list(list(embedding = NULL, dimension = 2L), list(embedding = list(key = "X_umap", columns = list(0L, 1L)), dimension = NULL))) {
+    fingerprint$cellOrder <- c(half, list(digest = "ea48ecd4fb41d8e9"))
+    expect_error(read_back(fingerprint), "cellOrder.embedding and dimension must both be null")
+  }
 })
 
 test_that("every tracker reads as expected", {
@@ -197,13 +261,36 @@ test_that("every tracker reads as expected", {
                                                                     label = journal$label[[at]], purged = journal$purged[[at]]))),
       expected$journal
     )
-    stale <- lapply(cellucid_stale(tracker), function(entry) list(step = entry$step, cause = entry$cause, domains = as.list(entry$domains)))
+    stale <- lapply(cellucid_stale(tracker), function(entry) {
+      list(step = entry$step, cause = entry$cause, inputs = as.list(entry$inputs), reasons = as.list(entry$reasons))
+    })
     expect_identical(as_json_value(stale), expected$stale)
     expect_identical(as_json_value(lapply(cellucid_conversations(session, tracker), function(entry) entry$conversation)),
                      expected$conversations)
   }
   expect_identical(cellucid_trackers(session)$name, c("Annotation", "Annotation (replay)", "Annotation"))
   expect_output(print(cellucid_tracker(session)), "Annotation")
+})
+
+test_that("a step is out of date as the web app read it when it wrote the file", {
+  # The removed tracker: a column "gate" pushed, its "out" cells hidden, the T cells shown highlighted (s4), a
+  # category of cell_type renamed (s5), the gate's values pushed again (s6). Compared by what decides the
+  # highlight's cells, the rename changes nothing; the gate's new values do, from s6.
+  session <- golden()
+  tracker <- cellucid_tracker(session, golden_expected()$trackers[[3L]]$id)
+  expect_identical(tracker$head_id, "s6")
+  reasons <- "Fields and labels changed at step 6 (\"Added the categorical column gate\")."
+  expect_identical(cellucid_stale(tracker), list(list(step = "s4", cause = "s6", inputs = "field-overlays", reasons = reasons)))
+  steps <- cellucid_steps(tracker)
+  expect_identical(steps$stale, steps$id == "s4")
+  expect_identical(cellucid_step(tracker, "s5")$type, "category.rename")
+  # The session holds it as the web app wrote it: each input with its own cause.
+  held <- session$stale
+  expect_identical(length(held), 1L)
+  expect_identical(list(held[[1L]]$tracker, held[[1L]]$step, held[[1L]]$cause), list(tracker$id, "s4", "s6"))
+  expect_identical(lapply(held[[1L]]$inputs, function(item) list(item$input, item$cause, item$during)), list(list("field-overlays", "s6", FALSE)))
+  # The active tracker's Marker genes run, grouped by cell_type whose merge made a column of its own: up to date.
+  expect_false(cellucid_steps(cellucid_tracker(session))$stale[cellucid_steps(cellucid_tracker(session))$id == "s4"])
 })
 
 test_that("the state at a step is the one written", {
@@ -267,8 +354,12 @@ test_that("records are found by name or id and refused naming the others", {
   expect_identical(cellucid_branch(tracker, "without SCORE")$id, "b1")
   expect_identical(cellucid_branch(tracker, "b2")$name, "Clusters")
   expect_identical(cellucid_branch(tracker)$id, tracker$active_branch)
+  # Every branch named, in the tracker's order, as the expected reading lists them.
+  names <- paste0('"', vapply(golden_expected()$trackers[[1L]]$branches, function(branch) branch$name, ""), '"')
+  expect_identical(utils::head(names, 2L), c('"Main"', '"Without score"'))
   expect_error(cellucid_branch(tracker, "Gone"),
-               'There is no branch "Gone"; the branches are "Main", "Without score", "Clusters", "Scratch", "Tidy fork" and "Computed".', fixed = TRUE)
+               paste0('There is no branch "Gone"; the branches are ', paste(utils::head(names, -1L), collapse = ", "), " and ",
+                      utils::tail(names, 1L), "."), fixed = TRUE)
   expect_error(cellucid_step(tracker, "s11"),
                'There is no step "s11" in the tracker "Annotation"; cellucid_steps(tracker) lists its steps.', fixed = TRUE)
 })
@@ -383,9 +474,15 @@ test_that("the apply sequence gives the shared plans", {
   expect_identical(levels(data[["cell_type (merged)"]]), unlist(expected$values$merged$categories))
   gene_set <- S4Vectors::metadata(object)$cellucid$gene_sets[["T cell markers"]]
   expect_identical(list(gene_set$genes, gene_set$origin), list(c("CD3E", "NKG7"), "session"))
-  expect_identical(names(SummarizedExperiment::rowData(object)), "cellucid_gene_set__T_cell_markers")
+  # The var: the dataset's own column, the gene set's, then the gene columns the Prepare branch computed.
+  computed_var <- sub("^var/", "", grep("^var/", names(expected$computed$elements), value = TRUE))
+  expect_identical(names(SummarizedExperiment::rowData(object)), c(names(expected$dataset$var), "cellucid_gene_set__T_cell_markers", computed_var))
   records <- cellucid_history_applied(object)
-  expect_identical(lapply(records, function(record) c(record$step, record$branch)), list(c("s13", "b0"), c("s8", "b1"), c("s23", "b5")))
+  expect_identical(lapply(records, function(record) c(record$step, record$branch)),
+                   list(c("s13", "b0"), c("s8", "b1"), c("s23", "b5"), c("s29", "b6")))
+  # The Marker genes results, as scanpy keeps them, and the record of what wrote them.
+  expect_golden_analyses(function(key) S4Vectors::metadata(object)[[key]])
+  expect_identical(vapply(cellucid:::.apply_analyses_applied(object), function(entry) entry$key, ""), names(expected$apply$analyses))
 })
 
 test_that("applying again changes nothing, and dry_run = FALSE applies at once", {
@@ -460,6 +557,32 @@ test_that("the cells must be the session's, in its order", {
   expect_match(digest(values[, 1L, drop = FALSE], c(7, 2^32 - 1, 0, 1)), "^[0-9a-f]{16}$")
 })
 
+test_that("the cell-order digest over the obs names is the web app's, and checks the cells of a session on the names basis", {
+  # The shared vectors: each name's hash (an empty name, an ASCII barcode, tails of 1 to 3 bytes, a name that
+  # is not ASCII), and the digest of every cell's name and of some cells' at their original positions.
+  expected <- golden_expected()$dataset
+  vectors <- expected$name_hashes
+  expect_identical(cellucid:::.apply_name_hashes(vapply(vectors, function(entry) entry$name, "")),
+                   vapply(vectors, function(entry) as.double(entry$hash), 0))
+  bases <- Filter(function(entry) identical(entry$basis, "names"), expected$cell_order)
+  expect_length(bases, 2L)
+  for (entry in bases) {
+    expect_identical(cellucid:::.apply_cell_order_name_digest(unlist(entry$names), unlist(entry$positions)), entry$digest)
+  }
+  # A session saved on no stored embedding names no embedding: the object's cell names are its cells.
+  names <- paste0("cell_", 0:5)
+  fingerprint <- list(cellOrder = list(embedding = NULL, dimension = NULL, digest = cellucid:::.apply_cell_order_name_digest(names)))
+  expect_silent(cellucid:::.apply_check_cell_order(fingerprint, list(cells = names, obsm = list()), NULL))
+  kept <- c(1, 4)
+  some <- list(cellOrder = list(embedding = NULL, dimension = NULL, digest = cellucid:::.apply_cell_order_name_digest(names[kept + 1], kept)))
+  expect_silent(cellucid:::.apply_check_cell_order(some, list(cells = names, obsm = list()), kept))
+  # Its cells in another order, or renamed since the file was read (make.unique()), are other cells.
+  for (other in list(names[c(2, 1, 3:6)], paste0(names, "-1"))) {
+    expect_error(cellucid:::.apply_check_cell_order(fingerprint, list(cells = other, obsm = list()), NULL),
+                 "the cell-order digest of its cell names is [0-9a-f]{16}, and the session's is ")
+  }
+})
+
 test_that("the dataset must be the session's", {
   skip_without_sce()
   object <- golden_sce()
@@ -503,7 +626,7 @@ test_that("a Seurat object and a data frame are applied to as a SingleCellExperi
   skip_without_seurat()
   skip_without_sce()
   sce <- golden_sce()
-  counts <- SummarizedExperiment::assay(sce, "logcounts")
+  counts <- SummarizedExperiment::assay(sce, "counts")
   object <- suppressWarnings(SeuratObject::CreateSeuratObject(counts))
   object$cell_type <- sce$cell_type
   object$leiden <- sce$leiden
@@ -516,6 +639,163 @@ test_that("a Seurat object and a data frame are applied to as a SingleCellExperi
   expect_identical(levels(meta$cell_type), c("B cell", "T cell", "NK"))
   expect_identical(cellucid_history_applied(out)[[1L]]$step, "s13")
   expect_identical(methods::slot(out, "misc")$cellucid$history_applied[[1L]]$package, "r")
+})
+
+# --- Marker genes results, as scanpy keeps them (R/analysis-codec.R, R/rank-genes-groups.R) ---
+
+# A value of analysis_codec.json as R decodes one: a typed array ({$array, values}) its numbers with
+# the type it is carried as, {$undefined: true} the decoder's undefined, a list of numbers a double
+# vector, the names of the numbers JSON cannot hold those numbers.
+codec_value <- function(value) {
+  special <- c(`NaN` = NaN, Infinity = Inf, `-Infinity` = -Inf, `-0` = -0)
+  number <- function(item) if (is.character(item)) special[[item]] else as.double(item)
+  if (.is_codec_name(value)) return(special[[value]])
+  if (!is.list(value)) return(value)
+  if (isTRUE(value[["$undefined"]])) return(cellucid:::.codec_undefined)
+  if (codec_text(value[["$array"]])) {
+    values <- vapply(value$values, number, 0)
+    type <- c(int8 = "Int8Array", uint8 = "Uint8Array", int16 = "Int16Array", uint16 = "Uint16Array", int32 = "Int32Array",
+              uint32 = "Uint32Array", float32 = "Float32Array", float64 = "Float64Array")[[value[["$array"]]]]
+    return(structure(values, cellucid_array = type))
+  }
+  if (is.null(names(value)) && length(value) > 0L && all(vapply(value, function(item) is.numeric(item) || .is_codec_name(item), TRUE))) {
+    return(vapply(value, number, 0))
+  }
+  lapply(value, codec_value)
+}
+.is_codec_name <- function(item) is.character(item) && length(item) == 1L && item %in% c("NaN", "Infinity", "-Infinity", "-0")
+codec_text <- function(value) is.character(value) && length(value) == 1L && !is.na(value)
+
+# The same value with every typed array's numbers as doubles and its type kept, every string list a
+# list: what the comparison of a decoded value and codec_value() looks at.
+codec_plain <- function(value) {
+  if (is.null(value) || inherits(value, "cellucid_undefined")) return(value)
+  type <- attr(value, "cellucid_array", exact = TRUE)
+  # The fixture names a Uint8ClampedArray's values as uint8, the type they are carried in.
+  if (identical(type, "Uint8ClampedArray")) type <- "Uint8Array"
+  if (!is.null(type)) return(list(type = type, values = as.double(value), negative_zero = 1 / as.double(value) < 0))
+  if (is.list(value)) return(lapply(value, codec_plain))
+  if (is.character(value) && length(value) != 1L) return(as.list(value))
+  if (is.numeric(value)) return(list(values = as.double(value), negative_zero = 1 / as.double(value) < 0))
+  value
+}
+
+test_that("an analysis result decodes as the web app encoded it", {
+  expect_shared_file("tests/testthat/fixtures/analysis_codec.json", "tests/fixtures/analysis-codec.json")
+  cases <- jsonlite::read_json(testthat::test_path("fixtures", "analysis_codec.json"), simplifyVector = FALSE)$cases
+  # The encoded values as a session holds them: each array a typed array.
+  as_session <- function(node) {
+    if (!is.list(node)) return(node)
+    if (codec_text(node[["$array"]])) return(codec_value(node))
+    out <- lapply(node, as_session)
+    if (length(out) == 0L && !is.null(names(node))) names(out) <- character()
+    out
+  }
+  for (case in cases) {
+    decoded <- cellucid:::.decode_analysis_result(as_session(case$encoded), case$name)
+    expect_identical(codec_plain(decoded), codec_plain(codec_value(case$value)), info = case$name)
+  }
+  # A malformed node is refused naming where it is.
+  expect_error(cellucid:::.decode_analysis_result(list(`$` = "ref", id = 3L), "result"), "result refers to a value not yet decoded", fixed = TRUE)
+  expect_error(cellucid:::.decode_analysis_result(list(`$` = "typed", type = "Int8Array", values = structure(c(1L, 300L), cellucid_array = "Int32Array")), "result"),
+               "result holds a value outside Int8Array", fixed = TRUE)
+  expect_error(cellucid:::.decode_analysis_result(list(`$` = "labels", labels = list("a"), codes = structure(c(0L, 1L), cellucid_array = "Uint8Array")), "result"),
+               "result code 1 has no label", fixed = TRUE)
+})
+
+test_that("a Marker genes result is written under the next key the object does not hold of its own", {
+  skip_without_sce()
+  object <- golden_sce()
+  S4Vectors::metadata(object)$rank_genes_groups <- list(mine = TRUE)
+  applied <- cellucid_apply_session(object, golden(), dry_run = FALSE)
+  rows <- attr(applied, "cellucid_apply_report")$plan$rows
+  rows <- rows[rows$kind == "analysis-result", ]
+  expect_identical(list(rows$name, rows$status, rows$cells), list("uns/rank_genes_groups_2", "write", 600L))
+  expect_identical(S4Vectors::metadata(applied)$rank_genes_groups, list(mine = TRUE))
+  expect_equal(S4Vectors::metadata(applied)$rank_genes_groups_2,
+               expected_rank_genes_groups(golden_expected()$apply$analyses$rank_genes_groups), tolerance = 0)
+  # What wrote it: the key, the cells it was computed on (all of them: no scope, no gene sample).
+  expect_identical(cellucid:::.apply_analyses_applied(applied),
+                   list(list(kind = "markers", key = "rank_genes_groups_2", provenance = list(cells = 600L, scope = NULL, gene_sample = FALSE))))
+  # Other values under a key an earlier apply wrote: kept without overwrite, replaced with it.
+  changed <- applied
+  S4Vectors::metadata(changed)$rank_genes_groups_2$params$method <- "t-test"
+  kept <- cellucid_apply_session(changed, golden())
+  row <- kept$rows[kept$rows$kind == "analysis-result", ]
+  expect_identical(list(row$status, row$note), list("not-applied", "An earlier apply wrote uns['rank_genes_groups_2'] from another result; overwrite replaces it."))
+  replaced <- cellucid_apply_session(changed, golden(), overwrite = TRUE, dry_run = FALSE)
+  expect_identical(attr(replaced, "cellucid_apply_report")$plan$rows$status[kept$rows$kind == "analysis-result"], "replace")
+  expect_identical(S4Vectors::metadata(replaced)$rank_genes_groups_2, S4Vectors::metadata(applied)$rank_genes_groups_2)
+  expect_length(cellucid:::.apply_analyses_applied(replaced), 1L)
+})
+
+test_that("a Marker genes result left out of the share, or of another layout, is not written and says why", {
+  skip_without_sce()
+  head <- cellucid_step_state(cellucid_tracker(golden()), cellucid_tracker(golden())$head_id)$analysis
+  envelope <- head$docked$modes$markers$result
+  plan <- function(result) {
+    value <- head
+    value$docked$modes$markers$result <- result
+    cellucid:::.apply_analyses(value, golden_sce(), FALSE, "X", character(), function(read) identity)$rows[[1L]]
+  }
+  left_out <- plan(list(kind = "markers", leftOut = TRUE, provenance = envelope$provenance))
+  expect_identical(list(left_out$name, left_out$status, left_out$note), list("uns/rank_genes_groups", "not-applied", cellucid:::.apply_analysis_left_out_note))
+  older <- envelope
+  older$version <- 1L
+  unread <- plan(older)
+  expect_identical(list(unread$status, unread$note), list("not-applied", cellucid:::.apply_analysis_unread_note))
+})
+
+test_that("a Marker genes result is computed on its groups' cells, and a group no file can name is not written", {
+  result <- cellucid:::.read_result_envelope(
+    cellucid_step_state(cellucid_tracker(golden()), cellucid_tracker(golden())$head_id)$analysis$docked$modes$markers$result, "markers"
+  )
+  expect_identical(cellucid:::.markers_computed_on(result), list(cells = 600, gene_sample = FALSE))
+  # Against a group: the tested groups' cells and the reference's, not an untested group's.
+  against <- result
+  against$stats$groups[[1L]]$reference <- TRUE
+  against$stats$groups[[1L]]$tested <- FALSE
+  against$stats$groups[[2L]]$tested <- FALSE
+  against$metadata$geneSample <- list(cells = 12L)
+  expect_identical(cellucid:::.markers_computed_on(against), list(cells = 250 + 150, gene_sample = TRUE))
+  record <- cellucid:::.rank_genes_groups_of(against, "layer:counts")
+  expect_identical(record$params, list(groupby = "cell_type", reference = "T cell", method = "wilcoxon", use_raw = FALSE, layer = "counts",
+                                       corr_method = "benjamini-hochberg"))
+  expect_identical(names(record), c("params", "names", "scores", "logfoldchanges", "pvals", "pvals_adj", "pts"))
+  expect_null(cellucid:::.rank_genes_groups_unwritable(cellucid:::.rank_genes_groups_of(result, "X")))
+  for (names in list(c("a/b", "B cell", "NK"), c("nk", "B cell", "NK"), c("_index", "B cell", "NK"))) {
+    renamed <- result
+    for (at in seq_along(names)) renamed$stats$groups[[at]]$groupName <- names[[at]]
+    expect_match(cellucid:::.rank_genes_groups_unwritable(cellucid:::.rank_genes_groups_of(renamed, "X")), "cannot be a column name in a file", fixed = TRUE)
+  }
+  twice <- cellucid:::.rank_genes_groups_of(result, "X", function(gene) if (gene %in% c("CD3E", "NKG7")) "CD3E" else gene)
+  expect_match(cellucid:::.rank_genes_groups_unwritable(twice), "The gene \"CD3E\" is named twice", fixed = TRUE)
+})
+
+test_that("every test and correction of the shared table is written in scanpy's words", {
+  expect_shared_file("inst/rank_genes_groups_names.json", "tests/fixtures/rank-genes-groups-names.json")
+  # The table as the package ships it, read here as a file: the writer must name each row as it says.
+  shipped <- jsonlite::read_json(system.file("rank_genes_groups_names.json", package = "cellucid"))
+  expect_identical(shipped$schema, 1L)
+  result <- cellucid:::.read_result_envelope(
+    cellucid_step_state(cellucid_tracker(golden()), cellucid_tracker(golden())$head_id)$analysis$docked$modes$markers$result, "markers"
+  )
+  with_test <- function(method, correction) {
+    result$metadata$method <- method
+    result$metadata$correction <- correction
+    result
+  }
+  expect_gt(length(shipped$methods) * length(shipped$corrections), 0L)
+  for (method in names(shipped$methods)) {
+    for (correction in names(shipped$corrections)) {
+      params <- cellucid:::.rank_genes_groups_of(with_test(method, correction), "X")$params
+      expect_identical(params[c("method", "corr_method")], list(method = shipped$methods[[method]], corr_method = shipped$corrections[[correction]]),
+                       info = paste(method, correction))
+    }
+  }
+  expect_error(cellucid:::.rank_genes_groups_of(with_test("logreg", "bh"), "X"), "tested with 'logreg' has no scanpy name", fixed = TRUE)
+  expect_error(cellucid:::.rank_genes_groups_of(with_test("wilcox", "holm"), "X"), "corrected with 'holm' has no scanpy name", fixed = TRUE)
+  expect_error(cellucid:::.rank_genes_groups_of(with_test(list("wilcox"), "bh"), "X"), "has no scanpy name", fixed = TRUE)
 })
 
 # =============================================================================
@@ -1119,13 +1399,16 @@ test_that("gene sets are written once and never over the person's", {
 
 # A session whose steps hold the gene sets `...` (each a list of sets), saved
 # on `mapping` over `var_count` genes.
-gene_set_session <- function(..., mapping = session_mapping(), var_count = 2L) {
+# A session saved reading `mapping`, its steps each a step's gene sets; `step_mapping`: a first step that sets the
+# data mapping to it.
+gene_set_session <- function(..., mapping = session_mapping(), var_count = 2L, step_mapping = NULL) {
   fingerprint <- small_fingerprint()
   fingerprint$varCount <- var_count
   fingerprint$dataMapping <- mapping
   steps <- lapply(list(...), function(sets) list(set = list(`gene-sets` = list(sets = sets))))
+  if (!is.null(step_mapping)) steps <- c(list(list(set = list(mapping = step_mapping))), steps)
   session_file(tempfile(fileext = ".cellucid-session"), fingerprint,
-               list(list(id = "t1", name = "Tracker 1", root = session_state(), steps = steps)))
+               list(list(id = "t1", name = "Tracker 1", root = session_state(mapping = mapping), steps = steps)))
 }
 gene_set <- function(name, ...) list(name = name, description = "", genes = list(...))
 
@@ -1138,6 +1421,24 @@ with_warnings <- function(expr) {
   })
   list(value = value, warnings = warned)
 }
+
+test_that("the golden step that reads the raw matrix keeps its gene set in the record: an R object has no raw matrix", {
+  skip_without_sce()
+  entry <- golden_expected()$apply$raw
+  expect_identical(entry$var_axis, "raw")
+  plan <- cellucid_apply_session(golden_sce(), golden(), tracker = entry$tracker, branch = entry$branch, step = entry$step)
+  expect_identical(list(plan$tracker, plan$branch, plan$step), unname(entry$expect))
+  expect_identical(as_json_value(lapply(plan$requires, as.list)), entry$requires)
+  expect_identical(as_json_value(plan_rows(plan)), entry$rows)
+  out <- with_warnings(cellucid_apply_plan(plan))
+  report <- attr(out$value, "cellucid_apply_report")
+  expect_identical(report$applied, entry$applied)
+  # The shared plan's rows; the gene set's column, which the AnnData takes in raw.var, has no frame here.
+  expect_identical(attr(report$plan, "cellucid_context")$writes$var_columns, list())
+  expect_identical(out$warnings, cellucid:::.apply_gene_sets_no_raw)
+  expect_false(any(startsWith(names(SummarizedExperiment::rowData(out$value)), "cellucid_gene_set__")))
+  expect_identical(S4Vectors::metadata(out$value)$cellucid$gene_sets[["Raw markers"]]$genes, c("NKG7", "NEAT1"))
+})
 
 test_that("gene sets are columns of the var the data mapping reads", {
   skip_without_sce()
@@ -1207,10 +1508,7 @@ test_that("a mapping that reads no genes keeps the gene sets in the record only"
   out <- with_warnings(small_apply(path, dry_run = FALSE))
   expect_identical(names(SummarizedExperiment::rowData(out$value)), character())
   expect_identical(S4Vectors::metadata(out$value)$cellucid$gene_sets$Markers$genes, "G1")
-  expect_identical(out$warnings, paste0(
-    "The gene sets are kept in the cellucid record's gene_sets only: the data mapping reads its genes from another ",
-    "matrix than var, so they have no var columns."
-  ))
+  expect_identical(out$warnings, cellucid:::.apply_gene_sets_record_only)
   # Nothing written, nothing said: applying again finds the set unchanged.
   again <- with_warnings(small_apply(path, data = out$value, dry_run = FALSE))
   expect_identical(again$warnings, character())
@@ -1231,6 +1529,36 @@ test_that("a gene set's column goes to the modality the mapping reads", {
   out <- small_apply(main, data = data, dry_run = FALSE)
   expect_identical(SummarizedExperiment::rowData(out)$cellucid_gene_set__Genes, c(TRUE, FALSE))
   expect_identical(names(SummarizedExperiment::rowData(SingleCellExperiment::altExp(out, "ADT"))), character())
+})
+
+test_that("a gene set's column goes to the gene axis of the step's data mapping; one that reads the raw matrix has none in R", {
+  skip_without_sce()
+  data <- tiny_sce()
+  SingleCellExperiment::altExp(data, "ADT") <- SummarizedExperiment::SummarizedExperiment(
+    list(counts = matrix(1, 3L, 6L, dimnames = list(c("P1", "P2", "P3"), colnames(data))))
+  )
+  # Saved reading the main experiment; a step sets the mapping to ADT before the set: the step's mapping decides.
+  stepped <- gene_set_session(list(gene_set("Proteins", "P2", "P3")), mapping = session_mapping(modality = "main"),
+                              step_mapping = session_mapping(modality = "ADT"))
+  out <- small_apply(stepped, data = data, dry_run = FALSE)
+  expect_identical(SummarizedExperiment::rowData(SingleCellExperiment::altExp(out, "ADT"))$cellucid_gene_set__Proteins,
+                   c(FALSE, TRUE, TRUE))
+  expect_identical(names(SummarizedExperiment::rowData(out)), character())
+  # A step that reads the raw matrix's genes (raw.var): an R object has no raw matrix, so the set is kept in the
+  # record only and the apply says why, as for a computed raw.var element; nothing is marked on another frame.
+  raw <- gene_set_session(list(gene_set("Markers", "G1")), step_mapping = session_mapping(expression = "raw"))
+  plain <- tiny_sce()
+  out <- with_warnings(small_apply(raw, data = plain, dry_run = FALSE))
+  expect_identical(out$warnings, cellucid:::.apply_gene_sets_no_raw)
+  rows <- attr(out$value, "cellucid_apply_report")$plan$rows
+  expect_identical(rows$status[rows$kind == "gene-set"], "write")
+  expect_identical(names(SummarizedExperiment::rowData(out$value)), character())
+  expect_identical(S4Vectors::metadata(out$value)$cellucid$gene_sets$Markers$genes, "G1")
+  # A step whose mapping names a modality the object does not have: no frame, said so.
+  absent <- gene_set_session(list(gene_set("Proteins", "P2")), mapping = session_mapping(modality = "main"),
+                             step_mapping = session_mapping(modality = "HTO"))
+  out <- with_warnings(small_apply(absent, data = data, dry_run = FALSE))
+  expect_identical(out$warnings, cellucid:::.apply_gene_sets_no_modality("HTO"))
 })
 
 test_that("a Seurat assay's feature metadata takes a gene set's column, an Assay and an Assay5 alike", {
@@ -1289,8 +1617,11 @@ test_that("presentation domains are reported, never applied", {
 test_that("the step's expression values are recorded in its apply's record, never applied", {
   skip_without_sce()
   gate <- session_highlights(session_page("page_1", "QC", session_group("highlight_1", "Gate", c(0, 1))))
-  root <- session_state(expression = list(normalize = FALSE, log1p = FALSE))
-  shown <- list(normalize = TRUE, log1p = TRUE)
+  # JSON's whole numbers read back as integers.
+  fixed <- list(rule = "fixed", sum = 10000L, cells = NULL)
+  root <- session_state(expression = list(normalize = FALSE, log1p = FALSE, target = fixed))
+  # Normalized to a median: the number used and the cells it was taken over travel as they were taken.
+  shown <- list(normalize = TRUE, log1p = TRUE, target = list(rule = "median", sum = 2471.5, cells = 40000L))
   path <- small_session(list(set = list(expression = shown)), list(set = list(highlights = gate)), root = root)
   data <- tiny_sce()
   applied <- small_apply(path, data = data, dry_run = FALSE)
@@ -1307,7 +1638,7 @@ test_that("the step's expression values are recorded in its apply's record, neve
   expect_false(attr(small_apply(path, step = "s1", dry_run = FALSE), "cellucid_apply_report")$applied)
   # The opening's values (as stored) are recorded as they are.
   as_stored <- small_apply(small_session(list(set = list(highlights = gate)), root = root), dry_run = FALSE)
-  expect_identical(cellucid_history_applied(as_stored)[[1L]]$expression, list(normalize = FALSE, log1p = FALSE))
+  expect_identical(cellucid_history_applied(as_stored)[[1L]]$expression, list(normalize = FALSE, log1p = FALSE, target = fixed))
 })
 
 test_that("a session without expression values records NULL, and another shape is refused", {
@@ -1318,11 +1649,22 @@ test_that("a session without expression values records NULL, and another shape i
   expect_true("expression" %in% names(record))
   expect_null(record$expression)
   expect_identical(as_json_value(record["expression"]), list(expression = NULL))
-  root <- session_state(expression = list(normalize = FALSE, log1p = FALSE))
-  expect_error(small_apply(small_session(list(set = list(expression = list(normalize = TRUE), highlights = gate)), root = root)),
-               "expression value at step s1 has other fields than this version reads (missing log1p)", fixed = TRUE)
-  expect_error(small_apply(small_session(list(set = list(expression = list(normalize = TRUE, log1p = 1), highlights = gate)), root = root)),
-               "expression value at step s1's log1p must be true or false.", fixed = TRUE)
+  fixed <- list(rule = "fixed", sum = 10000, cells = NULL)
+  root <- session_state(expression = list(normalize = FALSE, log1p = FALSE, target = fixed))
+  refused <- function(expression, message) {
+    expect_error(small_apply(small_session(list(set = list(expression = expression, highlights = gate)), root = root)), message, fixed = TRUE)
+  }
+  refused(list(normalize = TRUE), "expression value at step s1 has other fields than this version reads (missing log1p, target)")
+  refused(list(normalize = TRUE, log1p = FALSE), "expression value at step s1 has other fields than this version reads (missing target)")
+  refused(list(normalize = TRUE, log1p = 1, target = fixed), "expression value at step s1's log1p must be true or false.")
+  refused(list(normalize = TRUE, log1p = FALSE, target = list(rule = "fixed", sum = 2471.5, cells = NULL)),
+          "expression value at step s1's target is fixed: a sum of 10,000 and no cells.")
+  refused(list(normalize = TRUE, log1p = FALSE, target = list(rule = "median", sum = 0, cells = 3L)),
+          "expression value at step s1's target's sum must be above 0.")
+  refused(list(normalize = TRUE, log1p = FALSE, target = list(rule = "median", sum = 2.5, cells = 0L)),
+          "expression value at step s1's target's cells must be a whole number from 1.")
+  refused(list(normalize = TRUE, log1p = FALSE, target = list(rule = "mean", sum = 2.5, cells = 1L)),
+          "expression value at step s1's target's rule must be \"fixed\" or \"median\".")
 })
 
 test_that("a steps-only file reads and is not applied", {
@@ -1708,31 +2050,62 @@ test_that("a session requested from a viewer is collected, then applied", {
 # =============================================================================
 #
 # A session names the results of the computations its dataset was shown with
-# (a clustering, an embedding, a neighbor graph, an uns record) and carries
-# their values beside its history when it was saved with them. The golden
-# history holds one result of every structure a method writes (the web app's
-# own kernels computed them): each is written by its structure on the
-# object's cells, as history_golden.expected.json's computed.elements says
-# (what the web app's copy and cellucid-python write too), on a
-# SingleCellExperiment and on a Seurat object. Then the rules the golden does
-# not hold, on small sessions, and the structure table.
+# (a clustering, an embedding, a neighbor graph, QC columns, a gene
+# selection, PCA's scores, loadings and record) and carries their values
+# beside its history when it was saved with them. The golden history holds
+# one result of every structure a method writes (the web app's own kernels
+# computed them) at the tips of two branches, "Computed" and "Prepare": each
+# is written by its structure on the object's cells or genes, as
+# history_golden.expected.json's computed.elements says (what the web app's
+# copy and cellucid-python write too), on a SingleCellExperiment and on a
+# Seurat object. The MuData golden holds a modality's results. Then the rules
+# the goldens do not hold, on small sessions, and the structure table.
 
 computed_expected <- function() golden_expected()$computed
+golden_tips <- c("Computed", "Prepare")
 
 computed_rows <- function(plan) {
   rows <- plan$rows[plan$rows$kind == "computed", ]
   stats::setNames(rows$status, rows$name)
 }
 
+# A value of expected.json as R holds it: an array ({shape, values}) a vector
+# or a matrix, a list of numbers a vector.
+expected_value <- function(value) {
+  if (!is.list(value)) return(value)
+  if (!is.null(value$shape) && !is.null(value$values)) {
+    shape <- as.integer(unlist(value$shape))
+    values <- unlist(value$values)
+    return(if (length(shape) == 2L) matrix(values, nrow = shape[[1L]], ncol = shape[[2L]], byrow = TRUE) else values)
+  }
+  lapply(value, expected_value)
+}
+
+# A column of expected.json (its values, null where a row holds none) as R
+# writes it: NA there, the values by their dtype.
+expected_column <- function(element) {
+  values <- element$values
+  missing <- vapply(values, is.null, logical(1L))
+  kind <- element$encoding %||% element$dtype
+  out <- switch(kind,
+    bool = , `nullable-boolean` = rep(NA, length(values)),
+    int32 = , `nullable-integer` = rep(NA_integer_, length(values)),
+    rep(NA_real_, length(values))
+  )
+  out[!missing] <- unlist(values[!missing])
+  out
+}
+
 # The object holds each computed element the golden file carries, as the
-# shared expected values say; `embedding`, `graph` and `record` read one from
-# the object.
-expect_golden_elements <- function(table, embedding, graph, record, relabeled) {
+# shared expected values say. `object` reads the object: obs(), var(key),
+# embedding(key), graph(key), record(key), loadings(), variance().
+expect_golden_elements <- function(object, relabeled) {
   expected <- computed_expected()
   elements <- expected$elements
   n <- golden_expected()$dataset$n_obs
   outside <- rep(TRUE, n)
   outside[unlist(expected$scope$cells) + 1L] <- FALSE
+  table <- object$obs()
   # The clustering: a factor, NA outside the cells it was computed on.
   column <- table[["leiden_2"]]
   want <- elements[["obs/leiden_2"]]
@@ -1743,15 +2116,45 @@ expect_golden_elements <- function(table, embedding, graph, record, relabeled) {
   codes <- unlist(want$codes)
   expect_identical(as.integer(column) - 1L, ifelse(codes < 0L, NA_integer_, codes))
   expect_identical(is.na(column), outside)
-  # The embedding: one row a cell, NaN outside.
-  values <- embedding("X_umap_2")
-  expect_identical(dim(values), as.integer(unlist(elements[["obsm/X_umap_2"]]$shape)))
-  expect_true(all(is.nan(values[outside, ])) && !anyNA(values[!outside, ]))
-  wanted <- do.call(rbind, lapply(elements[["obsm/X_umap_2"]]$rows[!outside], function(row) as.double(unlist(row))))
-  expect_equal(unname(values[!outside, ]), wanted, tolerance = 0)
+  # QC's columns: numbers (NA outside), whole numbers and flags (a nullable column's mask as NA).
+  for (name in grep("^obs/", names(elements), value = TRUE)) {
+    element <- elements[[name]]
+    if (!element$structure %in% c("obs.numbers", "obs.counts", "obs.flags")) next
+    values <- table[[sub("^obs/", "", name)]]
+    want <- expected_column(element)
+    expect_identical(typeof(values), typeof(want), info = name)
+    expect_equal(values, want, tolerance = 0, info = name)
+  }
+  # The gene columns: every gene of the var, by their dtype.
+  for (name in grep("^var/", names(elements), value = TRUE)) {
+    want <- expected_column(elements[[name]])
+    values <- object$var(sub("^var/", "", name))
+    expect_identical(typeof(values), typeof(want), info = name)
+    expect_equal(unname(values), want, tolerance = 0, info = name)
+  }
+  # Each embedding and latent space: one row a cell, NaN outside.
+  for (key in c("X_umap_2", "X_pca")) {
+    want <- elements[[paste0("obsm/", key)]]
+    values <- object$embedding(key)
+    expect_identical(dim(values), as.integer(unlist(want$shape)), info = key)
+    expect_true(all(is.nan(values[outside, ])) && !anyNA(values[!outside, ]), info = key)
+    wanted <- do.call(rbind, lapply(want$rows[!outside], function(row) as.double(unlist(row))))
+    expect_equal(unname(values[!outside, ]), wanted, tolerance = 0, info = key)
+  }
+  # PCA's loadings: the rows of the genes it used (a gene it did not use holds zeros), by gene.
+  want <- do.call(rbind, lapply(elements[["varm/PCs"]]$rows, function(row) as.double(unlist(row))))
+  used <- rowSums(want != 0) > 0
+  genes <- unlist(golden_expected()$dataset$var_names)
+  loadings <- object$loadings()
+  expect_identical(rownames(loadings), genes[used])
+  expect_equal(unname(loadings), want[used, ], tolerance = 0)
+  expect_identical(sum(used), sum(unlist(elements[["var/highly_variable"]]$values)))
+  # Its variance on the reduction: Seurat's stdev, a reducedDim's percentVar.
+  variance <- expected_value(elements[["uns/pca"]]$value)
+  expect_equal(object$variance(), if (object$seurat) sqrt(variance$variance) else 100 * variance$variance_ratio, tolerance = 0)
   # Each graph: cells by cells, no edge of a cell outside.
   for (key in c("connectivities", "distances")) {
-    matrix <- methods::as(methods::as(graph(key), "CsparseMatrix"), "RsparseMatrix")
+    matrix <- methods::as(methods::as(object$graph(key), "CsparseMatrix"), "RsparseMatrix")
     want <- elements[[paste0("obsp/", key)]]
     expect_identical(dim(matrix), as.integer(unlist(want$shape)), info = key)
     expect_identical(length(matrix@x), want$nnz, info = key)
@@ -1771,11 +2174,69 @@ expect_golden_elements <- function(table, embedding, graph, record, relabeled) {
     }
   }
   # Each record, as scanpy keeps it.
-  for (key in c("neighbors", "leiden_2", "umap_2")) {
-    expect_identical(record(key), elements[[paste0("uns/", key)]]$value, info = key)
+  for (name in grep("^uns/", names(elements), value = TRUE)) {
+    key <- sub("^uns/", "", name)
+    expect_equal(object$record(key), expected_value(elements[[name]]$value), tolerance = 0, info = key)
   }
   expect_false("leiden_r0.5" %in% names(table))
-  expect_null(record("leiden_r0.5"))
+  expect_null(object$record("leiden_r0.5"))
+}
+
+# How the golden checks read a SingleCellExperiment and a Seurat object.
+sce_reader <- function(applied) {
+  list(
+    seurat = FALSE,
+    obs = function() SummarizedExperiment::colData(applied),
+    var = function(key) SummarizedExperiment::rowData(applied)[[key]],
+    embedding = function(key) SingleCellExperiment::reducedDim(applied, cellucid:::.computed_reduction_name(key, "sce")),
+    graph = function(key) SingleCellExperiment::colPair(applied, key, asSparse = TRUE),
+    record = function(key) S4Vectors::metadata(applied)[[key]],
+    loadings = function() attr(SingleCellExperiment::reducedDim(applied, "PCA"), "rotation"),
+    variance = function() attr(SingleCellExperiment::reducedDim(applied, "PCA"), "percentVar")
+  )
+}
+seurat_reader <- function(applied) {
+  reduction <- function(name) methods::slot(applied, "reductions")[[name]]
+  list(
+    seurat = TRUE,
+    obs = function() methods::slot(applied, "meta.data"),
+    var = function(key) applied[["RNA"]][[]][[key]],
+    embedding = function(key) unname(methods::slot(reduction(sub("^X_", "", key)), "cell.embeddings")),
+    graph = function(key) methods::as(methods::slot(applied, "graphs")[[key]], "CsparseMatrix"),
+    record = function(key) methods::slot(applied, "misc")[[key]],
+    loadings = function() methods::slot(reduction("pca"), "feature.loadings"),
+    variance = function() methods::slot(reduction("pca"), "stdev")
+  )
+}
+
+# The golden's two tips applied one after the other: their plans' computed rows, and the object.
+apply_golden_tips <- function(object) {
+  rows <- character()
+  for (branch in golden_tips) {
+    applied <- cellucid_apply_session(object, golden(), branch = branch, dry_run = FALSE)
+    expect_true(attr(applied, "cellucid_apply_report")$applied, info = branch)
+    rows <- c(rows, computed_rows(attr(applied, "cellucid_apply_report")$plan))
+    object <- applied
+  }
+  list(rows = rows, object = object)
+}
+
+# The Seurat object of the golden dataset (its counts, obs and umap).
+golden_seurat <- function() {
+  dataset <- golden_expected()$dataset
+  cells <- unlist(dataset$obs_names)
+  genes <- unlist(dataset$var_names)
+  metadata <- data.frame(row.names = cells)
+  for (name in names(dataset$obs)) {
+    categories <- unlist(dataset$obs[[name]]$categories)
+    metadata[[name]] <- factor(categories[unlist(dataset$obs[[name]]$codes) + 1L], levels = categories)
+  }
+  object <- suppressWarnings(SeuratObject::CreateSeuratObject(counts = golden_counts(dataset$X, genes, cells), meta.data = metadata))
+  # The session was saved on these columns alone (a Seurat object adds its own counts columns and identity).
+  umap <- golden_umap(dataset)
+  dimnames(umap) <- list(cells, c("umap_1", "umap_2"))
+  object[["umap"]] <- suppressWarnings(SeuratObject::CreateDimReducObject(embeddings = umap, key = "umap_", assay = "RNA"))
+  object
 }
 
 test_that("the golden session carries its computed results", {
@@ -1794,77 +2255,231 @@ test_that("the golden session carries its computed results", {
     }
   }
   tracker <- cellucid_tracker(session)
-  tip <- cellucid_step_state(tracker, cellucid_branch(tracker, "Computed")$tip)$computed
-  expect_identical(vapply(tip$results, function(result) result$id, ""), vapply(expected$results, function(result) result$id, ""))
+  # The two tips mount the results, Computed's then Prepare's.
+  tips <- unlist(lapply(golden_tips, function(branch) {
+    vapply(cellucid_step_state(tracker, cellucid_branch(tracker, branch)$tip)$computed$results, function(result) result$id, "")
+  }))
+  expect_identical(tips, vapply(expected$results, function(result) result$id, ""))
   expect_identical(length(cellucid_step_state(tracker, tracker$head_id)$computed$results), 0L)
 })
 
-test_that("the computed branch is written by structure on a SingleCellExperiment's cells", {
+test_that("the computed results are written by structure on a SingleCellExperiment's cells and genes", {
   skip_without_sce()
-  session <- golden()
   expected <- computed_expected()
   object <- golden_sce()
-  plan <- cellucid_apply_session(object, session, branch = "Computed")
+  plan <- cellucid_apply_session(object, golden(), branch = "Computed")
   rows <- computed_rows(plan)
-  recipe_only <- unlist(lapply(Filter(function(result) !result$carried, expected$results), function(result) unlist(result$keys)))
-  expect_setequal(names(rows)[rows == "write"], names(expected$elements))
-  expect_setequal(names(rows)[rows == "not-applied"], recipe_only)
   expect_identical(plan$rows$note[plan$rows$name == "obs/leiden_r0.5"], expected$recipe_only_notes$final)
   expect_identical(as.list(cellucid:::.computed_recipe_only_notes), expected$recipe_only_notes)
   # A dry run writes nothing.
   expect_false("leiden_2" %in% names(SummarizedExperiment::colData(object)))
-  applied <- cellucid_apply_plan(plan)
-  expect_true(attr(applied, "cellucid_apply_report")$applied)
-  expect_golden_elements(
-    SummarizedExperiment::colData(applied),
-    function(key) SingleCellExperiment::reducedDim(applied, sub("^X_", "", key)),
-    function(key) SingleCellExperiment::colPair(applied, key, asSparse = TRUE),
-    function(key) S4Vectors::metadata(applied)[[key]],
-    relabeled = TRUE
-  )
+  tips <- apply_golden_tips(object)
+  recipe_only <- unlist(lapply(Filter(function(result) !result$carried, expected$results), function(result) unlist(result$keys)))
+  expect_setequal(names(tips$rows)[tips$rows == "write"], names(expected$elements))
+  expect_setequal(names(tips$rows)[tips$rows == "not-applied"], recipe_only)
+  applied <- tips$object
+  expect_golden_elements(sce_reader(applied), relabeled = TRUE)
+  # PCA is scater's reducedDim PCA, and the selection is rowData's only (a SingleCellExperiment keeps no variable features).
+  expect_true(all(c("PCA", "umap_2") %in% SingleCellExperiment::reducedDimNames(applied)))
   # The record: each result written, with its recipe and the elements of it the object holds.
   expect_identical(lapply(cellucid_computed_applied(applied), cellucid:::.computed_record_json), expected$record)
   # The viewer shows the object again as the session showed it: the embedding and the graph where it reads them.
   view <- cellucid:::.session_view(applied, list())
-  expect_true("X_umap_2" %in% names(view$obsm))
-  # Again: every element is there from this result already; nothing is written.
-  again <- cellucid_apply_session(applied, session, branch = "Computed", dry_run = FALSE)
-  expect_false(attr(again, "cellucid_apply_report")$applied)
-  rows <- computed_rows(attr(again, "cellucid_apply_report")$plan)
-  expect_setequal(names(rows)[rows == "unchanged"], names(expected$elements))
+  expect_true(all(c("X_umap", "X_umap_2", "X_pca") %in% names(view$obsm)))
+  # Again: every element is there from its result already; nothing is written.
+  again <- character()
+  for (branch in golden_tips) {
+    report <- attr(cellucid_apply_session(applied, golden(), branch = branch, dry_run = FALSE), "cellucid_apply_report")
+    expect_false(report$applied, info = branch)
+    again <- c(again, computed_rows(report$plan))
+  }
+  expect_setequal(names(again)[again == "unchanged"], names(expected$elements))
 })
 
-test_that("the computed branch is written into a Seurat object: a reduction, graphs, misc", {
+test_that("the computed results are written into a Seurat object: meta.data, feature metadata, reductions, graphs, misc", {
   skip_without_seurat()
-  session <- golden()
-  dataset <- golden_expected()$dataset
+  tips <- apply_golden_tips(golden_seurat())
+  expect_setequal(names(tips$rows)[tips$rows == "write"], names(computed_expected()$elements))
+  applied <- tips$object
+  expect_golden_elements(seurat_reader(applied), relabeled = TRUE)
+  expect_s4_class(methods::slot(applied, "graphs")[["connectivities"]], "Graph")
+  expect_identical(length(cellucid_computed_applied(applied)), 7L)
+  # The selection is the assay's variable features, which it had none of; PCA is the reduction pca of the assay.
+  marked <- unlist(golden_expected()$dataset$var_names)[unlist(computed_expected()$elements[["var/highly_variable"]]$values)]
+  expect_setequal(SeuratObject::VariableFeatures(applied), marked)
+  expect_identical(methods::slot(methods::slot(applied, "reductions")[["pca"]], "assay.used"), "RNA")
+})
+
+test_that("an object that holds its own X_pca takes neither PCA's loadings nor its record", {
+  skip_without_sce()
+  skip_without_seurat()
+  # expected.json's apply.with: the Prepare tip on a fresh object that holds obsm['X_pca'] of its own, in the three writers.
+  entry <- golden_expected()$apply$with
+  expect_identical(entry$holds, list(obsm = list("X_pca")))
+  sce <- golden_sce()
+  SingleCellExperiment::reducedDim(sce, "PCA") <- matrix(1, ncol(sce), 2L)
+  seurat <- golden_seurat()
+  own <- matrix(1, ncol(seurat), 2L, dimnames = list(colnames(seurat), c("PC_1", "PC_2")))
+  seurat[["pca"]] <- suppressWarnings(SeuratObject::CreateDimReducObject(embeddings = own, key = "PC_", assay = "RNA"))
+  for (object in list(sce, seurat)) {
+    plan <- cellucid_apply_session(object, golden(), tracker = entry$tracker, branch = entry$branch, step = entry$step)
+    expect_identical(list(plan$tracker, plan$branch, plan$step), unname(entry$expect))
+    expect_identical(as_json_value(lapply(plan$requires, as.list)), entry$requires)
+    expect_identical(as_json_value(plan_rows(plan)), entry$rows)
+    applied <- cellucid_apply_plan(plan)
+    expect_identical(attr(applied, "cellucid_apply_report")$applied, entry$applied)
+    if (methods::is(applied, "Seurat")) {
+      pca <- methods::slot(applied, "reductions")[["pca"]]
+      expect_identical(list(unname(methods::slot(pca, "cell.embeddings")), nrow(methods::slot(pca, "feature.loadings")), methods::slot(pca, "stdev")),
+                       list(unname(own), 0L, numeric()))
+      expect_null(methods::slot(applied, "misc")[["pca"]])
+    } else {
+      expect_identical(SingleCellExperiment::reducedDim(applied, "PCA", withDimnames = FALSE), matrix(1, ncol(sce), 2L))
+      expect_null(S4Vectors::metadata(applied)[["pca"]])
+    }
+  }
+})
+
+test_that("a key the object holds in another letter case is never written over", {
+  skip_without_sce()
+  # The shared row (computed_folded_row.json: an AnnData holding obsm['x_pca']). R reads a reducedDim
+  # as X_<name>, so the clash here is a reducedDim Pca, obsm['X_Pca'].
+  folded <- jsonlite::read_json(testthat::test_path("fixtures", "computed_folded_row.json"), simplifyVector = FALSE)
+  expect_shared_file("tests/testthat/fixtures/computed_folded_row.json", "tests/fixtures/computed-folded-row.json")
+  object <- golden_sce()
+  SingleCellExperiment::reducedDim(object, "Pca") <- matrix(1, ncol(object), 2L)
+  plan <- cellucid_apply_session(object, golden(), branch = folded$branch)
+  rows <- Filter(function(row) row$name %in% vapply(folded$rows, function(item) item$name, ""), as_json_value(plan_rows(plan)))
+  want <- lapply(folded$rows, function(row) {
+    if (!is.null(row$note)) row$note <- sub("obsm['x_pca']", "obsm['X_Pca']", row$note, fixed = TRUE)
+    row
+  })
+  expect_identical(rows, want)
+  expect_identical(SingleCellExperiment::reducedDimNames(cellucid_apply_plan(plan)), c("umap", "Pca"))
+})
+
+# The MuData golden: one tracker over a dataset of two modalities, rna on every cell and adt on 500 of
+# them (QC metrics and PCA on rna, then gene selection on adt).
+mudata_path <- function(name) golden_path(paste0("history_golden_mudata", name))
+mudata_expected <- function() jsonlite::read_json(mudata_path(".expected.json"), simplifyVector = FALSE)
+
+# The MuData golden's dataset as a SingleCellExperiment: rna the main experiment, adt an altExp (on every
+# cell: a SingleCellExperiment's altExps have its cells; the cells adt did not measure hold zeros).
+mudata_sce <- function() {
+  dataset <- mudata_expected()$dataset
+  object <- golden_sce(c(dataset[c("obs_names", "obs", "obsm")], list(X = dataset$mod$rna$X, var_names = dataset$mod$rna$var_names)))
+  SingleCellExperiment::mainExpName(object) <- "rna"
+  adt <- dataset$mod$adt
+  measured <- golden_counts(adt$X, unlist(adt$var_names), unlist(adt$obs_names))
+  counts <- Matrix::Matrix(0, nrow(measured), ncol(object), sparse = TRUE, dimnames = list(rownames(measured), colnames(object)))
+  counts[, colnames(measured)] <- measured
+  SingleCellExperiment::altExp(object, "adt") <- SingleCellExperiment::SingleCellExperiment(assays = list(counts = counts))
+  object
+}
+
+# ... and as a Seurat object of two assays, adt over the cells it measured.
+mudata_seurat <- function() {
+  dataset <- mudata_expected()$dataset
   cells <- unlist(dataset$obs_names)
-  genes <- unlist(dataset$var_names)
-  counts <- Matrix::Matrix(0, length(genes), length(cells), sparse = TRUE, dimnames = list(genes, cells))
   metadata <- data.frame(row.names = cells)
   for (name in names(dataset$obs)) {
     categories <- unlist(dataset$obs[[name]]$categories)
     metadata[[name]] <- factor(categories[unlist(dataset$obs[[name]]$codes) + 1L], levels = categories)
   }
-  object <- suppressWarnings(SeuratObject::CreateSeuratObject(counts = counts, meta.data = metadata))
-  # The session was saved on these columns alone (a Seurat object adds its own counts columns and identity).
-  umap <- do.call(rbind, lapply(dataset$obsm$X_umap, function(row) as.double(unlist(row))))
+  rna <- dataset$mod$rna
+  object <- suppressWarnings(SeuratObject::CreateSeuratObject(golden_counts(rna$X, unlist(rna$var_names), cells), assay = "rna", meta.data = metadata))
+  adt <- dataset$mod$adt
+  object[["adt"]] <- SeuratObject::CreateAssay5Object(counts = golden_counts(adt$X, unlist(adt$var_names), unlist(adt$obs_names)))
+  umap <- golden_umap(dataset)
   dimnames(umap) <- list(cells, c("umap_1", "umap_2"))
-  object[["umap"]] <- suppressWarnings(SeuratObject::CreateDimReducObject(embeddings = umap, key = "umap_", assay = "RNA"))
-  applied <- cellucid_apply_session(object, session, branch = "Computed", dry_run = FALSE)
-  report <- attr(applied, "cellucid_apply_report")
-  expect_true(report$applied)
-  rows <- computed_rows(report$plan)
-  expect_setequal(names(rows)[rows == "write"], names(computed_expected()$elements))
-  expect_golden_elements(
-    methods::slot(applied, "meta.data"),
-    function(key) unname(methods::slot(methods::slot(applied, "reductions")[[sub("^X_", "", key)]], "cell.embeddings")),
-    function(key) methods::as(methods::slot(applied, "graphs")[[key]], "CsparseMatrix"),
-    function(key) methods::slot(applied, "misc")[[key]],
-    relabeled = TRUE
-  )
-  expect_s4_class(methods::slot(applied, "graphs")[["connectivities"]], "Graph")
-  expect_identical(length(cellucid_computed_applied(applied)), 3L)
+  object[["umap"]] <- suppressWarnings(SeuratObject::CreateDimReducObject(embeddings = umap, key = "umap_", assay = "rna"))
+  object
+}
+
+test_that("a modality's results go where R keeps a modality's: its cell columns named after it, its genes' columns in its feature metadata", {
+  skip_without_sce()
+  skip_without_seurat()
+  expected <- mudata_expected()
+  session <- cellucid_read_session(mudata_path(".cellucid-session"))
+  expect_identical(session$sha256, expected$sha256)
+  for (name in c(".cellucid-session", ".expected.json")) {
+    expect_shared_file(file.path("tests", "testthat", "fixtures", "history_golden", paste0("history_golden_mudata", name)),
+                       file.path("tests", "fixtures", paste0("history-golden-mudata", name)))
+  }
+  elements <- expected$computed$elements
+  for (object in list(mudata_sce(), mudata_seurat())) {
+    seurat <- methods::is(object, "Seurat")
+    for (entry in expected$apply$sequence) {
+      plan <- cellucid_apply_session(object, session, tracker = entry$tracker, branch = entry$branch, step = entry$step)
+      expect_identical(list(plan$tracker, plan$branch, plan$step), unname(entry$expect))
+      # The tip colors by cell_type, which the dataset is asked for (the expected file's requires is the
+      # session header's, which names no field).
+      expect_identical(as_json_value(lapply(plan$requires, as.list)), list(obs = list("cell_type"), var = list()))
+      expect_identical(as_json_value(plan_rows(plan)), entry$rows, info = entry$name)
+      object <- cellucid_apply_plan(plan)
+      expect_identical(attr(object, "cellucid_apply_report")$applied, entry$applied, info = entry$name)
+    }
+    expect_identical(lapply(cellucid_computed_applied(object), cellucid:::.computed_record_json), expected$computed$record)
+    # A modality's cell columns: the object's one cell frame, <key>_<modality>.
+    obs <- if (seurat) methods::slot(object, "meta.data") else SummarizedExperiment::colData(object)
+    var <- function(modality) {
+      if (seurat) object[[modality]][[]] else SummarizedExperiment::rowData(if (modality == "rna") object else SingleCellExperiment::altExp(object, modality))
+    }
+    for (name in names(elements)) {
+      element <- elements[[name]]
+      key <- sub("^[a-z]+:[a-z]+/", "", name)
+      if (startsWith(element$structure, "obs.")) {
+        expect_equal(obs[[paste0(key, "_", element$modality)]], expected_column(element), tolerance = 0, info = name)
+      } else if (startsWith(element$structure, "var.")) {
+        expect_equal(unname(var(element$modality)[[key]]), expected_column(element), tolerance = 0, info = name)
+      }
+    }
+    # rna is the default modality: its PCA is the dataset's (pca, PCA); adt's record is named after adt.
+    want <- do.call(rbind, lapply(elements[["rna:varm/PCs"]]$rows, function(row) as.double(unlist(row))))
+    rownames(want) <- unlist(expected$dataset$mod$rna$var_names)
+    want <- want[rowSums(want != 0) > 0, , drop = FALSE]
+    pca <- expected_value(elements[["rna:uns/pca"]]$value)
+    hvg <- expected_value(elements[["adt:uns/hvg"]]$value)
+    marked <- unlist(expected$dataset$mod$adt$var_names)[unlist(elements[["adt:var/highly_variable"]]$values)]
+    if (seurat) {
+      reduction <- methods::slot(object, "reductions")[["pca"]]
+      expect_identical(methods::slot(reduction, "assay.used"), "rna")
+      expect_equal(unname(methods::slot(reduction, "feature.loadings")), unname(want), tolerance = 0)
+      expect_identical(rownames(methods::slot(reduction, "feature.loadings")), rownames(want))
+      expect_equal(methods::slot(reduction, "stdev"), sqrt(pca$variance), tolerance = 0)
+      expect_equal(methods::slot(object, "misc")[c("pca", "hvg_adt")], list(pca = pca, hvg_adt = hvg), tolerance = 0)
+      expect_setequal(SeuratObject::VariableFeatures(object[["adt"]]), marked)
+    } else {
+      expect_identical(SingleCellExperiment::reducedDimNames(object), c("umap", "PCA"))
+      embedding <- SingleCellExperiment::reducedDim(object, "PCA")
+      expect_equal(attr(embedding, "rotation"), want, tolerance = 0)
+      expect_equal(attr(embedding, "percentVar"), 100 * pca$variance_ratio, tolerance = 0)
+      expect_equal(S4Vectors::metadata(object)[c("pca", "hvg_adt")], list(pca = pca, hvg_adt = hvg), tolerance = 0)
+    }
+  }
+})
+
+test_that("an element of a modality the object lacks, or of raw's genes, says why it is not applied", {
+  skip_without_sce()
+  # The MuData golden on an object whose second modality is another one, and a gene column of raw's genes.
+  object <- mudata_sce()
+  SingleCellExperiment::altExpNames(object) <- "prot"
+  plan <- cellucid_apply_session(object, mudata_path(".cellucid-session"))
+  rows <- plan$rows[plan$rows$name == "adt:var/highly_variable", ]
+  expect_identical(rows$status, "not-applied")
+  expect_identical(rows$note, paste0("mod['adt'].var['highly_variable'] is an element of the modality 'adt', which this object does not have; ",
+                                     "apply the session to the MuData (or the object) it was made on."))
+  raw <- cellucid:::.computed_place(object, list(slot = "raw.var", key = "highly_variable", modality = NULL, structure = "var.selection"))
+  expect_identical(raw$reason, "raw.var['highly_variable'] is on the genes of the raw matrix, which an R object does not have; apply the session to the AnnData it was made on.")
+  frame <- cellucid:::.computed_place(data.frame(row.names = "a"), list(slot = "var", key = "means", modality = NULL, structure = "var.numbers"))
+  expect_identical(frame$reason, "A data frame holds no genes: apply the session to a Seurat object or a SingleCellExperiment to write it.")
+})
+
+test_that("a reduction is named as each package names its own", {
+  expect_identical(vapply(c("X_pca", "X_umap", "X_tsne", "X_umap_2", "X_made"), cellucid:::.computed_reduction_name, "", kind = "sce", USE.NAMES = FALSE),
+                   c("PCA", "UMAP", "TSNE", "umap_2", "made"))
+  expect_identical(vapply(c("X_pca", "X_umap", "X_tsne"), cellucid:::.computed_reduction_name, "", kind = "seurat", USE.NAMES = FALSE),
+                   c("pca", "umap", "tsne"))
 })
 
 # --- The rules, on small sessions --------------------------------------------------
@@ -2108,11 +2723,11 @@ test_that("the structure table is the web app's byte for byte", {
 
 test_that("every structure a method writes has a writer", {
   document <- cellucid:::.computed_structures()
-  expect_identical(document$schema, 1L)
+  expect_identical(document$schema, 2L)
   for (name in names(document$structures)) {
     structure <- document$structures[[name]]
-    expect_true(paste0(structure$encoding, "/", structure$outside %||% "") %in% names(cellucid:::.computed_writers),
-                info = paste0(name, ": R/session-computed.R writes no ", structure$encoding, " with ", structure$outside %||% "nothing", " outside its cells"))
+    expect_true(paste0(structure$form, "/", structure$axis %||% "") %in% names(cellucid:::.computed_writers),
+                info = paste0(name, ": R/session-computed.R writes no ", structure$form, " on ", structure$axis %||% "nothing"))
     expect_true(startsWith(name, paste0(structure$slot, ".")), info = name)
   }
   # The golden history holds a result of every one, so each writer above is run on real values.

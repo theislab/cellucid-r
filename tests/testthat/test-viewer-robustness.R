@@ -21,7 +21,7 @@ test_that("viewer credentials come from the system and leave .Random.seed alone"
 test_that("a HEAD answer carries the Content-Length of the GET", {
   skip_without_sce()
   viewer <- test_viewer(small_sce(alt = FALSE), dataset_id = "s", dataset_name = "S")
-  for (key in c(".zmetadata", "obsm/X_UMAP/0.0")) {
+  for (key in c(".zmetadata", "obsm/X_umap/0.0")) {
     get <- http_request(served_url(viewer, key))
     head <- http_request(served_url(viewer, key), method = "HEAD")
     expect_identical(head$status, 200L, info = key)

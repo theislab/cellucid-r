@@ -582,16 +582,18 @@ test_that("a required argument that was never supplied is reported as missing", 
   for (argument in c("out_path", "format")) {
     expect_true(identical(formals(cellucid_prepare)[[argument]], quote(expr = )), info = argument)
   }
-  # Without data, the embeddings and the dataset's identity are required too;
-  # with it, they default to what the object holds.
+  # Without data, the dataset's identity is required too; with it, it defaults
+  # to what the object holds. A dataset needs no embedding.
   for (argument in c("data", "embeddings", "dataset_id", "dataset_name")) {
     expect_null(formals(cellucid_prepare)[[argument]], info = argument)
   }
+  # Each argument that can be reported missing has its guidance, and only those do.
+  expect_setequal(names(cellucid:::.required_argument_guidance), c("out_path", "format", "dataset_id", "dataset_name"))
   expect_error(
     cellucid_prepare(),
     paste0(
-      "^cellucid_prepare\\(\\) is missing 5 required arguments:\\n",
-      "  - out_path: .*\\n  - format: .*\\n  - embeddings: .*\\n",
+      "^cellucid_prepare\\(\\) is missing 4 required arguments:\\n",
+      "  - out_path: .*\\n  - format: .*\\n",
       "  - dataset_id: .*\\n  - dataset_name: .*$"
     )
   )
@@ -689,14 +691,19 @@ test_that("each mistake is refused with its reason before anything is written", 
   refused("^dataset_name is displayed verbatim", dataset_name = "Fix\u200bture")
   refused("^citation_text is required whenever citation_url is supplied\\.$", citation_url = "https://x.org")
   refused("source_url must be an absolute http:// or https:// address", source_name = "Lab", source_url = "example.org")
-  refused("embeddings must contain at least one embedding", embeddings = list())
+  refused("latent_key names an embedding, and there is none.", embeddings = list(), latent_key = "X_pca")
+  refused("embedding_defaults names an embedding, and there is none.", embeddings = list(), embedding_defaults = c("2d" = "X_umap"))
+  refused("gene_expression has 5 rows, but obs has 6. gene_expression is cells x genes", embeddings = list(),
+          gene_expression = Matrix::Matrix(0, 5, 4, sparse = TRUE, dimnames = list(NULL, paste0("ENSG", 1:4))))
+  refused("^Cellucid needs the cells: give data =, obs =, gene_expression = or embeddings =\\.$",
+          embeddings = NULL, obs = NULL, gene_expression = NULL, var = NULL, connectivities = NULL)
   refused("Embedding 'X_umap': every cell's values are missing \\(NaN or infinite\\)", embeddings = list(X_umap = matrix(c(1, NA), ncol = 2)))
   refused("Embedding 'X_umap' holds values beyond the float32 range", embeddings = list(X_umap = matrix(c(NaN, 1e39, 1, 2), ncol = 2)))
   refused("All embeddings must have one row per cell", embeddings = list(X_umap = diag(6), X_b = diag(5)))
   refused("Embedding 'X/umap' contains a character that cannot appear in a file name", embeddings = list(`X/umap` = diag(6)))
   refused("Embedding names 'X_umap' and 'x_UMAP' differ only in letter case", embeddings = list(X_umap = diag(6), x_UMAP = diag(6)))
   refused("obs column '_index' is reserved", obs = data.frame(`_index` = 1:6, check.names = FALSE))
-  refused("obs has 5 rows, but the embeddings have 6 cells", obs = data.frame(a = 1:5))
+  refused("obs has 5 rows, but embedding 'X_umap' has 6.", obs = data.frame(a = 1:5))
   refused("Every input must list the same cells in the same order", obs = data.frame(a = 1:6, row.names = paste0("c", 1:6)))
   refused("gene_expression has 5 rows", gene_expression = Matrix::Matrix(0, 5, 4, sparse = TRUE))
   refused("rownames\\(var\\) and colnames\\(gene_expression\\) disagree at gene 1", var = data.frame(a = 1:4, row.names = paste0("g", 1:4)))

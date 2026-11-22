@@ -77,12 +77,20 @@
 .history_steps_by_id <- function(tracker) attr(tracker, "cellucid_steps_by_id", exact = TRUE)
 
 # A tracker from its record as the model's JSON (checked): its steps, branches,
-# groups, turns, notes and journal, and what it reads its values from.
-.history_tracker <- function(record, reading) {
+# groups, turns, notes and journal, what it reads its values from, and the
+# session's StaleStep records of it (`stale`, checked with it).
+.history_tracker <- function(record, reading, stale) {
   tracker <- .history_build("Tracker", record)
   by_id <- new.env(parent = emptyenv())
   for (step in tracker$steps) assign(step$id, step, envir = by_id)
-  structure(tracker, class = c("cellucid_tracker", "list"), cellucid_reading = reading, cellucid_steps_by_id = by_id)
+  read <- lapply(stale, function(entry) list(
+    cause = entry$cause,
+    inputs = vapply(entry$inputs, function(item) item$input, ""),
+    reasons = vapply(entry$inputs, function(item) item$reason, "")
+  ))
+  names(read) <- vapply(stale, function(entry) entry$step, "")
+  structure(tracker, class = c("cellucid_tracker", "list"), cellucid_reading = reading, cellucid_steps_by_id = by_id,
+            cellucid_stale = read)
 }
 
 cellucid_trackers <- function(session) {
@@ -226,32 +234,11 @@ cellucid_step_state <- function(tracker, step) {
   .history_raw_state(tracker, step)
 }
 
-# The results stale at the head (history-v2 3.4): a step on the head's path
-# whose output is still what the head shows while an input it read changed
-# since, the first later step that changed it, and the inputs.
-.history_stale <- function(tracker) {
-  path <- .history_path(tracker, tracker$head_id)
-  head <- .history_hashes(tracker, tracker$head_id)
-  out <- list()
-  for (index in seq_along(path)) {
-    step <- path[[index]]
-    read <- step$reads[setdiff(names(step$reads), "history")]
-    if (length(read) == 0L || !identical(step$status, "applied")) next
-    current <- all(vapply(unlist(step$touches), function(domain) identical(head[[domain]], step$after[[domain]]), TRUE))
-    if (!current) next
-    changed <- names(read)[vapply(names(read), function(domain) !identical(head[[domain]], read[[domain]]), TRUE)]
-    if (length(changed) == 0L) next
-    cause <- NULL
-    for (later in path[-seq_len(index)]) {
-      if (any(unlist(later$touches) %in% changed)) {
-        cause <- later$id
-        break
-      }
-    }
-    out[[step$id]] <- list(cause = cause, domains = .history_domains[.history_domains %in% changed])
-  }
-  out
-}
+# The results stale at the head, by step id, in path order: list(cause,
+# inputs, reasons) each, as the web app's history read them when it wrote the
+# file (it compares each input by the part of its value the step read, which
+# only the web app's state owners know; a reader takes it as it is).
+.history_stale <- function(tracker) attr(tracker, "cellucid_stale", exact = TRUE)
 
 cellucid_stale <- function(tracker) {
   .require_tracker(tracker)

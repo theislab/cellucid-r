@@ -613,8 +613,9 @@
   invisible(tracker)
 }
 
-# A session file as read: its header records, every tracker, and its scope
-# naming exactly the trackers it holds (validateSession).
+# A session file as read: its header records, every tracker, its scope
+# naming exactly the trackers it holds, and the stale steps it names holding
+# on those trackers (validateSession).
 .history_validate_session <- function(session) {
   .history_check_record("Session", session, "session")
   ids <- character()
@@ -662,7 +663,62 @@
   }
   .history_check_scope_holds(session$scope, session$trackers)
   .history_validate_carried(session$computed, session$scope)
+  .history_check_stale(session$stale, session$trackers)
   invisible(session)
+}
+
+# The stale steps a file names against its trackers (checkStale): grouped by
+# tracker in the file's order, each step once and in path order, applied and
+# on the path to its tracker's head; each input one the step read, once, in
+# the order of the read inputs, its cause on that path (before the step
+# exactly when it changed while the step's result was computed); the step's
+# cause the earliest of them.
+.history_check_stale <- function(stale, trackers) {
+  order <- vapply(trackers, function(tracker) tracker$id, "")
+  last <- c(-1, -1)
+  for (index in seq_along(stale)) {
+    entry <- stale[[index]]
+    where <- paste0("session.stale[", index - 1L, "]")
+    at <- match(entry$tracker, order)
+    if (is.na(at)) .history_fail(where, " names a tracker the file does not hold (\"", entry$tracker, "\")")
+    if (at < last[[1L]]) .history_fail("session.stale lists its trackers in another order than the file holds them")
+    tracker <- trackers[[at]]
+    steps <- stats::setNames(tracker$steps, vapply(tracker$steps, function(step) step$id, ""))
+    path <- list()
+    current <- steps[[tracker$headId]]
+    while (!is.null(current)) {
+      path <- c(list(current), path)
+      current <- if (is.null(current$parent)) NULL else steps[[current$parent]]
+    }
+    ids <- vapply(path, function(step) step$id, "")
+    own <- match(entry$step, ids)
+    if (is.na(own)) .history_fail(where, " names step ", entry$step, ", which is not on the path to the head of \"", tracker$id, "\"")
+    if (at == last[[1L]] && own <= last[[2L]]) .history_fail("session.stale lists the steps of \"", tracker$id, "\" more than once or out of path order")
+    last <- c(at, own)
+    step <- path[[own]]
+    if (!identical(step$status, "applied")) .history_fail(where, " names step ", step$id, ", which no longer applies")
+    if (length(entry$inputs) == 0L) .history_fail(where, " names no input that changed")
+    ranks <- match(vapply(entry$inputs, function(item) item$input, ""), .history_read_inputs)
+    if (length(ranks) > 1L && any(diff(ranks) <= 0)) .history_fail(where, " lists its inputs more than once or out of order")
+    first <- NULL
+    for (item in entry$inputs) {
+      if (!item$input %in% names(step$reads)) .history_fail(where, " names ", item$input, ", which step ", step$id, " did not read")
+      if (is.null(item$cause)) {
+        if (isTRUE(item$during)) .history_fail(where, ": ", item$input, " changed while the step was computed, so its cause is a step")
+        next
+      }
+      position <- match(item$cause, ids)
+      if (identical(item$input, "history") || is.na(position) || position == own) {
+        .history_fail(where, ": the cause of ", item$input, " is not another step on the path to the head")
+      }
+      if ((position < own) != isTRUE(item$during)) {
+        .history_fail(where, ": ", item$input, "'s cause comes ", if (isTRUE(item$during)) "after" else "before", " the step")
+      }
+      if (is.null(first) || position < match(first, ids)) first <- item$cause
+    }
+    if (!identical(entry$cause, first)) .history_fail(where, "'s cause must be the earliest of its inputs' causes")
+  }
+  invisible(stale)
 }
 
 # The computed results a file names (ComputedCarried) against what it shares

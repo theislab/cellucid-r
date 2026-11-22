@@ -5,15 +5,17 @@
 \alias{cellucid_compute_result}
 \title{Read a computed result}
 \usage{
-cellucid_compute_result(viewer, result)
+cellucid_compute_result(viewer, result, component, top = 20)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
 \item{result}{A computed result, by an element it wrote as slot/key. Text. Required.}
+\item{component}{PCA: the component whose top genes it answers. A whole number (at least 1). Left out unless given (the viewer then chooses as its own control does).}
+\item{top}{The rows of each table and genes answered. A whole number (at least 1). Default \code{20}, the viewer's own.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
-\code{\link{cellucid_action_result}(request)} returns what it read: a list of \code{cite}, \code{differs_from_scanpy}, \code{elements}, \code{method} (Its method, by its id; pushed for an embedding or a graph a notebook pushed), \code{notes} (What to know before relying on it), \code{recipe} (What it was computed from, a row each: the method's parameters as they were resolved, its inputs, its cells, its seed), \code{result}, \code{scanpy} (The scanpy line that asks for the same), \code{stale} (It no longer matches what it was computed from (the reasons say what changed)), \code{stale_reasons}, \code{state} (ready; not-made (its values are computed when first needed); out-of-date (an input it recorded changed since); values-changed (other code made it again with other values); input-changed (a result it was computed from is one of the last two)), \code{summary} (The numbers its method answers). Cells in it are original positions (0-based rows of the dataset's obs).
+\code{\link{cellucid_action_result}(request)} returns what it read: a list of \code{cite}, \code{differs_from_scanpy}, \code{elements}, \code{genes} (The genes it ranks first (a gene selection; with component, a component's), at most top, or null for a result that ranks none or is not made), \code{method} (Its method, by its id; pushed for an embedding or a graph a notebook pushed), \code{notes} (What to know before relying on it), \code{recipe} (What it was computed from, a row each: the method's parameters as they were resolved, its inputs, its cells, its seed), \code{result}, \code{scanpy} (The lines that ask for the same in the package it stands for), \code{stale} (It no longer matches what it was computed from (the reasons say what changed)), \code{stale_reasons}, \code{state} (ready; not-made (its values are computed when first needed); out-of-date (an input it recorded changed since); values-changed (other code made it again with other values); input-changed (a result it was computed from is one of the last two)), \code{summary} (The numbers its method answers), \code{tables} (The numbers of each of its diagnostics that has a table, at most top rows each in the table's order; none for a result that is not made). Cells in it are original positions (0-based rows of the dataset's obs).
 }
 \description{
 One computed result: what it was computed from, the elements it wrote, the numbers its method answers, the scanpy line that asks for the same, where it differs from scanpy, and whether it is stale.

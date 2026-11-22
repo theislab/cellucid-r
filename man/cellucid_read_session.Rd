@@ -51,10 +51,14 @@ positions, \code{NULL} for every cell, and \code{elements}, by
 parts)} with its arrays on those cells' rows; \code{elements} is
 \code{NULL} for a result the file holds as its recipe only, which Cellucid
 computes again when its values are first needed;
-\code{\link{cellucid_apply_session}()} writes the carried ones), \code{active_tracker} (an id)
-and \code{trackers} (each a \code{cellucid_tracker}, named by id: see
-\code{\link{cellucid_trackers}()}). Printing it shows the dataset, the
-trackers and the step shown.
+\code{\link{cellucid_apply_session}()} writes the carried ones), \code{active_tracker} (an id),
+\code{trackers} (each a \code{cellucid_tracker}, named by id: see
+\code{\link{cellucid_trackers}()}) and \code{stale} (every step stale at its
+tracker's head, as the web app read it when it wrote the file: each
+\code{list(tracker, step, cause, inputs)}, each input
+\code{list(input, cause, during, reason)}; \code{\link{cellucid_stale}()}
+gives one tracker's). Printing it shows the dataset, the trackers and the
+step shown.
 
 \code{cellucid_conversations()}: the tracker's agent conversations the file
 kept, each \code{list(conversation, transcript)}.

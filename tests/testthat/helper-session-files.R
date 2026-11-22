@@ -268,10 +268,14 @@ session_unframe <- function(bytes) {
 # ascending 0-based original positions or NULL for every cell, elements =
 # list(list(slot, key, role?, literals?, parts? = list(part = typed(...))))).
 # An element without parts travels as its recipe (every element of a result,
-# or none).
+# or none). `stale` is the manifest's list of the steps stale at each head (the
+# model's StaleStep), as the web app's history writes it; none by default, which
+# the file says by leaving the key out, as the web app writes a history no
+# comparison makes stale.
 session_file <- function(path, fingerprint, trackers, active = NULL, requires = list(obs = list(), var = list()),
                          cells_record = NULL, app_version = "0.9.6", content = "history", times = "exact",
-                         piece_chars = session_chunk_text_chars, codec = "auto", computed = list(), intermediates = "recompute") {
+                         piece_chars = session_chunk_text_chars, codec = "auto", computed = list(), intermediates = "recompute",
+                         stale = list()) {
   values <- !identical(content, "steps")
   domains <- cellucid:::.history_domains
   arrays <- new.env(parent = emptyenv())
@@ -473,7 +477,9 @@ session_file <- function(path, fingerprint, trackers, active = NULL, requires = 
     if (!is.null(cells_record)) list(cells = cells_record),
     # A file says its computed results only when it names one.
     if (length(carried$results) > 0L || length(carried$scopes) > 0L) list(computed = carried),
-    list(activeTracker = active_id, trackers = lapply(records, function(record) record$manifest), chunks = metas)
+    list(activeTracker = active_id, trackers = lapply(records, function(record) record$manifest)),
+    if (length(stale) > 0L) list(stale = stale),
+    list(chunks = metas)
   )
   # And its intermediates only when they are included.
   if (values && identical(intermediates, "include")) manifest$scope$intermediates <- "include"

@@ -73,12 +73,16 @@ one row per change, in domain order: \code{kind} (\code{"computed"},
 \code{"column-renamed"},
 \code{"categories-renamed"}, \code{"categories-merged"},
 \code{"field-deleted"}, \code{"user-field"}, \code{"gene-set"},
-\code{"highlight"}, \code{"column-colors"}, \code{"presentation"}),
+\code{"highlight"}, \code{"column-colors"}, \code{"analysis-result"},
+\code{"presentation"}),
 \code{domain}, \code{name} (the column, category or gene set it writes, or
 whose colors it writes; a computed element as \code{slot/key}:
-\code{"obsm/X_umap"}), \code{column} (the column a category
-is in), \code{from} (a list column: the old name or category), \code{cells}
-(the cells it labels), \code{status} (\code{"write"}; \code{"unchanged"}: the
+\code{"obsm/X_umap"}, a modality's as \code{<modality>:slot/key}:
+\code{"rna:var/highly_variable"}; a Marker genes result as the \code{uns}
+key it is written under: \code{"uns/rank_genes_groups"}), \code{column}
+(the column a category is in), \code{from} (a list column: the old name or
+category), \code{cells} (the cells it labels, or the cells a computed
+result or a Marker genes result was computed on), \code{status} (\code{"write"}; \code{"unchanged"}: the
 object holds it already; \code{"replace"}: an earlier apply's, with
 \code{overwrite = TRUE}; \code{"not-applied"}) and \code{note} (why, in a
 sentence). Printing it shows the rows.
@@ -86,7 +90,8 @@ sentence). Printing it shows the rows.
 \code{cellucid_apply_plan()}, and \code{cellucid_apply_session(dry_run =
 FALSE)}: the object with the plan written -- each computed result the
 session carries the values of (see Details), its labels renamed in place,
-each user-defined field and highlight group a column of its cell metadata
+each Marker genes result as scanpy keeps it (see Details), each
+user-defined field and highlight group a column of its cell metadata
 (Seurat \code{meta.data}; \code{colData}), its gene sets in
 \code{cellucid$gene_sets} (origin \code{"session"}) and as columns of the
 feature metadata the data mapping reads (see Details) -- and a record of the
@@ -105,9 +110,12 @@ first, each a list: \code{session_sha256}, \code{tracker}, \code{branch},
 rename it applied: \code{kind}, \code{column}, \code{from}, \code{to}),
 \code{skipped} (each change not applied: \code{kind}, \code{name},
 \code{note}), \code{expression} (the expression values of the step
-applied, \code{list(normalize, log1p)}: what the person looked at the genes
-in, normalized to 10,000 counts per cell, log1p, both, or neither for the
-values as stored; \code{NULL} when the session holds none) and
+applied, \code{list(normalize, log1p, target)}: what the person looked at
+the genes in, normalized to 10,000 counts per cell or to the median of the
+cells' totals, log1p, both, or neither for the values as stored; the target
+is \code{list(rule, sum, cells)}, \code{rule} \code{"fixed"} (\code{sum}
+10000, \code{cells} \code{NULL}) or \code{"median"} (the number used and
+the cells it was taken over); \code{NULL} when the session holds none) and
 \code{session} (the file, base64, with \code{keep_session = TRUE}). The
 expression values are recorded, never applied: the object's expression
 matrices keep their values. cellucid-python's
@@ -122,8 +130,15 @@ result's recipe), \code{method} (the method that made it), \code{recipe}
 (everything its values depend on: the method's parameters, its inputs, the
 cells it ran on, the seed and the keys) and \code{keys} (the elements of it
 the object holds, each \code{slot/key}: \code{"obs/leiden"},
-\code{"obsm/X_umap"}). cellucid-python's
-\code{uns['cellucid']['computed']} holds the same records.
+\code{"obsm/X_umap"}, a modality's \code{<modality>:slot/key}).
+cellucid-python's \code{uns['cellucid']['computed']} holds the same records.
+The Marker genes results an apply wrote are recorded beside them, in
+\code{cellucid$analyses}: each a list of \code{kind} (\code{"markers"}),
+\code{key} (where it is) and \code{provenance} (\code{cells}, the cells it
+was computed on; \code{scope}, the digest of the cells the viewer had open
+when they were not every cell, else \code{NULL}; \code{gene_sample},
+whether those were the cells genes were read for), as
+\code{uns['cellucid']['analyses']} of an AnnData.
 }
 \description{
 What was made in the viewer, as it stood at one step of its history --
@@ -143,8 +158,9 @@ dataset (its cell count, its id -- the one it was shown under,
 \code{dataset_id}, when given or when the session is a viewer's request for
 an object declaring the id the viewer's data declared; else the one the
 object's cellucid record names, when it names one --, the data mapping the session was saved with and its gene count, and the
-cells' order when the object has the embedding the session names: a
-cell-order digest of its stored values), the obs columns and genes the
+cells' order: a cell-order digest of the stored values of the embedding the
+session names, when the object has it, or of the cells' names when the
+session was saved on a dataset with no stored embedding), the obs columns and genes the
 step's state uses, and every value of the state against the keys this
 version reads (a value it does not understand is refused, never applied in
 part).
@@ -157,39 +173,93 @@ differs from the tracker's opening, never applied. A session shared as its
 steps only (without the values they leave behind) cannot be applied.
 
 \strong{Computed results.} What Compute made in the viewer (a clustering,
-an embedding, a neighbor graph, the record of each) is written when the
-session file carries its values: one row an element, \code{kind}
-\code{"computed"}, before every other row, so a computed column renamed,
-relabeled or recolored in the session is, on the object. No method is
-computed here. An element is written by its structure, from one table the
+an embedding, a neighbor graph, QC metrics and flags, a selection of highly
+variable genes, PCA's scores, loadings and variance, the record of each) is
+written when the session file carries its values: one row an element,
+\code{kind} \code{"computed"}, before every other row, so a computed column
+renamed, relabeled or recolored in the session is, on the object. No method
+is computed here. An element is written by its structure, from one table the
 web app, cellucid-python and this package share
 (\code{computed_structures.json}), where \code{\link{cellucid_view}()}
 reads that kind of data from, so the object shows again as the session
-showed it: a clustering as a factor column of the cell metadata, an
-embedding \code{X_<name>} as the reduction \code{<name>} of a Seurat
-object or the \code{reducedDim} \code{<name>} of a SingleCellExperiment, a
-graph as a \code{Graph} in a Seurat object's \code{graphs} or a
-\code{colPair}, a record (\code{neighbors}, \code{umap}, \code{leiden})
-where the object keeps what an AnnData keeps in \code{uns} (Seurat
-\code{misc}; \code{metadata(x)}). A cell outside the cells a result was
-computed on is \code{NA} in a column, a row of \code{NaN} in an embedding,
-and has no edge in a graph. A SummarizedExperiment and a data frame hold no
-embedding and no graph: those rows are \code{"not-applied"} and say so. An embedding or a graph \code{\link{cellucid_push_embedding}()} or
-\code{\link{cellucid_push_graph}()} gave the viewer is always in the session
-with its values and is written the same way; one the saving browser no longer
-held is \code{"not-applied"}: push it again. A
-key the object already holds that Cellucid did not write is never replaced;
+showed it:
+\itemize{
+\item a cell column (a clustering as a factor, QC's numbers as doubles, its
+whole numbers as integers, its flags as logicals) in the cell metadata;
+\item a gene column (QC's per-gene numbers, a gene selection and its
+statistics) in the feature metadata of the genes it is of (a Seurat assay's,
+\code{rowData} of the experiment or of an altExp); a gene selection is also
+the assay's \code{VariableFeatures()} when the assay holds none of its own
+(none, or those an earlier apply's selection marked);
+\item an embedding or latent space \code{X_<name>} as a reduction of a
+Seurat object, named in lower case (\code{X_pca} is \code{pca}), or a
+\code{reducedDim} of a SingleCellExperiment, named as scater names them
+(\code{X_pca} is \code{PCA}, \code{X_umap} \code{UMAP}, \code{X_tsne}
+\code{TSNE}; another key is its name without \code{X_});
+\item PCA's loadings as that reduction's \code{feature.loadings} or the
+reducedDim's \code{"rotation"} attribute, the rows of the genes it used (as
+\code{RunPCA} and \code{runPCA} keep them), and its variance as the
+reduction's \code{stdev} (the square root of each component's variance) or
+the reducedDim's \code{"percentVar"} (each component's share, in percent);
+\item a graph as a \code{Graph} in a Seurat object's \code{graphs} or a
+\code{colPair};
+\item a record (\code{neighbors}, \code{pca}, \code{hvg},
+\code{outlier_thresholds}, \ldots) where the object keeps what an AnnData
+keeps in \code{uns} (Seurat \code{misc}; \code{metadata(x)}).
+}
+A result of one modality of a dataset of several (a MuData; a Seurat
+object's assays, a SingleCellExperiment's main experiment and altExps) goes
+to that modality: its gene columns to its feature metadata, its reduction to
+its assay. An R object has one cell frame, so a modality's cell column is
+\code{<key>_<modality>} there (Seurat's own \code{nCount_RNA} convention),
+and a reduction or record of a modality other than the default one (the
+active assay, the main experiment) is \code{<name>_<modality>}. An element
+of a modality the object does not have, and one on the genes of a raw matrix
+(which an R object does not have), is \code{"not-applied"} and says why. A
+cell outside the cells a result was computed on is \code{NA} in a column
+(a stored \code{NaN} stays \code{NaN}), a row of \code{NaN} in an
+embedding, and has no edge in a graph. A SummarizedExperiment holds no
+embedding and no graph, and a data frame no genes either: those rows are
+\code{"not-applied"} and say so. An embedding or a graph
+\code{\link{cellucid_push_embedding}()} or \code{\link{cellucid_push_graph}()}
+gave the viewer is always in the session with its values and is written the
+same way; one the saving browser no longer held is \code{"not-applied"}:
+push it again. A key the object already holds that Cellucid did not write is
+never replaced, nor one it holds in another letter case (its row names it);
 one an earlier apply wrote from another result is replaced only with
-\code{overwrite = TRUE}; one from the same result is \code{"unchanged"}. A
-result the session holds as its recipe only (saved with Results or
-Intermediates set to compute again on open, or not in the browser that
-saved it) is \code{"not-applied"}, and its note says how to get its values:
-Cellucid computes it again when they are first needed, and the session
-saved with them (the Share dialog's Results or Intermediates set to Include)
-applies.
-A key of the session's data mapping, or a column its state uses, that the
-session's own computed results present is not asked of the object before
+\code{overwrite = TRUE}; one from the same result is \code{"unchanged"}.
+PCA's loadings and record go with its scores: when the scores are not
+applied, neither are they. A result the session holds as its recipe only
+(saved with Results or Intermediates set to compute again on open, or not
+in the browser that saved it) is \code{"not-applied"}, and its note says how
+to get its values: Cellucid computes it again when they are first needed,
+and the session saved with them (the Share dialog's Results or Intermediates
+set to Include) applies.
+A key of the session's data mapping (an embedding, the neighbor graph, the
+latent space, the highly variable genes), or a column its state uses, that
+the session's own computed results present is not asked of the object before
 the apply writes it.
+
+\strong{Marker genes results.} Each Marker genes result the step shows (the
+docked panel's, then each window's) is written as scanpy keeps one, where
+the object keeps what an AnnData keeps in \code{uns}: under
+\code{rank_genes_groups}, the next under \code{rank_genes_groups_2},
+\ldots, past a key the object holds of its own. It is a list of
+\code{params} (\code{groupby}, \code{reference}, \code{method},
+\code{use_raw}, \code{layer} when it read one, \code{corr_method}, in
+scanpy's words), \code{names}, \code{scores}, \code{logfoldchanges},
+\code{pvals} and \code{pvals_adj} (data frames, as R holds scanpy's record
+arrays: one column a tested group, one row a gene, each group's genes by
+score, highest first, then the genes it has no test for), and \code{pts}
+(and \code{pts_rest} against the rest: data frames of the genes by the
+groups, the share of a group's cells in which a gene is non-zero). One row
+each, \code{kind} \code{"analysis-result"}, before the analyses'
+presentation row: \code{"unchanged"} when the object holds the same record
+there from an earlier apply, \code{"replace"} with \code{overwrite = TRUE}
+when it holds another, and \code{"not-applied"} with the reason (another
+record without \code{overwrite}, a result the session left out, a group or
+gene no file can name). The other analyses' settings and results are
+presentation.
 
 A highlight group's column is
 \code{cellucid_highlight__<page>__<group>}, from the page's name and the
@@ -199,7 +269,7 @@ cells the viewer had open then: a cell outside them is \code{NA} in a
 highlight column and in a field's, never "not selected".
 
 A gene set written or replaced is also a \code{TRUE}/\code{FALSE} column of
-the feature metadata of the genes the session's data mapping reads: the
+the feature metadata of the genes the step's data mapping reads: the
 modality it reads (a Seurat assay's \code{meta.features}, or an
 \code{Assay5}'s \code{meta.data}; \code{rowData} of the main experiment, or
 of \code{altExp(x, name)} when the mapping reads that alternative
@@ -212,8 +282,13 @@ warning. A new column is added after the existing ones, and an earlier
 apply's (\code{"replace"}) is replaced in place; a column of that name
 beside a gene set no apply wrote is the object's own and is never replaced
 (a warning says so). A mapping that reads no expression matrix has no
-features to mark: the gene sets stay in \code{cellucid$gene_sets} only (a
-warning says so). A gene set the step no longer holds has no row: its record
+features to mark, and one that reads the raw matrix's genes (an AnnData's
+\code{raw.var}) reads a matrix an R object does not have: R's readers
+present one matrix per modality, so no session saved on an R object reads
+the raw matrix, and a session saved on an AnnData whose step does is applied
+here as its computed \code{raw.var} elements are. In both cases the gene
+sets stay in \code{cellucid$gene_sets} only (a warning says why); the AnnData
+it was saved on takes the columns in \code{raw.var}. A gene set the step no longer holds has no row: its record
 and its column stay. These columns are not rows of the plan, and
 \code{columns} in the apply's record lists cell-metadata columns only.
 

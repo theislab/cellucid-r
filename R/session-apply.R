@@ -15,28 +15,33 @@
 # included (tests/testthat/fixtures/history_golden/history_golden.expected.json).
 #
 # - Rows, in domain order: computed (one row an element of every computed
-#   result the step mounts -- a column, an embedding, a neighbor graph, an
-#   uns record -- written by its structure, never by its method:
-#   R/session-computed.R; every row after it is planned against the object
-#   with those elements written), field-overlays (renamed columns, renamed or merged
-#   categories, deleted fields, user-defined fields), gene-sets, highlights
-#   (one TRUE/FALSE column per group, cellucid_highlight__<page>__<group>
-#   from the page's name and the group's label), and one presentation row per
-#   other domain whose value at the step differs from the tracker's opening
-#   (filters, colors, views, the camera, analyses: how the data was shown,
-#   never applied).
+#   result the step mounts -- a cell or gene column, an embedding, loadings,
+#   a neighbor graph, an uns record -- written by its structure, never by its
+#   method: R/session-computed.R; every row after it is planned against the
+#   object with those elements written), field-overlays (renamed columns,
+#   renamed or merged categories, deleted fields, user-defined fields),
+#   gene-sets, highlights (one TRUE/FALSE column per group,
+#   cellucid_highlight__<page>__<group> from the page's name and the group's
+#   label), one analysis-result row per Marker genes result the step shows,
+#   written as scanpy's uns['rank_genes_groups'] (R/rank-genes-groups.R,
+#   .apply_analyses), and one presentation row per other domain whose value
+#   at the step differs from the tracker's opening (filters, colors, views,
+#   the camera, the analyses' settings and other results: how the data was
+#   shown, never applied).
 # - Statuses: write; unchanged (the object holds it already: applying again
-#   changes nothing and says so); replace (a column or gene set an earlier
-#   apply wrote, holding other values, with overwrite = TRUE); not-applied,
-#   with the reason (a column the person made is never replaced).
+#   changes nothing and says so); replace (a column, gene set, computed
+#   element or Marker genes record an earlier apply wrote, holding other
+#   values, with overwrite = TRUE); not-applied, with the reason (a column
+#   the person made is never replaced).
 # - The record of an apply (the history model's Provenance) holds the step's
-#   expression values (expression: list(normalize, log1p), NULL when the
-#   session holds none): what the person looked at the genes in, recorded and
-#   never applied -- the object's expression values stay as stored.
+#   expression values (expression: list(normalize, log1p, target), the
+#   target list(rule, sum, cells), NULL when the session holds none): what the
+#   person looked at the genes in, recorded and never applied -- the object's
+#   expression values stay as stored.
 # - Gene sets go to the cellucid record's gene_sets by name (origin
 #   "session") and, one TRUE/FALSE column each, to the feature metadata of
-#   the gene axis the data mapping reads: the modality it reads (a Seurat
-#   assay's meta.features or Assay5 meta.data; rowData of the main
+#   the gene axis the step's data mapping reads: the modality it reads (a
+#   Seurat assay's meta.features or Assay5 meta.data; rowData of the main
 #   experiment, or of the altExp of that name). The column is
 #   cellucid_gene_set__<name> (the highlight columns' rule, "gene_set" when
 #   nothing is left; _2, _3 on clashes among the step's sets, named in its
@@ -45,8 +50,12 @@
 #   written or replaced gets its column: a new one after the frame's columns,
 #   an earlier apply's (replace) in place; a column of that name beside a set
 #   no apply wrote is the dataset's own, never replaced (a warning says so).
-#   A mapping that reads no genes, or the raw matrix's, has no var to mark:
-#   the sets stay in the record (a warning says so). A set the step no
+#   A mapping that reads no genes has no var to mark, and one that reads the
+#   raw matrix's genes (raw.var) reads a matrix an R object does not have:
+#   R's readers present one matrix per modality, so no session saved on an
+#   R object reads raw, and a session saved on an AnnData that does is
+#   applied as its computed raw.var elements are (R/session-computed.R):
+#   the sets stay in the record (a warning says why). A set the step no
 #   longer holds has no row: its record and its column stay. The var columns
 #   are planned with the rest and are not rows of the plan.
 # - Colors go with the columns (R/round-trip.R .colors_state), where the
@@ -105,8 +114,11 @@
   range = c("min", "max"),
   gene_sets = "sets",
   gene_set = c("name", "description", "genes"),
-  expression = c("normalize", "log1p")
+  expression = c("normalize", "log1p", "target"),
+  expression_target = c("rule", "sum", "cells")
 )
+# The fixed target's total (the web app's EXPRESSION_TARGET_SUM).
+.session_fixed_target_sum <- 10000
 .session_overlap_strategies <- c("first", "last", "overlap-label", "intersections")
 .session_group_types <- c("annotation", "category", "combined", "knn", "lasso", "proximity", "range")
 # A categorical field's code types: each one's largest value marks a cell
@@ -585,7 +597,9 @@
 
 # The expression values a step's state holds (its "expression" value), as the
 # provenance records them (the history model's ExpressionValues):
-# list(normalize, log1p), or NULL when the session holds none. Recorded so a
+# list(normalize, log1p, target), the target list(rule, sum, cells) -- the
+# fixed 10,000 with no cells, or a median above 0 taken over a whole number of
+# cells from 1 --, or NULL when the session holds none. Recorded so a
 # notebook knows what the person looked at the genes in; never applied (the
 # object's values stay as stored).
 .apply_expression_values <- function(value, step) {
@@ -593,7 +607,31 @@
   label <- paste0("expression value at step ", step)
   .session_keys(value, .session_domain_keys$expression, label)
   list(normalize = .session_bool(value$normalize, paste0(label, "'s normalize")),
-       log1p = .session_bool(value$log1p, paste0(label, "'s log1p")))
+       log1p = .session_bool(value$log1p, paste0(label, "'s log1p")),
+       target = .apply_expression_target(value$target, paste0(label, "'s target")))
+}
+
+# An expression value's target, checked: the fixed one, or a median.
+.apply_expression_target <- function(value, label) {
+  .session_keys(value, .session_domain_keys$expression_target, label)
+  rule <- value$rule
+  total <- value$sum
+  cells <- value$cells
+  number <- is.numeric(total) && length(total) == 1L && is.finite(total)
+  if (identical(rule, "fixed")) {
+    if (!number || total != .session_fixed_target_sum || !is.null(cells)) {
+      .session_refuse(label, "is fixed: a sum of 10,000 and no cells.")
+    }
+  } else if (identical(rule, "median")) {
+    if (!number) .session_refuse(paste0(label, "'s sum"), "must be a finite number.")
+    if (total <= 0) .session_refuse(paste0(label, "'s sum"), "must be above 0.")
+    if (!is.numeric(cells) || length(cells) != 1L || !is.finite(cells) || cells != round(cells) || cells < 1) {
+      .session_refuse(paste0(label, "'s cells"), "must be a whole number from 1.")
+    }
+  } else {
+    .session_refuse(paste0(label, "'s rule"), "must be \"fixed\" or \"median\".")
+  }
+  list(rule = rule, sum = total, cells = cells)
 }
 
 .apply_row <- function(kind, domain, name, status, column = NA_character_, from = character(), cells = NA_integer_, note = NA_character_) {
@@ -627,70 +665,127 @@
 
 # --- The dataset the session was saved on --------------------------------------------
 
-# The cell-order digest of some cells' stored embedding values
-# (data/cell-order-digest.js): two MurmurHash3 lanes per cell over its
-# original position and its float32 values on up to three axes, summed,
-# finalized with the cell count; 16 lower-case hex digits. 32-bit unsigned
-# words are held as doubles (exact below 2^53), their bit operations done on
-# 16-bit halves (R's integers are signed and hold no -2^31).
-.apply_cell_order_digest <- function(values, positions = NULL) {
-  values <- as.matrix(values)
-  cells <- nrow(values)
-  width <- ncol(values)
-  if (width < 1L || width > 3L) .abort("A cell-order digest is taken over 1, 2 or 3 columns.")
-  two32 <- 4294967296
-  u32 <- function(x) x %% two32
-  xor32 <- function(a, b) {
-    bitwXor(as.integer(a %/% 65536), as.integer(b %/% 65536)) * 65536 + bitwXor(as.integer(a %% 65536), as.integer(b %% 65536))
-  }
-  mul32 <- function(a, k) u32(a * (k %% 65536) + ((a * (k %/% 65536)) %% 65536) * 65536)
-  rotl <- function(a, r) u32(a * 2^r) + a %/% 2^(32 - r)
-  shr <- function(a, r) a %/% 2^r
-  scramble <- function(word) mul32(rotl(mul32(word, 0xCC9E2D51), 15L), 0x1B873593)
-  step <- function(h, k) u32(mul32(rotl(xor32(h, k), 13L), 5) + 0xE6546B64)
-  fmix <- function(h) {
-    h <- xor32(h, shr(h, 16L))
-    h <- mul32(h, 0x85EBCA6B)
-    h <- xor32(h, shr(h, 13L))
-    h <- mul32(h, 0xC2B2AE35)
-    xor32(h, shr(h, 16L))
-  }
-  bits <- function(column) {
-    raw <- writeBin(as.double(column), raw(), size = 4L, endian = "little")
-    word <- readBin(raw, "integer", n = length(column), size = 4L, endian = "little")
-    word <- ifelse(is.na(word), two32 / 2, ifelse(word < 0, word + two32, as.double(word)))
-    nan <- (word %/% 8388608) %% 256 == 255 & word %% 8388608 != 0
-    word[nan] <- 0x7FC00000
-    word
-  }
-  zero <- scramble(rep(0, cells))
-  words <- lapply(1:3, function(axis) if (axis <= width) scramble(bits(values[, axis])) else zero)
-  position <- if (is.null(positions)) seq_len(cells) - 1 else as.double(positions)
-  scrambled <- scramble(u32(position))
+# 32-bit unsigned words of the cell-order digest (data/cell-order-digest.js),
+# held as doubles (exact below 2^53), their bit operations done on 16-bit
+# halves (R's integers are signed and hold no -2^31): MurmurHash3's scramble
+# of a block, its step, and its final mix.
+.u32 <- function(x) x %% 4294967296
+.xor32 <- function(a, b) {
+  bitwXor(as.integer(a %/% 65536), as.integer(b %/% 65536)) * 65536 + bitwXor(as.integer(a %% 65536), as.integer(b %% 65536))
+}
+.mul32 <- function(a, k) .u32(a * (k %% 65536) + ((a * (k %/% 65536)) %% 65536) * 65536)
+.rotl32 <- function(a, r) .u32(a * 2^r) + a %/% 2^(32 - r)
+.murmur_scramble <- function(word) .mul32(.rotl32(.mul32(word, 0xCC9E2D51), 15L), 0x1B873593)
+.murmur_step <- function(h, k) .u32(.mul32(.rotl32(.xor32(h, k), 13L), 5) + 0xE6546B64)
+.murmur_fmix <- function(h) {
+  h <- .xor32(h, h %/% 2^16)
+  h <- .mul32(h, 0x85EBCA6B)
+  h <- .xor32(h, h %/% 2^13)
+  h <- .mul32(h, 0xC2B2AE35)
+  .xor32(h, h %/% 2^16)
+}
+
+# The digest of some cells, each by its original position and three scrambled
+# words: two lanes a cell under the two seeds, summed modulo 2^32, finished
+# with the cell count; 16 lower-case hex digits.
+.apply_digest_of <- function(positions, words) {
+  cells <- length(positions)
+  scrambled <- .murmur_scramble(.u32(as.double(positions)))
   lane <- function(seed) {
     h <- rep(seed, cells)
-    h <- step(h, scrambled)
-    for (word in words) h <- step(h, word)
-    mixed <- fmix(xor32(h, rep(16, cells)))
+    h <- .murmur_step(h, scrambled)
+    for (word in words) h <- .murmur_step(h, word)
+    mixed <- .murmur_fmix(.xor32(h, rep(16, cells)))
     total <- 0
     for (start in seq(1L, max(cells, 1L), by = 1048576L)) {
       end <- min(cells, start + 1048575L)
-      if (end >= start && cells > 0L) total <- u32(total + sum(mixed[start:end]))
+      if (end >= start && cells > 0L) total <- .u32(total + sum(mixed[start:end]))
     }
     total
   }
   low <- lane(0x9E3779B1)
   high <- lane(0x85EBCA6B)
-  first <- fmix(xor32(high, fmix(xor32(cells, 0x297A2D39))))
-  second <- fmix(xor32(low, fmix(xor32(cells, 0x2C1B3C6D))))
+  first <- .murmur_fmix(.xor32(high, .murmur_fmix(.xor32(cells, 0x297A2D39))))
+  second <- .murmur_fmix(.xor32(low, .murmur_fmix(.xor32(cells, 0x2C1B3C6D))))
   hex <- function(value) sprintf("%04x%04x", as.integer(value %/% 65536), as.integer(value %% 65536))
   paste0(hex(first), hex(second))
 }
 
-# The cell-order digest of the embedding the session names, over the cells it
-# was saved on, when the object has that embedding.
+# The cell-order digest of some cells' stored embedding values: each cell's
+# original position and its float32 values on up to three axes (an axis the
+# embedding does not have is the zero word).
+.apply_cell_order_digest <- function(values, positions = NULL) {
+  values <- as.matrix(values)
+  cells <- nrow(values)
+  width <- ncol(values)
+  if (width < 1L || width > 3L) .abort("A cell-order digest is taken over 1, 2 or 3 columns.")
+  bits <- function(column) {
+    raw <- writeBin(as.double(column), raw(), size = 4L, endian = "little")
+    word <- readBin(raw, "integer", n = length(column), size = 4L, endian = "little")
+    word <- ifelse(is.na(word), 4294967296 / 2, ifelse(word < 0, word + 4294967296, as.double(word)))
+    nan <- (word %/% 8388608) %% 256 == 255 & word %% 8388608 != 0
+    word[nan] <- 0x7FC00000
+    word
+  }
+  zero <- .murmur_scramble(rep(0, cells))
+  words <- lapply(1:3, function(axis) if (axis <= width) .murmur_scramble(bits(values[, axis])) else zero)
+  .apply_digest_of(if (is.null(positions)) seq_len(cells) - 1 else positions, words)
+}
+
+# The 32-bit hash of each obs name (nameHash): MurmurHash3 (x86, 32-bit) of
+# its UTF-8 bytes under seed 0, its 4-byte blocks read little-endian, a tail of
+# 1 to 3 bytes, the byte length mixed in before the final mix. Names of one
+# byte length are hashed together (barcodes are one such group).
+.apply_name_hashes <- function(names) {
+  bytes <- lapply(enc2utf8(as.character(names)), function(name) as.integer(charToRaw(name)))
+  lengths <- lengths(bytes)
+  out <- numeric(length(bytes))
+  for (length in unique(lengths)) {
+    at <- which(lengths == length)
+    data <- matrix(as.double(unlist(bytes[at], use.names = FALSE)), nrow = length(at), ncol = length, byrow = TRUE)
+    h <- numeric(length(at))
+    whole <- length - length %% 4L
+    for (start in seq_len(whole %/% 4L) * 4L - 3L) {
+      block <- data[, start] + data[, start + 1L] * 2^8 + data[, start + 2L] * 2^16 + data[, start + 3L] * 2^24
+      h <- .murmur_step(h, .murmur_scramble(block))
+    }
+    if (length %% 4L > 0L) {
+      k <- numeric(length(at))
+      for (offset in seq_len(length %% 4L) - 1L) k <- k + data[, whole + offset + 1L] * 2^(8 * offset)
+      h <- .xor32(h, .murmur_scramble(k))
+    }
+    out[at] <- .murmur_fmix(.xor32(h, rep(length, length(at))))
+  }
+  out
+}
+
+# The cell-order digest of some cells' obs names, as stored (the names basis:
+# a session saved while the data mapping enabled no embedding the file
+# stores): each cell's original position, its name's hash and two zero words.
+.apply_cell_order_name_digest <- function(names, positions = NULL) {
+  hashes <- .apply_name_hashes(names)
+  zero <- numeric(length(hashes))
+  .apply_digest_of(if (is.null(positions)) seq_along(hashes) - 1 else positions, list(.murmur_scramble(hashes), zero, zero))
+}
+
+# The cell-order digest the session names, over the cells it was saved on: of
+# the embedding it names when the object has that embedding, or of the cells'
+# obs names when it names none (the names basis). A mismatch means the rows
+# are other cells (or in another order), so every cell position the session
+# holds would name the wrong cell.
 .apply_check_cell_order <- function(fingerprint, view, kept) {
   order <- fingerprint$cellOrder
+  if (is.null(order$embedding)) {
+    names <- if (is.null(kept)) view$cells else view$cells[kept + 1]
+    digest <- .apply_cell_order_name_digest(names, kept)
+    if (!identical(digest, order$digest)) {
+      .abort("This object's cells are not the cells the session was saved on, in the same order: the cell-order digest ",
+             "of its cell names is ", digest, ", and the session's is ", order$digest, ". Its cells are in another order, ",
+             "or its cell names differ from the file's (make.unique() renames them): put the cells in their original ",
+             "order and their names back, or apply the session to the object as read.")
+    }
+    return(invisible())
+  }
   key <- order$embedding$key
   columns <- as.integer(unlist(order$embedding$columns))
   values <- view$obsm[[key]]
@@ -1282,10 +1377,22 @@ cellucid_history_applied <- function(data) {
 # --- Gene sets as feature-metadata columns ----------------------------------------------
 
 .apply_gene_set_prefix <- "cellucid_gene_set__"
-.apply_gene_sets_record_only <- paste0(
-  "The gene sets are kept in the cellucid record's gene_sets only: the data mapping reads its genes from another ",
-  "matrix than var, so they have no var columns."
+# Why the gene sets an apply writes have no columns, by what the step's data
+# mapping reads (cellucid-python's and the web app's words where they have
+# the case).
+.apply_gene_sets_kept <- "The gene sets are kept in the cellucid record's gene_sets only: "
+.apply_gene_sets_record_only <- paste0(.apply_gene_sets_kept, "the data mapping reads no expression matrix, so they have no var columns.")
+.apply_gene_sets_no_raw <- paste0(
+  .apply_gene_sets_kept, "the data mapping reads the raw matrix's genes (raw.var), which an R object does not have; ",
+  "apply the session to the AnnData it was made on."
 )
+.apply_gene_sets_given_matrix <- paste0(
+  .apply_gene_sets_kept, "the data mapping reads the gene_expression given beside the object, whose genes have no feature ",
+  "metadata in it."
+)
+.apply_gene_sets_no_modality <- function(modality) {
+  paste0(.apply_gene_sets_kept, "the data mapping reads the modality '", modality, "', which this object does not have.")
+}
 .apply_own_var_column_note <- function(name, column) {
   paste0("The gene set \"", name, "\" has no var column: the var column \"", column, "\" is the dataset's own.")
 }
@@ -1311,37 +1418,35 @@ cellucid_history_applied <- function(data) {
   out
 }
 
-# The feature metadata of the gene axis the session's data mapping reads, as
+# The feature metadata of the gene axis the step's data mapping reads, as
 # the part of the object that holds it: `where` is "none" (a data frame of
-# cells has no feature axis), "elsewhere" (the mapping reads no genes, the raw
-# matrix's, or a matrix cellucid_view() was given), "seurat" (the assay of
-# that name: meta.features, an Assay5's meta.data), "main" (rowData of the
-# experiment) or "altexp" (rowData of altExp(x, name)). The modality is the
-# view's (.session_modality): a Seurat assay, or the main experiment (its
+# cells has no feature axis), "elsewhere" with the `note` that says why the
+# sets have no columns (the mapping reads no genes; the raw matrix's, which
+# an R object does not have; a matrix given beside the object; a modality
+# the object does not have), "seurat" (the assay of that name:
+# meta.features, an Assay5's meta.data), "main" (rowData of the experiment)
+# or "altexp" (rowData of altExp(x, name)). The modality is the mapping's
+# (.session_modality): a Seurat assay, or the main experiment (its
 # mainExpName, else "main") or an altExp of a SingleCellExperiment, by name;
 # one feature space is the only one. `genes` names each of the frame's rows
 # as the mapping names genes (NA for a row the view does not show);
 # `columns` are the frame's own columns.
 .apply_feature_frame <- function(data, view, mapping, extra) {
-  kind <- .object_kind(data)
-  if (identical(kind, "data.frame")) return(list(where = "none"))
+  if (identical(.object_kind(data), "data.frame")) return(list(where = "none"))
   expression <- mapping$expression
-  if (is.null(expression) || identical(expression, "raw") || !is.null(extra$gene_expression)) return(list(where = "elsewhere"))
-  modality <- .session_modality(view, mapping)
-  name <- modality$name %||% modality$source
-  genes <- .session_all_gene_names(view, mapping)
-  if (identical(kind, "seurat")) {
-    assay <- data[[name]]
-    # The view's rows are the assay's matrix rows; the frame's, every feature of the assay.
-    rows <- rownames(assay)
-    return(list(where = "seurat", name = name, columns = names(assay[[]]),
-                genes = genes[match(rows, rownames(.modality_matrix(modality)))]))
+  if (is.null(expression)) return(list(where = "elsewhere", note = .apply_gene_sets_record_only))
+  if (identical(.matrix_ref(expression)$slot, "raw")) return(list(where = "elsewhere", note = .apply_gene_sets_no_raw))
+  if (!is.null(extra$gene_expression)) return(list(where = "elsewhere", note = .apply_gene_sets_given_matrix))
+  if (!is.null(view$modality_names) && !isTRUE(mapping[["modality"]] %in% view$modality_names)) {
+    return(list(where = "elsewhere", note = .apply_gene_sets_no_modality(mapping[["modality"]])))
   }
-  alt <- methods::is(data, "SingleCellExperiment") && name %in% SingleCellExperiment::altExpNames(data)
-  experiment <- if (alt) SingleCellExperiment::altExp(data, name) else data
-  # An experiment's view holds its rows in their order, one each.
-  list(where = if (alt) "altexp" else "main", name = name, columns = names(SummarizedExperiment::rowData(experiment)),
-       genes = genes)
+  modality <- .session_modality(view, mapping)
+  frame <- .object_feature_frame(data, modality$name %||% modality$source)
+  genes <- .session_all_gene_names(view, mapping)
+  # A Seurat view's rows are the assay's matrix rows; the frame's, every
+  # feature of the assay. An experiment's view holds its rows in their order.
+  if (identical(frame$where, "seurat")) genes <- genes[match(frame$rows, rownames(.modality_matrix(modality)))]
+  list(where = frame$where, name = frame$name, columns = frame$columns, genes = genes)
 }
 
 # The column of each gene set the plan writes or replaces, and why any has
@@ -1350,7 +1455,7 @@ cellucid_history_applied <- function(data) {
   out <- list(columns = list(), notes = character())
   if (length(gene_sets$writes) == 0L || identical(frame$where, "none")) return(out)
   if (identical(frame$where, "elsewhere")) {
-    out$notes <- .apply_gene_sets_record_only
+    out$notes <- frame$note
     return(out)
   }
   column_of <- .apply_gene_set_column_names(sets)
@@ -1400,6 +1505,147 @@ cellucid_history_applied <- function(data) {
       data
     }
   )
+}
+
+# --- Marker genes results as scanpy keeps them ------------------------------------------
+
+.apply_analysis_note <- "The marker gene results are written as uns['rank_genes_groups']; the other analyses' settings and results are presentation."
+.apply_analysis_left_out_note <- paste0(
+  "Only its settings are here: the session left its result out (Share \u203a Results: Compute on open). ",
+  "Run Marker genes again, then save the AnnData again."
+)
+.apply_analysis_unread_note <- "This Marker genes result is not one this version reads; run Marker genes again, then save the AnnData again."
+.apply_owned_analysis_note <- function(key) paste0("An earlier apply wrote uns['", key, "'] from another result; overwrite replaces it.")
+.apply_replaced_analysis_note <- "Written by an earlier apply from another result; replaced."
+.apply_computed_on_note <- function(cells, n, gene_sample) {
+  paste0("Computed on ", .format_count(cells), " of the ", .format_count(n), " ", .plural(n, "cell"),
+         if (gene_sample) " (the cells genes were read for)", ".")
+}
+
+# The analysis results earlier applies wrote into the object as scanpy keeps
+# them (its cellucid record's analyses: a list of the history model's
+# AppliedAnalysis, oldest first).
+.apply_analyses_applied <- function(data) {
+  entries <- .object_record(data)$analyses
+  if (is.null(entries)) return(list())
+  if (!is.list(entries) || !is.null(names(entries))) .abort("The object's cellucid$analyses must be a list of analysis results.")
+  for (at in seq_along(entries)) {
+    tryCatch(.history_check_record("AppliedAnalysis", entries[[at]], paste0("analyses[", at - 1L, "]")),
+             cellucid_history_model_error = function(error) {
+               .abort("The object's cellucid$analyses is not as an apply writes it: ", conditionMessage(error), ".")
+             })
+  }
+  entries
+}
+
+# The Marker genes results of an analysis value, in the order an apply
+# writes them: the docked panel's, then each window's, window 1 first; each
+# as the value holds it (an envelope, or the record of one left out).
+.apply_markers_results <- function(value) {
+  results <- lapply(value$docked$modes, function(mode) mode$result)
+  results <- c(results, lapply(value$windows, function(window) window$result))
+  Filter(function(result) is.list(result) && identical(result$kind, "markers"), unname(results))
+}
+
+# A gene's var index name, from the name a result of the mapped matrix holds
+# (the names the data mapping shows); a result of another matrix holds the
+# index names already.
+.apply_gene_id_of <- function(view, mapping, matrix) {
+  if (!identical(matrix, mapping$expression %||% "X")) return(identity)
+  modality <- .session_modality(view, mapping)
+  if (is.null(modality)) return(identity)
+  shown <- .session_all_gene_names(view, mapping)
+  index <- rownames(.modality_matrix(modality))
+  function(name) {
+    at <- match(name, shown)
+    if (is.na(at)) name else index[[at]]
+  }
+}
+
+# One analysis-result row a Marker genes result of the step, written as
+# scanpy keeps it (R/rank-genes-groups.R): under rank_genes_groups, the next
+# under rank_genes_groups_2, ..., each the first key the object holds as
+# Cellucid's (its record's analyses lists it) or does not hold, letter case
+# folded; a key the object holds of its own is passed over, never written.
+# Its row is write, unchanged (the object's record there holds the same
+# values: compared, not hashed), replace (other values, with overwrite) or
+# not-applied: other values without it, a result the session left out or of
+# another layout, a group or gene no file can name. Its cells are the cells
+# it was computed on; its note says so when they are not every cell of the
+# object. `taken`: the uns keys the computed elements write.
+.apply_analyses <- function(value, data, overwrite, matrix, taken, id_of) {
+  earlier <- .apply_analyses_applied(data)
+  listed <- vapply(earlier, function(entry) entry$key, "")
+  own <- tolower(setdiff(.object_uns_keys(data), listed))
+  used <- tolower(taken)
+  n <- length(.object_cells(data))
+  rows <- list()
+  uns <- list()
+  wrote <- list()
+  next_key <- function() {
+    number <- 1L
+    repeat {
+      key <- if (number == 1L) .rank_genes_groups_key else paste0(.rank_genes_groups_key, "_", number)
+      number <- number + 1L
+      if (tolower(key) %in% c(own, used)) next
+      used <<- c(used, tolower(key))
+      return(key)
+    }
+  }
+  row <- function(name, status, note = NA_character_, cells = NA_integer_) {
+    .apply_row("analysis-result", "analysis", paste0("uns/", name), status, cells = cells, note = note)
+  }
+  for (envelope in .apply_markers_results(value)) {
+    if (.analysis_left_out(envelope)) {
+      rows[[length(rows) + 1L]] <- row(.rank_genes_groups_key, "not-applied", .apply_analysis_left_out_note)
+      next
+    }
+    result <- tryCatch(.read_result_envelope(envelope, "markers"), error = function(error) NULL)
+    if (is.null(result)) {
+      rows[[length(rows) + 1L]] <- row(.rank_genes_groups_key, "not-applied", .apply_analysis_unread_note)
+      next
+    }
+    read <- if (identical(result$metadata$matrix, "mapped")) matrix else result$metadata$matrix
+    record <- .rank_genes_groups_of(result, read, id_of(read))
+    computed_on <- .markers_computed_on(result)
+    cells <- as.integer(computed_on$cells)
+    unwritable <- .rank_genes_groups_unwritable(record)
+    if (!is.null(unwritable)) {
+      rows[[length(rows) + 1L]] <- row(.rank_genes_groups_key, "not-applied", unwritable, cells)
+      next
+    }
+    key <- next_key()
+    open <- envelope$provenance$cells
+    provenance <- list(
+      cells = cells,
+      scope = if (is.null(open) || identical(open$open, open$of)) NULL else open$digest,
+      gene_sample = computed_on$gene_sample
+    )
+    note <- if (cells == n) NA_character_ else .apply_computed_on_note(cells, n, computed_on$gene_sample)
+    write <- function(status, why) {
+      uns[[key]] <<- record
+      wrote[[key]] <<- list(kind = "markers", key = key, provenance = provenance)
+      row(key, status, why, cells)
+    }
+    rows[[length(rows) + 1L]] <- if (!key %in% listed) {
+      write("write", note)
+    } else if (identical(.object_uns(data, key), record)) {
+      row(key, "unchanged", note, cells)
+    } else if (overwrite) {
+      write("replace", .apply_replaced_analysis_note)
+    } else {
+      row(key, "not-applied", .apply_owned_analysis_note(key), cells)
+    }
+  }
+  if (length(wrote) == 0L) return(list(rows = rows, uns = uns, record = NULL))
+  entries <- c(lapply(earlier, function(entry) wrote[[entry$key]] %||% entry), unname(wrote[setdiff(names(wrote), listed)]))
+  for (at in seq_along(entries)) {
+    json <- entries[[at]]
+    json$provenance["scope"] <- list(json$provenance$scope)
+    tryCatch(.history_check_record("AppliedAnalysis", json, paste0("analyses[", at - 1L, "]")),
+             cellucid_history_model_error = function(error) .abort(conditionMessage(error)))
+  }
+  list(rows = rows, uns = uns, record = entries)
 }
 
 .apply_original_position_message <- paste0(
@@ -1497,7 +1743,16 @@ cellucid_history_applied <- function(data) {
   known <- .session_known_cells(saved_on, state$cells, view, n, chosen$step$id)
   # The computed elements first: everything after is planned against the object with its computed columns written.
   computed <- .computed_plan(state$computed, data, session$computed, overwrite)
-  planned <- .object_with_computed(data, Filter(function(write) identical(write$slot, "obs"), computed$writes))
+  planned <- .object_with_computed(data, .computed_obs_writes(computed$writes))
+  # The Marker genes results, as scanpy keeps them, under keys past the records the computed elements write.
+  step_mapping <- state$mapping %||% mapping
+  analyses <- .apply_analyses(
+    state$analysis, data, overwrite, step_mapping$expression %||% "X",
+    taken = unlist(lapply(computed$writes, function(write) {
+      if (identical(write$element$slot, "uns") && is.null(write$element$modality)) write$place$name
+    })),
+    id_of = function(read) .apply_gene_id_of(view, step_mapping, read)
+  )
   overlays <- .session_keys(state[["field-overlays"]], .session_domain_keys$overlays, "field-overlays value")
   modality_columns <- setdiff(names(view$obs), .object_column_names(data))
   labels <- .apply_plan_labels(overlays, planned, earlier, modality_columns)
@@ -1535,7 +1790,8 @@ cellucid_history_applied <- function(data) {
   }, logical(1L)))
   sets <- .apply_read_gene_sets(state[["gene-sets"]])
   gene_sets <- .apply_gene_sets(sets, data, session, overwrite)
-  feature_frame <- if (length(gene_sets$writes) > 0L) .apply_feature_frame(data, view, mapping, extra) else list(where = "none")
+  # The gene sets' columns go to the gene axis the step's data mapping reads, as its Marker genes results read it.
+  feature_frame <- if (length(gene_sets$writes) > 0L) .apply_feature_frame(data, view, step_mapping, extra) else list(where = "none")
   var_columns <- .apply_gene_set_columns(sets, gene_sets, feature_frame)
   highlight_rows <- lapply(.apply_highlights(context, state$highlights), settle, domain = "highlights")
   # The priority-order column is each row's place in a stored file: nothing
@@ -1547,15 +1803,24 @@ cellucid_history_applied <- function(data) {
   # Whether any colors went with a column: a field's, or a recolored dataset column's.
   colors_went <- recolored_written || any(vapply(column_colors$rows, function(row) row$status != "not-applied", logical(1L)))
   by_domain <- list(computed = computed$rows, `field-overlays` = c(labels$rows, field_rows), `gene-sets` = gene_sets$rows, highlights = highlight_rows)
+  # Whether a Marker genes result went as scanpy keeps it.
+  analyses_went <- any(vapply(analyses$rows, function(row) row$status != "not-applied", logical(1L)))
   rows <- list()
   for (domain in .history_domains) {
     presentation <- NULL
     if (!domain %in% .apply_data_domains && !identical(hashes[[domain]], root[[domain]])) {
-      note <- if (identical(domain, "colors") && colors_went) .apply_colors_note else .apply_presentation_note
+      note <- if (identical(domain, "colors") && colors_went) {
+        .apply_colors_note
+      } else if (identical(domain, "analysis") && analyses_went) {
+        .apply_analysis_note
+      } else {
+        .apply_presentation_note
+      }
       presentation <- list(.apply_row("presentation", domain, .history_domain_names[[domain]], "not-applied", note = note))
     }
-    # A dataset column's colors, then the colors row.
+    # A dataset column's colors, then the colors row; the Marker genes results, then the analysis row.
     if (identical(domain, "colors")) rows <- c(rows, column_colors$rows)
+    if (identical(domain, "analysis")) rows <- c(rows, analyses$rows)
     rows <- c(rows, if (!is.null(by_domain[[domain]])) by_domain[[domain]] else presentation)
   }
   structure(
@@ -1574,7 +1839,7 @@ cellucid_history_applied <- function(data) {
       writes = list(columns = columns, replaced = labels$replaced, sources = labels$sources, rename = labels$rename, gene_sets = gene_sets$writes,
                     feature_frame = feature_frame, var_columns = var_columns$columns, var_notes = var_columns$notes,
                     renamed = labels$renamed, recolor = column_colors$recolor, computed = computed$writes,
-                    computed_record = computed$record)
+                    computed_record = computed$record, analyses = analyses$uns, analyses_record = analyses$record)
     )
   )
 }
@@ -1628,8 +1893,10 @@ cellucid_history_applied <- function(data) {
   }
   record$history_applied <- c(cellucid_history_applied(data), list(provenance))
   if (!is.null(writes$computed_record)) record$computed <- writes$computed_record
+  if (!is.null(writes$analyses_record)) record$analyses <- writes$analyses_record
   # The computed elements first: the labels of the step rename and relabel their columns as any other.
   data <- .object_with_computed(data, writes$computed)
+  data <- .object_with_uns(data, writes$analyses)
   data <- .object_with_relabels(data, writes$replaced, writes$rename, writes$sources, writes$recolor)
   data <- .object_with_columns(data, writes$columns)
   data <- .object_with_feature_columns(data, writes$feature_frame, writes$var_columns)

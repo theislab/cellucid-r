@@ -54,10 +54,6 @@
     "in one .zarr.zip file: for single-file hosts such as Zenodo, Figshare, ",
     "Hugging Face, S3 or a lab server, local files, cellucid serve and Jupyter)"
   ),
-  embeddings = paste0(
-    "a named list mapping each obsm key to a matrix with one row per cell, ",
-    "for example list(X_umap = umap)"
-  ),
   dataset_id = paste0(
     "one portable identifier of 1-180 ASCII letters, numbers, '.', '_', or ",
     "'-', beginning with a letter or number and not ending with '.'"

@@ -45,9 +45,11 @@ cellucid_prepare <- function(
   # which one they made. Every required argument is therefore reported here,
   # before any value is inspected. Each `missing()` sits directly in an `if`
   # condition in this body, which is the one place R guarantees it reads the
-  # argument's own supplied-ness. Without `data`, the embeddings and the
-  # dataset's identity are required too; with it, they default to what the
-  # object holds (.plan_dataset() names what is still missing).
+  # argument's own supplied-ness. Without `data`, the dataset's identity is
+  # required too; with it, it defaults to what the object holds
+  # (.plan_dataset() names what is still missing). A dataset needs no
+  # embedding: the cells come from the first of embeddings, obs,
+  # gene_expression and data (.cells_of()).
   absent_required <- character()
   if (missing(out_path)) {
     absent_required <- c(absent_required, "out_path")
@@ -56,9 +58,6 @@ cellucid_prepare <- function(
     absent_required <- c(absent_required, "format")
   }
   if (is.null(data)) {
-    if (is.null(embeddings)) {
-      absent_required <- c(absent_required, "embeddings")
-    }
     if (is.null(dataset_id)) {
       absent_required <- c(absent_required, "dataset_id")
     }
@@ -111,5 +110,8 @@ cellucid_prepare <- function(
   components$priority_seed <- priority_seed
   plan <- .plan_dataset(components)
   .write_output(target, write = plan$write)
+  if (!plan$embedded) {
+    .inform("Written with no embedding: Cellucid opens it with nothing drawn and computes one on request.")
+  }
   invisible(target$path)
 }

@@ -58,7 +58,8 @@ test_that("the reading model exposes every field of the schema", {
   records <- list(
     Tracker = tracker, Branch = tracker$branches[[2L]], Step = cellucid_step(tracker, "s5"), Turn = tracker$turns[[2L]],
     Note = tracker$notes[[1L]], JournalEntry = tracker$journal[[1L]], Start = cellucid_tracker(session, "Annotation (replay)")$start,
-    Scope = session$scope, AppStamp = session$app, ActionStamp = session$actions[[1L]], Requires = session$requires, By = tracker$by
+    Scope = session$scope, AppStamp = session$app, ActionStamp = session$actions[[1L]], Requires = session$requires, By = tracker$by,
+    StaleStep = session$stale[[1L]], StaleInput = session$stale[[1L]]$inputs[[1L]]
   )
   for (name in names(records)) {
     for (field in cellucid:::.history_fields[[name]]) {
@@ -174,4 +175,38 @@ test_that("a pause, a squash and a group edit keep their rules", {
                       cellucid_history_model_error = function(error) conditionMessage(error))
     expect_identical(error, case[[3L]])
   }
+})
+
+# --- The stale steps a file names (the web app's checkStale, cellucid-python's _check_stale) ----------
+
+test_that("a session names stale steps that hold on its trackers", {
+  path <- test_path("fixtures", "history_golden", "history_golden.cellucid-session")
+  manifest <- session_unframe(readBin(path, "raw", file.size(path)))$manifest
+  trackers <- golden_raw_trackers()
+  tracker <- manifest$stale[[1L]]$tracker
+  check <- function(stale) {
+    tryCatch({ cellucid:::.history_check_stale(stale, trackers); NULL }, cellucid_history_model_error = function(error) conditionMessage(error))
+  }
+  expect_null(check(manifest$stale))
+  expect_identical(vapply(manifest$stale, function(entry) entry$step, ""), "s4")
+  edit <- function(change) {
+    stale <- manifest$stale
+    stale[[1L]] <- change(stale[[1L]])
+    stale
+  }
+  input <- function(entry, ...) { entry$inputs[[1L]] <- utils::modifyList(entry$inputs[[1L]], list(...)); entry }
+  cases <- list(
+    list(edit(function(entry) { entry$tracker <- "t-00000000-0000-4000-8000-000000000000"; entry }),
+         'session.stale[0] names a tracker the file does not hold ("t-00000000-0000-4000-8000-000000000000")'),
+    list(edit(function(entry) { entry$step <- "s9"; entry }), paste0('session.stale[0] names step s9, which is not on the path to the head of "', tracker, '"')),
+    list(c(manifest$stale, manifest$stale), paste0('session.stale lists the steps of "', tracker, '" more than once or out of path order')),
+    list(edit(function(entry) { entry$inputs <- list(); entry }), "session.stale[0] names no input that changed"),
+    list(edit(function(entry) { entry$inputs <- c(entry$inputs, list(utils::modifyList(entry$inputs[[1L]], list(input = "cells")))); entry }),
+         "session.stale[0] lists its inputs more than once or out of order"),
+    list(edit(function(entry) input(entry, input = "camera")), "session.stale[0] names camera, which step s4 did not read"),
+    list(edit(function(entry) input(entry, during = TRUE)), "session.stale[0]: field-overlays's cause comes after the step"),
+    list(edit(function(entry) input(entry, cause = "s4")), "session.stale[0]: the cause of field-overlays is not another step on the path to the head"),
+    list(edit(function(entry) { entry$cause <- "s5"; entry }), "session.stale[0]'s cause must be the earliest of its inputs' causes")
+  )
+  for (case in cases) expect_identical(check(case[[1L]]), case[[2L]])
 })

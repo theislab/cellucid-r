@@ -219,15 +219,23 @@
   if (!setequal(names(order), c("embedding", "dimension", "digest"))) {
     .session_manifest_error("datasetFingerprint.cellOrder fields: ", .session_key_report(names(order), c("embedding", "dimension", "digest")))
   }
+  # The digest is over an embedding the file stores, or, with embedding and
+  # dimension both null, over the cells' obs names as stored (a session of a
+  # dataset whose mapping enables no embedding the file stores).
   dimension <- order[["dimension"]]
-  if (!is.integer(dimension) || length(dimension) != 1L || is.na(dimension) || !dimension %in% 1:3) {
+  if (is.null(order[["embedding"]]) != is.null(dimension)) {
+    .session_manifest_error(
+      "datasetFingerprint.cellOrder.embedding and dimension must both be null (a digest over the obs names) or both be set"
+    )
+  }
+  if (!is.null(dimension) && (!is.integer(dimension) || length(dimension) != 1L || is.na(dimension) || !dimension %in% 1:3)) {
     .session_manifest_error("datasetFingerprint.cellOrder.dimension must be exactly 1, 2, or 3")
   }
   digest <- order[["digest"]]
   if (!.is_json_string(digest) || !grepl("^[0-9a-f]{16}$", digest)) {
     .session_manifest_error("datasetFingerprint.cellOrder.digest must be 16 lowercase hexadecimal characters")
   }
-  embedding <- tryCatch(
+  embedding <- if (!is.null(dimension)) tryCatch(
     .validate_embedding_ref(order[["embedding"]], dimension, "datasetFingerprint.cellOrder.embedding"),
     cellucid_data_mapping_error = function(error) .session_manifest_error(conditionMessage(error))
   )
@@ -456,9 +464,14 @@
 }
 
 # A manifest with what a file may leave out, as every file written before
-# these existed does: it names no computed result, and what was computed on
-# the way to a result is computed again.
+# these existed does: it names no computed result, no step stale at a head,
+# and what was computed on the way to a result is computed again. A file says
+# which steps are stale only when one is.
 .session_manifest_whole <- function(manifest) {
+  if ("stale" %in% names(manifest) && (!.is_json_array(manifest$stale) || length(manifest$stale) == 0L)) {
+    .session_damaged("its manifest names the steps stale at the head as a list of at least one, or leaves it out.")
+  }
+  if (!("stale" %in% names(manifest))) manifest["stale"] <- list(list())
   if (!("computed" %in% names(manifest))) {
     manifest$computed <- list(results = list(), scopes = structure(list(), names = character()))
   }
@@ -474,7 +487,7 @@
   if (!.is_json_object(manifest)) .session_damaged("its manifest must be a record.")
   header <- c("createdAt", "app", "actions", "scope", "datasetFingerprint", "source", "requires", "chrome",
               if ("cells" %in% names(manifest)) "cells", if ("genes" %in% names(manifest)) "genes")
-  .require_session_keys(manifest, c(header, "computed", "activeTracker", "trackers", "chunks"), "its manifest")
+  .require_session_keys(manifest, c(header, "computed", "activeTracker", "trackers", "stale", "chunks"), "its manifest")
   .session_model_record("AppStamp", manifest$app, "session.app")
   if (!.is_json_array(manifest$actions)) .session_damaged("session.actions must be a list.")
   for (at in seq_along(manifest$actions)) .session_model_record("ActionStamp", manifest$actions[[at]], paste0("session.actions[", at - 1L, "]"))
@@ -1052,7 +1065,7 @@ cellucid_read_session <- function(path) {
     createdAt = manifest$createdAt, app = manifest$app, actions = manifest$actions, scope = scope,
     datasetFingerprint = manifest$datasetFingerprint, source = manifest$source, requires = manifest$requires,
     cells = manifest$cells, genes = manifest$genes, computed = manifest$computed,
-    activeTracker = manifest$activeTracker, trackers = trackers
+    activeTracker = manifest$activeTracker, trackers = trackers, stale = manifest$stale
   )
   # cells and genes are present (null when absent), as the model reads a session.
   session_record["cells"] <- list(manifest$cells)
@@ -1109,7 +1122,9 @@ cellucid_read_session <- function(path) {
     values_included = values_shared,
     dataset = facts
   )
-  built <- lapply(trackers, .history_tracker, reading = reading)
+  built <- lapply(trackers, function(tracker) {
+    .history_tracker(tracker, reading = reading, stale = Filter(function(entry) identical(entry$tracker, tracker$id), manifest$stale))
+  })
   names(built) <- vapply(trackers, function(tracker) tracker$id, "")
   structure(
     list(
@@ -1130,7 +1145,9 @@ cellucid_read_session <- function(path) {
       # The computed results its states name, by id, with the values the file carries of them.
       computed = computed,
       active_tracker = manifest$activeTracker,
-      trackers = built
+      trackers = built,
+      # Every step stale at its tracker's head (StaleStep): the web app's reading when it wrote the file.
+      stale = lapply(manifest$stale, function(entry) .history_build("StaleStep", entry))
     ),
     class = "cellucid_session"
   )

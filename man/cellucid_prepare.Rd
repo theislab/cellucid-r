@@ -66,8 +66,9 @@ replaces that one component; see the section \emph{Writing an object}. With
 several assays (Seurat) or alternative experiments (SingleCellExperiment) the
 store is a Cellucid-ready MuData. \pkg{SeuratObject} and
 \pkg{SingleCellExperiment} are needed only for their own objects.}
-\item{embeddings}{Named list mapping each \code{obsm} key to a numeric
-matrix with one row per cell, such as \code{list(X_umap = umap, X_pca = pca)}.
+\item{embeddings}{Optional named list mapping each \code{obsm} key to a numeric
+matrix with one row per cell, such as \code{list(X_umap = umap, X_pca = pca)};
+\code{list()} writes none (with \code{data}, none of the object's).
 A numeric \code{data.frame}, a \pkg{Matrix} matrix, or a plain numeric vector
 (one column) is accepted too. Each one is stored whole, every column, as a
 float32 array at its own coordinates; the viewer chooses the columns it plots
@@ -278,7 +279,9 @@ The store is an AnnData Zarr group (Zarr format 2 unless \code{zarr_format = 3})
   counts above \code{2^24}), a \code{csc_matrix} with int32 \code{indices}
   and \code{indptr} and no stored zeros, or a dense array;
   \item \code{obs} and \code{var}: data frames, the index in \code{_index};
-  \item \code{obsm}: every embedding and vector field, float32;
+  \item \code{obsm}: every embedding and vector field, float32; empty for a
+  dataset with no embedding, which the viewer opens with nothing drawn and
+  computes one for on request;
   \item \code{obsp/connectivities}: the neighbor graph, float32 \code{csr_matrix};
   \item \code{uns/title} and \code{uns/cellucid}: \code{schema} (1),
   \code{id}, \code{name}, and, when supplied, \code{description},
@@ -345,6 +348,12 @@ value. Any other column, a
 when it is given in \code{obs}; a column of an object given as \code{data} is
 left out instead, with a message naming it, as cellucid-python leaves it out.
 
+Note on cells: a dataset needs no embedding. The cells are counted from the
+first of \code{embeddings}, \code{obs}, \code{gene_expression} and
+\code{data} that is given; two that disagree are refused, naming both. With
+none of them, the call is refused. \code{latent_key} and
+\code{embedding_defaults} name embeddings and are refused when there are none.
+
 Note on names: cell names are the row names \code{obs},
 \code{gene_expression}, and the embeddings agree on; where several are set they
 must be the same names in the same order, and with none the cells are named
@@ -370,8 +379,8 @@ the zero-width characters \code{U+200B}, \code{U+2060} and \code{U+FEFF}.
 Identifiers (\code{dataset_id}, keys, column names) are never trimmed.
 
 Note on required arguments: \code{out_path} and \code{format} carry no
-default, and without \code{data} neither do \code{embeddings},
-\code{dataset_id}, and \code{dataset_name}, because no value of any of them is
+default, and without \code{data} neither do \code{dataset_id} and
+\code{dataset_name}, because no value of any of them is
 a reasonable guess about someone else's dataset. Leaving one out is reported as
 what it is -- \code{cellucid_prepare() is missing 1 required argument:} --
 followed by the argument's name and what a valid value of it is.
@@ -386,7 +395,13 @@ applies to the other:
   factors); columns of a type AnnData does not store are left out and named;
   \item \code{obsm}: every Seurat reduction and every \code{reducedDim} as
   \code{X_<name>}, the name's letter case kept (\code{X_umap},
-  \code{X_UMAP}); one that does not cover every cell is left out and named;
+  \code{X_Diffmap}), but the \code{reducedDim}s scater names \code{PCA},
+  \code{UMAP} and \code{TSNE} as \code{X_pca}, \code{X_umap} and
+  \code{X_tsne}, where the session apply writes them; one that does not cover every cell, or that is read as
+  a key another is read as already, is left out and named;
+  an object with none (a Seurat object with no reduction, a
+  SingleCellExperiment with no \code{reducedDim}) is written with an empty
+  \code{obsm};
   \item expression: an assay's log-normalized \code{data} (else
   \code{counts}) as \code{X}; \code{logcounts} (else \code{counts}, else
   the first assay) as \code{X}; Seurat v5 split layers joined. A

@@ -33,24 +33,13 @@
     return(components)
   }
   components <- .dataset_from(data)
+  # The object's cells, which every component given in place of its own has.
+  components$data_cells <- nrow(components$obs)
   # A column named here replaces the data's, and what the data said its
   # column covers goes with that column.
   if (!is.null(given$total_counts) && is.null(given$total_counts_over)) components$total_counts_over <- NULL
   for (name in setdiff(names(given), c("gene_expression", "var", "modalities"))) {
     if (!is.null(given[[name]])) components[[name]] <- given[[name]]
-  }
-  if (length(components$embeddings) == 0L) {
-    compute <- if (identical(components$kind, "Seurat")) {
-      "data <- Seurat::RunUMAP(data, dims = 1:30)"
-    } else {
-      "data <- scater::runUMAP(data)"
-    }
-    .abort(
-      "This ", components$kind, " holds no embedding (no ",
-      if (identical(components$kind, "Seurat")) "reductions" else "reducedDims",
-      ") for Cellucid to place its cells at. Compute one first, for example ",
-      compute, ", or pass embeddings = list(X_umap = coordinates)."
-    )
   }
   modalities <- components$modalities
   if (!is.null(given$modalities)) {
@@ -257,26 +246,13 @@
     components$source_name, components$source_url, "source_name", "source_url", "name"
   )
 
-  # --- obsm: the embeddings and the vector fields -------------------------
+  # --- obsm: the embeddings -------------------------------------------------
   resolved <- .resolve_embeddings(components$embeddings)
   matrices <- resolved$matrices
-  n_cells <- resolved$n_cells
-  vectors <- .resolve_vector_fields(components$vector_fields, matrices, n_cells)
-
-  # --- obs ----------------------------------------------------------------
   obs <- components[["obs"]]
-  if (is.null(obs)) {
-    obs <- data.frame(row = seq_len(n_cells))[, 0L, drop = FALSE]
-  } else if (!is.data.frame(obs)) {
+  if (!is.null(obs) && !is.data.frame(obs)) {
     .abort("obs must be a data.frame with one row per cell.")
   }
-  if (nrow(obs) != n_cells) {
-    .abort(
-      "obs has ", nrow(obs), " ", .plural(nrow(obs), "row", "rows"),
-      ", but the embeddings have ", n_cells, " ", .plural(n_cells, "cell", "cells"), "."
-    )
-  }
-  .validate_frame_columns(obs, "obs column")
 
   # --- The feature spaces -------------------------------------------------
   modalities <- components$modalities
@@ -312,6 +288,29 @@
     )
   }
 
+  # --- The cells: the first component that names them (a dataset needs no
+  # embedding) ---------------------------------------------------------------
+  every_cell <- Filter(function(space) is.null(space$cells) && !is.null(space$expression), spaces)
+  cells <- .cells_of(list(
+    resolved$cells,
+    if (!is.null(obs)) .cells(nrow(obs), "obs"),
+    if (length(every_cell) > 0L) {
+      .cells(.expression_dims(every_cell[[1L]]$expression)[[1L]], if (is.null(every_cell[[1L]]$label)) "gene_expression" else every_cell[[1L]]$label)
+    },
+    if (!is.null(components$data_cells)) .cells(components$data_cells, "data")
+  ))
+  n_cells <- cells$count
+  if (length(matrices) == 0L) {
+    for (name in c("latent_key", "embedding_defaults")) {
+      if (length(components[[name]]) > 0L) .abort(name, " names an embedding, and there is none.")
+    }
+  }
+  vectors <- .resolve_vector_fields(components$vector_fields, matrices, n_cells)
+  if (is.null(obs)) {
+    obs <- data.frame(row = seq_len(n_cells))[, 0L, drop = FALSE]
+  }
+  .validate_frame_columns(obs, "obs column")
+
   if (multimodal) {
     taken <- intersect(tolower(names), tolower(c(names(matrices), names(vectors$arrays))))
     if (length(taken) > 0L) {
@@ -329,14 +328,16 @@
     if (length(whole) > 0L && !is.null(whole[[1L]]$expression)) {
       list(gene_expression = .expression_cell_names(whole[[1L]]$expression))
     },
-    `names<-`(
-      lapply(matrices, rownames),
-      paste0("embedding '", names(matrices), "'")
-    )
+    if (length(matrices) > 0L) {
+      `names<-`(
+        lapply(matrices, rownames),
+        paste0("embedding '", names(matrices), "'")
+      )
+    }
   )
   obs_index <- .resolve_cell_names(cell_sources, n_cells)
   for (index in seq_along(spaces)) {
-    spaces[[index]] <- .place_feature_space(spaces[[index]], obs_index, n_cells, names[[index]])
+    spaces[[index]] <- .place_feature_space(spaces[[index]], obs_index, cells, names[[index]])
   }
   if (!multimodal) {
     # An AnnData's X has one row per cell, in the cells' order: MuData's
@@ -433,6 +434,7 @@
     dataset_id = dataset_id,
     dataset_name = dataset_name,
     n_cells = n_cells,
+    embedded = length(matrices) > 0L,
     obs_index = obs_index,
     cell_names = cell_names,
     n_genes = if (is.null(launch_space$expression)) 0L else length(launch_space$index),
@@ -494,17 +496,17 @@
 
 # Where a modality's cells are among all cells: NULL when it holds every cell
 # in the same order, else its rows' 1-based positions (MuData's obsmap).
-.place_feature_space <- function(space, obs_index, n_cells, name) {
+.place_feature_space <- function(space, obs_index, cells, name) {
   if (is.null(space$expression)) {
     return(space)
   }
+  n_cells <- cells$count
   n_rows <- .expression_dims(space$expression)[[1L]]
   if (is.null(space$cells)) {
     if (n_rows != n_cells) {
       .abort(
         if (is.null(space$label)) "gene_expression" else space$label, " has ", n_rows, " ",
-        .plural(n_rows, "row", "rows"), ", but the embeddings have ", n_cells, " ",
-        .plural(n_cells, "cell", "cells"), ". gene_expression is cells x genes; ",
+        .plural(n_rows, "row", "rows"), ", but ", cells$source, " has ", n_cells, ". gene_expression is cells x genes; ",
         "transpose a genes x cells matrix with t()."
       )
     }

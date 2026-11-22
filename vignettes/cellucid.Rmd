@@ -186,7 +186,7 @@ cellucid_prepare(
   data = sce,                                         # logcounts, colData, reducedDims, altExps
   dataset_id = "sce-dataset",
   dataset_name = "SingleCellExperiment dataset",
-  latent_key = "X_PCA"                                # reducedDim names keep their case
+  latent_key = "X_pca"                                # scater's reducedDim PCA
 )
 ```
 

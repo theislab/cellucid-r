@@ -9,13 +9,19 @@
 # | Seurat                              | SingleCellExperiment / SE          | becomes                       |
 # | ----------------------------------- | ---------------------------------- | ----------------------------- |
 # | meta.data, active.ident             | colData, sizeFactors               | obs (active_ident, size_factor) |
-# | reductions$<r>@cell.embeddings      | reducedDims                        | obsm['X_<name>']              |
+# | reductions$<r>@cell.embeddings      | reducedDims (scater's names)       | obsm['X_<name>']              |
 # | each assay, the active one first    | the main experiment, then altExps  | one modality each             |
 # | assay data (else counts)            | logcounts (else counts, else first) | X                            |
 # | meta.features / Assay5 meta.data    | rowData                            | var                           |
 # | var.features                        |                                    | var['highly_variable']        |
 # | graphs (<active>_snn first)         | colPairs (connectivities first)    | obsp['connectivities']        |
 # | misc$cellucid                       | metadata(x)$cellucid               | dataset identity and defaults |
+#
+# A reduction <name> is obsm['X_<name>'], its case kept, but for the
+# reducedDims scater names otherwise (PCA, UMAP, TSNE are X_pca, X_umap,
+# X_tsne): inst/reduced_dim_names.json, the web app's table, which the
+# session apply writes by too (.computed_reduction_name), so an object
+# written and read again shows the session's keys.
 #
 # Seurat v5 split layers (counts.1, data.ctrl) are joined first, on a copy;
 # the caller's object is never changed. A Cellucid-ready AnnData holds one
@@ -130,12 +136,53 @@
   )
 }
 
-# The obsm embeddings: each matrix's rows placed in the dataset's cell order
-# by name; one that covers other cells is left out and named.
-.place_embeddings <- function(embeddings, cells, what) {
+# The reducedDim name scater gives each obsm key it names its own way
+# (inst/reduced_dim_names.json: the web app's SCATER_REDUCED_DIMS in
+# data/anndata/transcode/sce.js), a character vector named by key.
+.reduced_dim_names <- local({
+  cached <- NULL
+  function() {
+    if (is.null(cached)) {
+      document <- .read_json_file(system.file("reduced_dim_names.json", package = "cellucid", mustWork = TRUE))
+      if (!identical(document$schema, 1L) || !is.list(document$names) || length(document$names) == 0L) {
+        .abort("reduced_dim_names.json is not the table of scater's names this version reads (schema 1); update the package.")
+      }
+      cached <<- vapply(document$names, function(name) name, "")
+    }
+    cached
+  }
+})
+
+# The obsm key each reduction `names` of an object of `kind` ("seurat",
+# "sce") is read as: X_<name>, or scanpy's key for a reducedDim scater names.
+.reduction_obsm_keys <- function(names, kind) {
+  keys <- paste0(.embedding_key_prefix, names)
+  if (identical(kind, "sce")) {
+    scater <- .reduced_dim_names()
+    at <- match(names, scater)
+    keys[!is.na(at)] <- names(scater)[at[!is.na(at)]]
+  }
+  keys
+}
+
+# The obsm embeddings of the reductions of an object of `kind` ("seurat",
+# "sce"): each matrix's rows placed in the dataset's cell order by name; one
+# that covers other cells is left out and named, and so is one read as a key
+# an earlier one is read as (scater's UMAP beside a umap), as the web app
+# reads it.
+.place_embeddings <- function(embeddings, cells, what, kind) {
   out <- list()
   notes <- character()
-  for (name in names(embeddings)) {
+  # The name each key placed so far was read from.
+  read_from <- character()
+  keys <- .reduction_obsm_keys(names(embeddings), kind)
+  for (index in seq_along(embeddings)) {
+    name <- names(embeddings)[[index]]
+    key <- keys[[index]]
+    if (key %in% names(read_from)) {
+      notes <- c(notes, paste0(what, " '", name, "' is read as obsm['", key, "'], as ", what, " '", read_from[[key]], "' is, and was not read."))
+      next
+    }
     matrix <- embeddings[[name]]
     if (is.data.frame(matrix)) matrix <- as.matrix(matrix)
     matrix <- .readable_matrix(matrix, paste0(what, " '", name, "'"))
@@ -159,7 +206,6 @@
     }
     matrix <- matrix[rows, , drop = FALSE]
     rownames(matrix) <- cells
-    key <- paste0(.embedding_key_prefix, name)
     problem <- tryCatch({
       .validate_element_key(key, "Embedding")
       NULL
@@ -169,6 +215,7 @@
       next
     }
     out[[key]] <- matrix
+    read_from[[key]] <- name
   }
   list(embeddings = out, notes = notes)
 }
@@ -339,7 +386,7 @@
   for (name in names(methods::slot(object, "reductions"))) {
     embeddings[[name]] <- methods::slot(methods::slot(object, "reductions")[[name]], "cell.embeddings")
   }
-  placed <- .place_embeddings(embeddings, cells, "Seurat reduction")
+  placed <- .place_embeddings(embeddings, cells, "Seurat reduction", "seurat")
   notes <- c(notes, placed$notes)
 
   active <- as.character(methods::slot(object, "active.assay"))
@@ -534,7 +581,7 @@
     }
     embeddings <- as.list(SingleCellExperiment::reducedDims(object))
   }
-  placed <- .place_embeddings(embeddings, cells, "reducedDim")
+  placed <- .place_embeddings(embeddings, cells, "reducedDim", "sce")
   notes <- c(notes, placed$notes)
 
   main <- if (is_sce) {

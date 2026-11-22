@@ -62,17 +62,44 @@ test_that("a Seurat object's own record names it, and arguments override the obj
   expect_identical(list.dirs(file.path(store, "obsm"), full.names = FALSE, recursive = FALSE), "X_custom")
 })
 
-test_that("an object without an identity or an embedding says what to add", {
+test_that("an object without an identity says what to add", {
   skip_without_seurat()
   object <- pbmc_seurat()
   expect_error(
     cellucid_prepare(store_path(), "zarr", data = object, priority_seed = NULL),
     "dataset_id and dataset_name are required.*misc\\$cellucid"
   )
+})
+
+test_that("an object with no embedding is written with an empty obsm, of one assay or several", {
+  # The viewer opens it with nothing drawn and computes an embedding on request.
+  no_embedding <- "Written with no embedding: Cellucid opens it with nothing drawn and computes one on request."
+  obsm_keys <- function(store) setdiff(list.files(file.path(store, "obsm"), all.files = TRUE, no.. = TRUE), c(".zattrs", ".zgroup"))
+  skip_without_seurat()
+  object <- pbmc_seurat()
   object@reductions <- list()
+  store <- store_path()
+  expect_message(cellucid_prepare(store, "zarr", data = object, dataset_id = "a", dataset_name = "A", priority_seed = NULL), no_embedding, fixed = TRUE)
+  expect_identical(obsm_keys(store), character())
+  expect_identical(store_array(store, "obs/_index"), colnames(object))
+  expect_false(dir.exists(file.path(store, "uns", "cellucid", "defaults")))
+  several <- pbmc_multimodal()
+  several@reductions <- list()
+  store <- store_path()
+  expect_message(cellucid_prepare(store, "zarr", data = several, dataset_id = "m", dataset_name = "M", priority_seed = NULL), no_embedding, fixed = TRUE)
+  # mudata's masks of the measured cells are all the root's obsm holds.
+  expect_setequal(obsm_keys(store), c("RNA", "ADT"))
+  expect_identical(attrs_of(store, "")$`encoding-type`, "MuData")
+  skip_without_sce()
+  sce <- small_sce()
+  SingleCellExperiment::reducedDims(sce) <- list()
+  store <- store_path()
+  expect_message(cellucid_prepare(store, "zarr", data = sce, dataset_id = "s", dataset_name = "S", priority_seed = NULL), no_embedding, fixed = TRUE)
+  expect_setequal(obsm_keys(store), names(cellucid:::.dataset_from(sce)$modalities))
+  # An embedding default names an embedding, and there is none.
   expect_error(
-    cellucid_prepare(store_path(), "zarr", data = object, dataset_id = "a", dataset_name = "A", priority_seed = NULL),
-    "holds no embedding.*RunUMAP"
+    cellucid_prepare(store_path(), "zarr", data = sce, dataset_id = "s", dataset_name = "S", latent_key = "X_pca", priority_seed = NULL),
+    "latent_key names an embedding, and there is none."
   )
 })
 
@@ -179,9 +206,9 @@ test_that("a SingleCellExperiment is written with its assays, reducedDims, altEx
   store <- suppressMessages(cellucid_prepare(store_path(), "zarr", data = object, priority_seed = NULL))
   expect_identical(attrs_of(store, "")$`encoding-type`, "MuData")
   expect_identical(unlist(attrs_of(store, "mod")$`mod-order`), c("main", "ADT"))
-  # reducedDims keep their case: X_UMAP, X_PCA; beside them mudata's masks of
-  # measured cells, one per modality.
-  expect_setequal(list.dirs(file.path(store, "obsm"), full.names = FALSE, recursive = FALSE), c("X_UMAP", "X_PCA", "main", "ADT"))
+  # scater's reducedDims UMAP and PCA are X_umap and X_pca; beside them
+  # mudata's masks of measured cells, one per modality.
+  expect_setequal(list.dirs(file.path(store, "obsm"), full.names = FALSE, recursive = FALSE), c("X_umap", "X_pca", "main", "ADT"))
   expect_identical(store_array(store, "obsm/ADT"), matrix(1, ncol(object), 1L))
   columns <- unlist(attrs_of(store, "obs")$`column-order`)
   # Size factors: colData's sizeFactor where SingleCellExperiment keeps them
@@ -198,6 +225,31 @@ test_that("a SingleCellExperiment is written with its assays, reducedDims, altEx
   expect_true(dir.exists(file.path(store, "obsp/connectivities")))
 })
 
+test_that("a reducedDim scater names is read as scanpy's key, and written back under scater's name", {
+  skip_without_sce()
+  expect_shared_file("inst/reduced_dim_names.json", "tests/fixtures/reduced-dim-names.json")
+  scater <- unlist(jsonlite::read_json(system.file("reduced_dim_names.json", package = "cellucid"))$names)
+  object <- small_sce(alt = FALSE)
+  coordinates <- function(columns) matrix(seq_len(ncol(object) * columns) / 7, ncol(object), columns)
+  # Every name of the table, a name of no row (its case kept), and a umap after scater's UMAP:
+  # read as the same key, the later one is not read, and says so.
+  SingleCellExperiment::reducedDims(object) <- c(
+    stats::setNames(lapply(seq_along(scater), function(at) coordinates(at + 1L)), unname(scater)),
+    list(Diffmap = coordinates(3L), umap = coordinates(5L))
+  )
+  read <- cellucid:::.dataset_from(object)
+  expect_identical(names(read$embeddings), c(names(scater), "X_Diffmap"))
+  for (at in seq_along(scater)) {
+    expect_equal(unname(read$embeddings[[names(scater)[[at]]]]), coordinates(at + 1L), info = names(scater)[[at]])
+  }
+  expect_true(any(grepl("reducedDim 'umap' is read as obsm['X_umap'], as reducedDim 'UMAP' is, and was not read.", read$notes, fixed = TRUE)))
+  # Both ways: each key is written under the name it is read from.
+  expect_identical(vapply(names(read$embeddings), cellucid:::.computed_reduction_name, "", kind = "sce", USE.NAMES = FALSE),
+                   c(unname(scater), "Diffmap"))
+  # A Seurat object's reductions keep their names.
+  expect_identical(cellucid:::.reduction_obsm_keys(c("PCA", "umap"), "seurat"), c("X_PCA", "X_umap"))
+})
+
 test_that("a DelayedArray assay is read block by block", {
   skip_without_sce()
   skip_if_not_installed("DelayedArray")
@@ -212,17 +264,16 @@ test_that("a DelayedArray assay is read block by block", {
   )
 })
 
-test_that("a SummarizedExperiment needs an embedding, and an old SCE is refused", {
+test_that("a SummarizedExperiment is written with or without an embedding, and an old SCE is refused", {
   skip_without_sce()
   object <- small_sce(alt = FALSE)
   se <- SummarizedExperiment::SummarizedExperiment(
     assays = list(counts = SummarizedExperiment::assay(object, "counts")),
     colData = SummarizedExperiment::colData(object)
   )
-  expect_error(
-    cellucid_prepare(store_path(), "zarr", data = se, dataset_id = "a", dataset_name = "A", priority_seed = NULL),
-    "SummarizedExperiment holds no embedding.*scater::runUMAP"
-  )
+  bare <- suppressMessages(cellucid_prepare(store_path(), "zarr", data = se, dataset_id = "a", dataset_name = "A", priority_seed = NULL))
+  expect_identical(store_array(bare, "obs/_index"), colnames(se))
+  expect_false(any(nzchar(setdiff(list.files(file.path(bare, "obsm")), c(".zattrs", ".zgroup")))))
   umap <- matrix(seq_len(2L * ncol(se)), ncol = 2L, dimnames = list(colnames(se), NULL))
   store <- suppressMessages(cellucid_prepare(store_path(), "zarr", data = se, dataset_id = "a", dataset_name = "A", embeddings = list(X_umap = umap), priority_seed = NULL))
   expect_identical(store_array(store, "obs/_index"), colnames(se))

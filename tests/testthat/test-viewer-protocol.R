@@ -163,6 +163,15 @@ test_that("every example command is produced, a binary action byte for byte", {
   }
 })
 
+test_that("ready names the dimension shown, or null when no embedding is shown", {
+  # A dataset that stores no embedding opens with nothing drawn.
+  for (dimensions in c("1", "3", "null")) {
+    parsed <- cellucid:::.parse_viewer_event(paste0("{\"type\":\"ready\",\"n_cells\":5,\"n_obs\":5,\"dimensions\":", dimensions, "}"))
+    expect_identical(parsed$type, "ready")
+    if (identical(dimensions, "null")) expect_null(parsed$payload$dimensions) else expect_equal(parsed$payload$dimensions, as.numeric(dimensions))
+  }
+})
+
 test_that("frames that break the protocol are refused with the reason", {
   refused <- function(text) {
     expect_error(cellucid:::.parse_viewer_event(text), class = "cellucid_protocol_error")
@@ -172,6 +181,10 @@ test_that("frames that break the protocol are refused with the reason", {
   refused("{\"type\":\"mystery\"}")
   refused("{\"type\":\"ready\",\"n_cells\":10,\"dimensions\":2}")
   refused("{\"type\":\"ready\",\"n_cells\":10,\"n_obs\":10,\"dimensions\":4}")
+  refused("{\"type\":\"ready\",\"n_cells\":10,\"n_obs\":10,\"dimensions\":0}")
+  refused("{\"type\":\"ready\",\"n_cells\":10,\"n_obs\":10,\"dimensions\":true}")
+  refused("{\"type\":\"ready\",\"n_cells\":10,\"n_obs\":10,\"dimensions\":\"2\"}")
+  refused("{\"type\":\"ready\",\"n_cells\":10,\"n_obs\":10}")
   refused("{\"type\":\"ready\",\"n_cells\":-1,\"n_obs\":10,\"dimensions\":2}")
   refused("{\"type\":\"ready\",\"n_cells\":11,\"n_obs\":10,\"dimensions\":2}")
   refused("{\"type\":\"color_by\",\"field\":\"x\",\"source\":null,\"symbol\":null}")

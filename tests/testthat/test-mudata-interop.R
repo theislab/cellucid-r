@@ -20,7 +20,7 @@ test_that("mudata reads the MuData store of a multimodal object", {
   expect_identical(unlist(read$obs_names), colnames(object))
   expect_identical(unlist(read$mod), c("main", "ADT"))
   # mudata adds one boolean mask per modality to obsm when it reads.
-  expect_true(all(c("X_PCA", "X_UMAP") %in% unlist(read$obsm)))
+  expect_true(all(c("X_pca", "X_umap") %in% unlist(read$obsm)))
   expect_identical(read$cellucid_id, "m")
   main <- read$modalities$main
   expect_identical(unlist(main$var_names), rownames(object))

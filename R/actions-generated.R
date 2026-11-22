@@ -513,6 +513,29 @@ cellucid_compute_cancel <- function(viewer, run = NULL) {
   .act(viewer, "compute.cancel", params, "cellucid_compute_cancel()")
 }
 
+# compute.highly-variable-genes: Compute gene selection
+cellucid_compute_highly_variable_genes <- function(viewer, batch_key = NULL, cells = "all", clip = NULL, flavor = "auto", if_exists = "replace", key_added = NULL, matrix = NULL, max_disp = NULL, max_mean = 3, min_cells = 20, min_disp = 0.5, min_mean = 0.0125, n_bins = 20, n_top_genes = 4000, show = FALSE, span = 0.3, theta = 100) {
+  params <- list()
+  if (!missing(batch_key)) params["batch_key"] <- list(batch_key)
+  if (!missing(cells)) params["cells"] <- list(cells)
+  if (!missing(clip)) params["clip"] <- list(clip)
+  if (!missing(flavor)) params["flavor"] <- list(flavor)
+  if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
+  if (!missing(key_added)) params["key_added"] <- list(key_added)
+  if (!missing(matrix)) params["matrix"] <- list(matrix)
+  if (!missing(max_disp)) params["max_disp"] <- list(max_disp)
+  if (!missing(max_mean)) params["max_mean"] <- list(max_mean)
+  if (!missing(min_cells)) params["min_cells"] <- list(min_cells)
+  if (!missing(min_disp)) params["min_disp"] <- list(min_disp)
+  if (!missing(min_mean)) params["min_mean"] <- list(min_mean)
+  if (!missing(n_bins)) params["n_bins"] <- list(n_bins)
+  if (!missing(n_top_genes)) params["n_top_genes"] <- list(n_top_genes)
+  if (!missing(show)) params["show"] <- list(show)
+  if (!missing(span)) params["span"] <- list(span)
+  if (!missing(theta)) params["theta"] <- list(theta)
+  .act(viewer, "compute.highly-variable-genes", params, "cellucid_compute_highly_variable_genes()")
+}
+
 # compute.leiden: Compute Leiden clusters
 cellucid_compute_leiden <- function(viewer, cells = "all", graph = NULL, if_exists = "replace", key_added = NULL, n_iterations = 2, random_state = 0, resolution = 1, show = FALSE) {
   params <- list()
@@ -547,6 +570,26 @@ cellucid_compute_neighbors <- function(viewer, cells = "all", if_exists = "repla
   .act(viewer, "compute.neighbors", params, "cellucid_compute_neighbors()")
 }
 
+# compute.pca: Compute PCA
+cellucid_compute_pca <- function(viewer, cells = "all", clip = NULL, if_exists = "replace", key_added = NULL, mask_var = NULL, matrix = NULL, n_comps = 50, random_state = 0, scale = FALSE, show = FALSE, theta = 100, use_mask = TRUE, values = "auto", zero_center = TRUE) {
+  params <- list()
+  if (!missing(cells)) params["cells"] <- list(cells)
+  if (!missing(clip)) params["clip"] <- list(clip)
+  if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
+  if (!missing(key_added)) params["key_added"] <- list(key_added)
+  if (!missing(mask_var)) params["mask_var"] <- list(mask_var)
+  if (!missing(matrix)) params["matrix"] <- list(matrix)
+  if (!missing(n_comps)) params["n_comps"] <- list(n_comps)
+  if (!missing(random_state)) params["random_state"] <- list(random_state)
+  if (!missing(scale)) params["scale"] <- list(scale)
+  if (!missing(show)) params["show"] <- list(show)
+  if (!missing(theta)) params["theta"] <- list(theta)
+  if (!missing(use_mask)) params["use_mask"] <- list(use_mask)
+  if (!missing(values)) params["values"] <- list(values)
+  if (!missing(zero_center)) params["zero_center"] <- list(zero_center)
+  .act(viewer, "compute.pca", params, "cellucid_compute_pca()")
+}
+
 # compute.price: Price a computation
 cellucid_compute_price <- function(viewer, method, cells = "all", options) {
   if (missing(method)) .missing_action_param("cellucid_compute_price", "method")
@@ -554,6 +597,35 @@ cellucid_compute_price <- function(viewer, method, cells = "all", options) {
   if (!missing(cells)) params["cells"] <- list(cells)
   if (!missing(options)) params["options"] <- list(options)
   .act(viewer, "compute.price", params, "cellucid_compute_price()")
+}
+
+# compute.qc-flags: Compute QC flags
+cellucid_compute_qc_flags <- function(viewer, cells = "all", groupby = NULL, if_exists = "replace", key_added = NULL, metrics = NULL, mt_nmads = 3, mt_percent = 8, nmads = 5, per_sample = TRUE, show = FALSE) {
+  params <- list()
+  if (!missing(cells)) params["cells"] <- list(cells)
+  if (!missing(groupby)) params["groupby"] <- list(groupby)
+  if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
+  if (!missing(key_added)) params["key_added"] <- list(key_added)
+  if (!missing(metrics)) params["metrics"] <- list(metrics)
+  if (!missing(mt_nmads)) params["mt_nmads"] <- list(mt_nmads)
+  if (!missing(mt_percent)) params["mt_percent"] <- list(mt_percent)
+  if (!missing(nmads)) params["nmads"] <- list(nmads)
+  if (!missing(per_sample)) params["per_sample"] <- list(per_sample)
+  if (!missing(show)) params["show"] <- list(show)
+  .act(viewer, "compute.qc-flags", params, "cellucid_compute_qc_flags()")
+}
+
+# compute.qc-metrics: Compute QC metrics
+cellucid_compute_qc_metrics <- function(viewer, cells = "all", if_exists = "replace", key_added = NULL, matrix = NULL, percent_top, qc_vars, show = FALSE) {
+  params <- list()
+  if (!missing(cells)) params["cells"] <- list(cells)
+  if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
+  if (!missing(key_added)) params["key_added"] <- list(key_added)
+  if (!missing(matrix)) params["matrix"] <- list(matrix)
+  if (!missing(percent_top)) params["percent_top"] <- list(percent_top)
+  if (!missing(qc_vars)) params["qc_vars"] <- list(qc_vars)
+  if (!missing(show)) params["show"] <- list(show)
+  .act(viewer, "compute.qc-metrics", params, "cellucid_compute_qc_metrics()")
 }
 
 # compute.remove: Remove a computed result
@@ -565,9 +637,11 @@ cellucid_compute_remove <- function(viewer, result, with_dependents = FALSE) {
 }
 
 # compute.result: Read a computed result
-cellucid_compute_result <- function(viewer, result) {
+cellucid_compute_result <- function(viewer, result, component, top = 20) {
   if (missing(result)) .missing_action_param("cellucid_compute_result", "result")
   params <- list(result = result)
+  if (!missing(component)) params["component"] <- list(component)
+  if (!missing(top)) params["top"] <- list(top)
   .act(viewer, "compute.result", params, "cellucid_compute_result()")
 }
 
@@ -642,10 +716,11 @@ cellucid_embedding_push <- function(viewer, key, n_obs, cells, dimensions, value
 }
 
 # expression.transform.set: Set the expression values
-cellucid_expression_transform_set <- function(viewer, log1p, normalize) {
+cellucid_expression_transform_set <- function(viewer, log1p, normalize, target) {
   params <- list()
   if (!missing(log1p)) params["log1p"] <- list(log1p)
   if (!missing(normalize)) params["normalize"] <- list(normalize)
+  if (!missing(target)) params["target"] <- list(target)
   .act(viewer, "expression.transform.set", params, "cellucid_expression_transform_set()")
 }
 

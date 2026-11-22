@@ -112,7 +112,7 @@ it was recorded with), \code{label} (what it did, in a sentence),
 \code{"startup"} or \code{"outside"}), \code{agent}, \code{model},
 \code{host}, \code{turn}, \code{at} (a \code{POSIXct}), \code{status}
 (\code{"applied"} or \code{"unapplicable"}), \code{stale} (its result is no
-longer what its inputs give), \code{bookmark}, \code{group} (the group it is
+longer what its inputs give, as \code{cellucid_stale()} says), \code{bookmark}, \code{group} (the group it is
 in) and \code{n_notes} -- the columns of cellucid-python's
 \code{Tracker.steps}.
 
@@ -147,10 +147,14 @@ is asked for.
 attribute \code{"common"} is the latest step both paths share (within one
 tracker; \code{NULL} across two).
 
-\code{cellucid_stale()}: the results stale at the head, each
-\code{list(step, cause, domains)}: a step whose output is still shown while
-an input it read changed since, the first later step that changed it, and
-those inputs.
+\code{cellucid_stale()}: the results stale at the head, in path order, each
+\code{list(step, cause, inputs, reasons)}: a step whose output is still
+shown while an input it read changed since, the step it is stale from, the
+inputs that changed (state domains, or \code{"history"} for the branch a
+kept view shows) and why, one sentence each. This is what the web app's
+history read when it wrote the file: it compares each input by the part of
+its value the step read (a rename never makes a result out of date), which
+only the web app's state owners know, so a reader takes it as it is.
 
 \code{cellucid_notes()}: a data frame, one row per note (on the tracker, a
 branch, a group, a step or a turn): \code{id}, \code{on}, \code{target}, \code{text}

@@ -9,6 +9,105 @@ the same version. Stores written by `cellucid_prepare()` and sessions saved
 
 ## The R package
 
+- **`cellucid_prepare()`, `cellucid_view()` and `cellucid_serve()` take an
+  object with no embedding** (a Seurat object with no reduction, a
+  SingleCellExperiment or SummarizedExperiment with no `reducedDim`, of one
+  assay or several): it is written or served with an empty `obsm`, and the
+  viewer opens it with nothing drawn and computes an embedding on request.
+  `embeddings` is no longer required without `data`; the cells come from the
+  first of `embeddings`, `obs`, `gene_expression` and `data`, and a refusal
+  names the two that disagree ("obs has 2 rows, but embedding 'X_umap' has
+  3."). `latent_key` and `embedding_defaults` are refused when there is no
+  embedding.
+- The viewer's `ready` event may carry `dimensions = NULL`; the data mapping
+  accepts a mapping that enables no embedding and reports it
+  (`.data_mapping_report()`: `no_embedding`), its refusals being
+  `no_default` and `default_not_enabled` (shared fixture version 10).
+- **Sessions bound by the cells' names.** A session saved on a dataset with
+  no stored embedding (its cell-order digest over the obs names) is read, and
+  `cellucid_apply_session()` checks it against `colnames()` of the object, as
+  the web app and cellucid-python check them.
+- **`cellucid_stale()` and the `stale` column of `cellucid_steps()` give what
+  the web app's history read when it wrote the session** (each input compared
+  by the part of its value the step read): a rename no longer makes a result
+  out of date in R while the app shows it up to date. Each entry is
+  `list(step, cause, inputs, reasons)` (`inputs` formerly `domains`; it can
+  name `"history"`, the branch a kept view shows); `session$stale` holds the
+  file's `StaleStep` records. The package's own whole-value comparison is
+  removed. `cellucid_read_session()` checks the stale steps against the
+  trackers; a file in which no step is stale names none.
+- **The viewer computes the Prepare methods**:
+  `cellucid_compute_qc_metrics()`, `cellucid_compute_qc_flags()`,
+  `cellucid_compute_highly_variable_genes()` (five flavors, binomial deviance
+  by default) and `cellucid_compute_pca()` (generated).
+  `cellucid_compute_remove()` and `cellucid_compute_result()` accept a result
+  named by a modality's element or by raw's gene axis;
+  `cellucid_compute_result()` takes `top` and `component`. The help of every
+  `cellucid_compute_*()` function's `key_added` says how a method with fixed
+  keys takes a name.
+- **`cellucid_expression_transform_set()` gains `target`** (`"fixed"` or
+  `"median"`). `cellucid_apply_session()` and `cellucid_history_applied()`
+  read and record the step's expression target (`list(rule, sum, cells)`)
+  beside `normalize` and `log1p`; a session's expression value without it is
+  refused.
+- **`cellucid_apply_session()` writes every result Compute's Prepare makes**,
+  reading the shared structure table's schema 2 (each element written by the
+  form and axis of its slot): QC metrics and flags as cell columns (numbers as
+  doubles, whole numbers as integers, flags as logicals, `NA` outside the
+  cells they were computed on), QC's per-gene numbers and a gene selection as
+  columns of the feature metadata (a Seurat assay's, `rowData` of the
+  experiment or of an altExp), PCA as the reduction `pca` of a Seurat object
+  (with its `feature.loadings` and `stdev`) or the `reducedDim` `PCA` of a
+  SingleCellExperiment (with its `rotation` and `percentVar`), and each record
+  (`hvg`, `pca`, `outlier_thresholds`) in `misc` / `metadata()`. A gene
+  selection is also the assay's `VariableFeatures()` when the assay has none
+  of its own.
+- **A SingleCellExperiment's reduced dimensions are written under scater's
+  names**: `X_umap` is `UMAP` (it was `umap`), `X_pca` `PCA`, `X_tsne` `TSNE`.
+- **`cellucid_prepare(data = )` and `cellucid_view()` read scater's reducedDims
+  `PCA`, `UMAP` and `TSNE` as `X_pca`, `X_umap` and `X_tsne`**, the names
+  `cellucid_apply_session()` writes them under, so an object a session was
+  applied to shows the session's keys again (they were `X_PCA`, `X_UMAP`). Of
+  two reducedDims read as one key (a `umap` beside `UMAP`), the first is read
+  and the other named. The table is `inst/reduced_dim_names.json`, the web
+  app's, which the browser's `.rds` reader follows too.
+- The scanpy names of a Marker genes result's test and correction are read
+  from `inst/rank_genes_groups_names.json`, the web app's table, instead of a
+  copy written here.
+- **`cellucid_apply_session()` places a gene set's column on the gene axis of
+  the step's data mapping**, not the one the session was saved with. A step
+  that reads the raw matrix's genes (an AnnData's `raw.var`) keeps its sets in
+  the record and warns that an R object has no raw matrix, as its computed
+  `raw.var` elements are not applied.
+- The methods text and pseudocode `cellucid_methods()` and
+  `cellucid_pseudocode()` write from a session cite each computation's own
+  references, apart by semicolons, and name the median an Expression values
+  step froze (the session's step labels, made by the web app).
+- `cellucid_compute_price()`'s answer holds `passed_over`: stored latent spaces
+  of no recognized name the run could read instead of computing PCA.
+- **Several modalities.** A session of a dataset with several modalities
+  applies to a Seurat object of several assays and to a SingleCellExperiment
+  with altExps: a modality's gene columns go to its assay or altExp, its cell
+  columns are `<key>_<modality>` in the one cell frame, and its reduction is
+  that assay's. An element of a modality the object lacks, or of a raw
+  matrix's genes, is not applied and its row says why.
+- **Marker genes results** of the applied step are written as scanpy keeps
+  one, `rank_genes_groups` (then `rank_genes_groups_2`, …) in `misc` /
+  `metadata()`: `params`, data frames of `names`, `scores`,
+  `logfoldchanges`, `pvals` and `pvals_adj` (one column a tested group), and
+  `pts` / `pts_rest`. It is recorded in `cellucid$analyses`; applying again
+  leaves it unchanged, and `overwrite = TRUE` replaces one an earlier apply
+  wrote.
+- A computed element whose key the object holds in another letter case is
+  never written over; PCA's loadings and record are not applied when its
+  scores are not.
+- The agents' tool list (`cellucid mcp`) has the four Prepare methods, and its
+  instructions say that a dataset with no embedding opens and how
+  `compute_umap` makes one.
+- The shared golden history the package is tested against
+  (`tests/testthat/fixtures/history_golden/`) holds a Prepare branch, real
+  Marker genes results and a MuData golden on two modalities.
+
 - **`cellucid_apply_session()` writes what Compute made in the viewer.** A
   session names the results of the computations its dataset was shown with
   (neighbors, UMAP, Leiden clusters) and carries their values when it was
@@ -507,12 +606,17 @@ the same version. Stores written by `cellucid_prepare()` and sessions saved
   loads there, its dataset opened with it.
 
 The viewer of this release computes: a new Compute section of its Analysis
-panel calculates a neighbor graph, a UMAP in 2 or 3 dimensions and Leiden
-clusters in the browser, from a latent space the object or file stores (a
-PCA or an integrated reduction), with scanpy's parameter names and keys and
-the same result in every browser. What is computed is colored, filtered,
+panel calculates QC metrics and outlier flags, a gene selection, PCA, a
+neighbor graph, a UMAP in 2 or 3 dimensions and Leiden clusters in the
+browser, from the counts or a latent space the object or file stores, with
+scanpy's parameter names and keys and the same result in every browser. An
+object with no reduction opens to an empty view from which Compute makes
+one, and the Expression values can be normalized to the median of the cells'
+totals. What is computed is colored, filtered,
 mapped and analysed like stored data, is a step of the history, travels in a
 session and is written back onto the object by `cellucid_apply_session()`.
+A computation's price counts every part of a run at a measured rate, and its
+memory is given back the moment it ends.
 
 It opens a dataset with no starting view (an object
 served from R among them) colored by its best categorical field: a cell
