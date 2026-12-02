@@ -22,7 +22,9 @@
 # Parameters are converted to the action's schema here, by annotation and
 # never by action: an `x-cells` array takes what a person names cells by in R
 # (1-based positions, TRUE/FALSE per cell, the object's cell names) and is
-# sent as 0-based original positions in a binary frame; an `x-values` column
+# sent as 0-based original positions in a binary frame; an `x-cell` value at
+# any depth (a root's cell, beside its category) takes one cell, a 1-based
+# position or a cell name, sent as its 0-based original position; an `x-values` column
 # goes in its value type; an array a vector of any length; an object a named
 # list. Whether the parameters fit the action is the viewer's to say: its
 # schema is the authority, and a viewer newer than this package may know
@@ -108,6 +110,7 @@
   }
   if (!is.null(schema)) {
     if (isTRUE(schema[["x-cells"]])) return(.typed_array(.cell_positions(viewer, value, label), "uint32"))
+    if (isTRUE(schema[["x-cell"]])) return(.cell_position(viewer, value, label))
     if (isTRUE(schema[["x-values"]])) return(.column_values(value, label))
     if (!is.null(schema$oneOf)) return(.action_value(viewer, value, .pick_form(value, schema$oneOf), label))
   }
@@ -215,6 +218,15 @@
     .abort(label, " names the cell ", format(cells[[repeated]], scientific = FALSE), " twice; name each cell once.")
   }
   as.double(cells) - 1
+}
+
+# One cell (an x-cell value) as its 0-based original position: a 1-based
+# position or a cell name, by the rule of a list of cells.
+.cell_position <- function(viewer, cell, label) {
+  if (is.list(cell) || is.logical(cell) || length(cell) != 1L) {
+    .abort(label, " must be one cell: its 1-based position or its cell name.")
+  }
+  .cell_positions(viewer, cell, label)[[1L]]
 }
 
 # A column (an x-values parameter) in its value type: a factor as its codes

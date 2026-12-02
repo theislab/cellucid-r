@@ -105,10 +105,17 @@ reference:
       - cellucid_color_continuous_rescale
       - cellucid_color_continuous_zero_gray
       - cellucid_compute_cancel
+      - cellucid_compute_diffmap
+      - cellucid_compute_dpt
+      - cellucid_compute_gene_trends
       - cellucid_compute_highly_variable_genes
       - cellucid_compute_leiden
       - cellucid_compute_list
       - cellucid_compute_neighbors
+      - cellucid_compute_options
+      - cellucid_compute_paga
+      - cellucid_compute_palantir
+      - cellucid_compute_palantir_diffmap
       - cellucid_compute_pca
       - cellucid_compute_price
       - cellucid_compute_qc_flags

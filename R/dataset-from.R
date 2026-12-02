@@ -18,10 +18,15 @@
 # | misc$cellucid                       | metadata(x)$cellucid               | dataset identity and defaults |
 #
 # A reduction <name> is obsm['X_<name>'], its case kept, but for the
-# reducedDims scater names otherwise (PCA, UMAP, TSNE are X_pca, X_umap,
-# X_tsne): inst/reduced_dim_names.json, the web app's table, which the
-# session apply writes by too (.computed_reduction_name), so an object
-# written and read again shows the session's keys.
+# reducedDims scater names otherwise (PCA, UMAP, TSNE, DiffusionMap are
+# X_pca, X_umap, X_tsne, X_diffmap): inst/reduced_dim_names.json, the web
+# app's table, which the session apply writes by too
+# (.computed_reduction_name), and for a reduction the object's record says
+# an apply wrote, which is read under the key it was written from
+# (.recorded_reduction_keys: DM_EigenVectors stays DM_EigenVectors), so an
+# object written and read again shows the session's keys. A reduction whose
+# columns carry a table's names (a reducedDim's colnames, a Seurat
+# reduction's misc$columns) is read as an obsm data frame of those columns.
 #
 # Seurat v5 split layers (counts.1, data.ctrl) are joined first, on a copy;
 # the caller's object is never changed. A Cellucid-ready AnnData holds one
@@ -154,15 +159,55 @@
 })
 
 # The obsm key each reduction `names` of an object of `kind` ("seurat",
-# "sce") is read as: X_<name>, or scanpy's key for a reducedDim scater names.
-.reduction_obsm_keys <- function(names, kind) {
+# "sce") is read as: the key the object's record says an apply wrote it from
+# (`recorded`, .recorded_reduction_keys: DM_EigenVectors stays
+# DM_EigenVectors), else scanpy's key for a reducedDim scater names, else
+# X_<name>.
+.reduction_obsm_keys <- function(names, kind, recorded = character()) {
   keys <- paste0(.embedding_key_prefix, names)
   if (identical(kind, "sce")) {
     scater <- .reduced_dim_names()
     at <- match(names, scater)
     keys[!is.na(at)] <- names(scater)[at[!is.na(at)]]
   }
+  at <- match(names, names(recorded))
+  keys[!is.na(at)] <- unname(recorded[at[!is.na(at)]])
   keys
+}
+
+# The obsm key of each reduction an apply wrote, by the name it wrote it
+# under (R/session-computed.R .computed_place): the object's record of the
+# computed results it holds (misc$cellucid$computed,
+# metadata(x)$cellucid$computed) lists each as "obsm/<key>", a modality's as
+# "<modality>:obsm/<key>". The dataset's own and the default modality's are
+# written under the key's reduction name, and read back as the key; another
+# modality's is written as <name>_<modality> and read by the prefix rule.
+# A named character vector, key by reduction name.
+.recorded_reduction_keys <- function(data, kind) {
+  record <- .object_record(data)$computed
+  default <- .computed_modalities(data)$default
+  out <- character()
+  for (entry in record) {
+    if (!is.list(entry)) next
+    for (name in as.character(unlist(entry$keys))) {
+      parts <- regmatches(name, regexec("^(?:(.*):)?obsm/(.+)$", name, perl = TRUE))[[1L]]
+      if (length(parts) == 0L || (nzchar(parts[[2L]]) && !identical(parts[[2L]], default))) next
+      out[[.computed_reduction_name(parts[[3L]], kind)]] <- parts[[3L]]
+    }
+  }
+  out
+}
+
+# Whether a reducedDim's column names say only each column's place: none,
+# or one text followed by 1..k or 0..k-1 (PC1, UMAP_1, tSNE1, DC1, V1). Any
+# other names are a table's, read as a data frame (a fate table written by
+# an apply: Alpha, Beta). inst/reduced_dim_names.json holds the cases the web
+# app's reader (data/anndata/transcode/sce.js) runs too.
+.positional_column_names <- function(names) {
+  if (is.null(names) || length(names) == 0L) return(TRUE)
+  names <- as.character(names)
+  prefix <- sub("[0-9]+$", "", names[[1L]])
+  identical(names, paste0(prefix, seq_along(names))) || identical(names, paste0(prefix, seq_along(names) - 1L))
 }
 
 # The obsm embeddings of the reductions of an object of `kind` ("seurat",
@@ -170,12 +215,12 @@
 # that covers other cells is left out and named, and so is one read as a key
 # an earlier one is read as (scater's UMAP beside a umap), as the web app
 # reads it.
-.place_embeddings <- function(embeddings, cells, what, kind) {
+.place_embeddings <- function(embeddings, cells, what, kind, recorded = character()) {
   out <- list()
   notes <- character()
   # The name each key placed so far was read from.
   read_from <- character()
-  keys <- .reduction_obsm_keys(names(embeddings), kind)
+  keys <- .reduction_obsm_keys(names(embeddings), kind, recorded)
   for (index in seq_along(embeddings)) {
     name <- names(embeddings)[[index]]
     key <- keys[[index]]
@@ -184,7 +229,9 @@
       next
     }
     matrix <- embeddings[[name]]
-    if (is.data.frame(matrix)) matrix <- as.matrix(matrix)
+    # A table (a data frame of numbers by column name) is placed as a matrix and read as a frame.
+    table <- is.data.frame(matrix)
+    if (table) matrix <- as.matrix(matrix)
     matrix <- .readable_matrix(matrix, paste0(what, " '", name, "'"))
     # An embedding is a few columns a cell, read whole.
     if (!is.matrix(matrix)) matrix <- as.matrix(matrix)
@@ -214,10 +261,27 @@
       notes <- c(notes, problem)
       next
     }
-    out[[key]] <- matrix
+    out[[key]] <- if (table) .numeric_frame(matrix) else matrix
     read_from[[key]] <- name
   }
   list(embeddings = out, notes = notes)
+}
+
+# A matrix of numbers as a data frame of its columns, their names kept as
+# they are (data.frame() would make them syntactic).
+.numeric_frame <- function(matrix) {
+  columns <- lapply(seq_len(ncol(matrix)), function(at) unname(matrix[, at]))
+  structure(stats::setNames(columns, colnames(matrix)), class = "data.frame", row.names = rownames(matrix))
+}
+
+# A reduction's embedding as it is read: a data frame when its columns carry
+# a table's names (`columns`: Seurat keeps them in the reduction's misc,
+# a reducedDim in its colnames, .positional_column_names), else the matrix.
+.reduction_embedding <- function(matrix, columns) {
+  if (is.null(columns) || length(columns) != ncol(matrix) || .positional_column_names(columns)) return(matrix)
+  matrix <- as.matrix(matrix)
+  colnames(matrix) <- columns
+  .numeric_frame(matrix)
 }
 
 # The neighbor graph: the first of `graphs` (in the order given) that is a
@@ -384,9 +448,12 @@
 
   embeddings <- list()
   for (name in names(methods::slot(object, "reductions"))) {
-    embeddings[[name]] <- methods::slot(methods::slot(object, "reductions")[[name]], "cell.embeddings")
+    reduction <- methods::slot(object, "reductions")[[name]]
+    # A table's column names are the reduction's misc$columns (Seurat names its columns by its key).
+    columns <- tryCatch(methods::slot(reduction, "misc")[["columns"]], error = function(error) NULL)
+    embeddings[[name]] <- .reduction_embedding(methods::slot(reduction, "cell.embeddings"), if (is.character(columns)) columns)
   }
-  placed <- .place_embeddings(embeddings, cells, "Seurat reduction", "seurat")
+  placed <- .place_embeddings(embeddings, cells, "Seurat reduction", "seurat", .recorded_reduction_keys(object, "seurat"))
   notes <- c(notes, placed$notes)
 
   active <- as.character(methods::slot(object, "active.assay"))
@@ -579,9 +646,11 @@
     if (!is.null(factors) && !any(c("size_factor", "sizeFactor") %in% names(obs))) {
       obs$size_factor <- as.double(factors)
     }
-    embeddings <- as.list(SingleCellExperiment::reducedDims(object))
+    embeddings <- lapply(as.list(SingleCellExperiment::reducedDims(object)), function(matrix) {
+      if (is.matrix(matrix)) .reduction_embedding(matrix, colnames(matrix)) else matrix
+    })
   }
-  placed <- .place_embeddings(embeddings, cells, "reducedDim", "sce")
+  placed <- .place_embeddings(embeddings, cells, "reducedDim", "sce", if (is_sce) .recorded_reduction_keys(object, "sce") else character())
   notes <- c(notes, placed$notes)
 
   main <- if (is_sce) {

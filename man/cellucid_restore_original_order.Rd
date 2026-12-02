@@ -48,6 +48,11 @@ A Seurat object is reordered in every part: each assay's layers (or
 matrices), its reductions' cell embeddings, its graphs (both axes), its
 neighbor indices (rows, and the cells they point at), its cell metadata and
 its identities. Images keep their cells by name.
+
+A cell the object names by its row, where it keeps what an AnnData keeps in
+\code{uns} (scanpy's \code{iroot}, and each such element of a computed
+result its \code{cellucid$computed} record names), names the same cell
+afterwards: its row in the original order.
 }
 \examples{
 # Three cells stored in priority order under seed 7 (rows hold the cells 0, 2

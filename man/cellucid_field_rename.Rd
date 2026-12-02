@@ -9,7 +9,7 @@ cellucid_field_rename(viewer, field, name)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
-\item{field}{A field by name: source "obs" for a column of the cells, "var" for a gene; key is the name as shown. A named list. Required. \describe{\item{\code{key}}{The field or gene name as the app shows it. Text (at least 1 character). Required.}\item{\code{source}}{"obs" for a column of the cells, "var" for a gene. One of \code{"obs"}, \code{"var"}. Required.}}}
+\item{field}{A field by name: source "obs" for a column of the cells, "var" for a gene; key is the name as shown. A named list. Required. \describe{\item{\code{key}}{The field or gene name as the app shows it; a column of an obsm element is X_pca[0] (from 0) or <table>[<column>]. Text (at least 1 character). Required.}\item{\code{source}}{"obs" for a column of the cells, "var" for a gene. One of \code{"obs"}, \code{"var"}. Required.}}}
 \item{name}{A field name: not empty, unique among the fields shown. Text (at least 1 character). Required.}
 }
 \value{

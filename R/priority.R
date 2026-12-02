@@ -38,6 +38,9 @@
 .original_position_column <- "cellucid_original_position"
 .prefix_counts_key <- "cellucid_prefix_counts"
 
+# scanpy's key of a pseudotime's root (sc.tl.dpt): one cell, as its row.
+.root_cell_key <- "iroot"
+
 # The version of the subsampling specification the ranks follow (as
 # cellucid.subsample.SUBSAMPLE_SPEC_VERSION).
 .subsample_spec_version <- 1L
@@ -301,7 +304,8 @@
 # The cells of a Cellucid-ready file back in the order they were given
 # (man/cellucid_restore_original_order.Rd), as cellucid-python's
 # restore_original_order() puts an AnnData back: by the rule .stored_order()
-# states; an object whose record does not describe it is returned as it is,
+# states, a cell the object names by its row (.cell_row_keys) moved with the
+# cells; an object whose record does not describe it is returned as it is,
 # with a warning.
 cellucid_restore_original_order <- function(x) {
   if (!(is.data.frame(x) || inherits(x, "Seurat") || methods::is(x, "SummarizedExperiment"))) {
@@ -339,6 +343,7 @@ cellucid_restore_original_order <- function(x) {
   fields <- record$outlierQuantiles$fields
   for (key in names(fields)) record$outlierQuantiles$fields[[key]] <- .cells_of_values(fields[[key]], rows)
   if (length(record) == 0L) record <- NULL
+  cell_keys <- .cell_row_keys(x)
   if (is.data.frame(x)) {
     restored <- x[rows, , drop = FALSE]
     restored[[column]] <- NULL
@@ -371,7 +376,52 @@ cellucid_restore_original_order <- function(x) {
     }
     SummarizedExperiment::rowData(restored) <- features
   }
+  # A cell named by its row: stored row r is row positions[r] of the original order.
+  restored <- .with_cell_rows(restored, cell_keys, positions)
   .object_with_record(restored, record)
+}
+
+# The names on `x` where it keeps what an AnnData keeps in uns (.object_uns)
+# that can hold one cell as its row: scanpy's iroot, and each uns element its
+# record of computed results names (cellucid$computed; an AnnData's
+# uns['cellucid']['computed'], JSON text, as an importer carries it), under
+# the name an apply writes it (.computed_place: a modality's other than the
+# default one is <key>_<modality>). A row names a cell only in the order it
+# was written in, so a change of the cells' order moves these with them
+# (.with_cell_rows). Which of them holds a row is decided by its value: of
+# the structures a computed result writes in uns, a cell (uns.cell) is the
+# one held as a single whole number (inst/computed_structures.json).
+# cellucid-python's cell_row_keys().
+.cell_row_keys <- function(x) {
+  entries <- .object_record(x)$computed
+  if (is.character(entries) && length(entries) == 1L) entries <- jsonlite::fromJSON(entries, simplifyVector = FALSE)
+  keys <- .root_cell_key
+  for (entry in entries) {
+    for (name in as.character(unlist(entry$keys))) {
+      parts <- regmatches(name, regexec("^(?:(.*):)?uns/(.+)$", name, perl = TRUE))[[1L]]
+      if (length(parts) == 0L) next
+      modality <- if (nzchar(parts[[2L]])) parts[[2L]]
+      place <- .computed_place(x, list(slot = "uns", key = parts[[3L]], modality = modality, structure = "uns.cell"))
+      if (!is.null(place$name)) keys <- c(keys, place$name)
+    }
+  }
+  unique(keys)
+}
+
+# `x` with each of `keys` that holds one cell as its row -- a single whole
+# number below length(new_row), the form of uns.cell -- holding that cell's
+# row in the new order, new_row[row + 1] (rows from 0), in its own type;
+# anything else as it is. cellucid-python's with_cell_rows().
+.with_cell_rows <- function(x, keys, new_row) {
+  moved <- list()
+  for (key in keys) {
+    value <- .object_uns(x, key)
+    if (!is.numeric(value) || length(value) != 1L || is.na(value) || value != floor(value) || value < 0 || value >= length(new_row)) next
+    row <- new_row[[value + 1]]
+    value[] <- if (is.integer(value)) as.integer(row) else row
+    moved[[key]] <- value
+  }
+  .object_with_uns(x, moved)
 }
 
 # One value per cell of a record (a vector, or a leaf as cellucid writes it),

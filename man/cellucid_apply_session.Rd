@@ -174,7 +174,9 @@ steps only (without the values they leave behind) cannot be applied.
 
 \strong{Computed results.} What Compute made in the viewer (a clustering,
 an embedding, a neighbor graph, QC metrics and flags, a selection of highly
-variable genes, PCA's scores, loadings and variance, the record of each) is
+variable genes, PCA's scores, loadings and variance, a diffusion map, a
+pseudotime and its root, a PAGA graph, fate probabilities, gene trends, the
+record of each) is
 written when the session file carries its values: one row an element,
 \code{kind} \code{"computed"}, before every other row, so a computed column
 renamed, relabeled or recolored in the session is, on the object. No method
@@ -195,7 +197,27 @@ the assay's \code{VariableFeatures()} when the assay holds none of its own
 Seurat object, named in lower case (\code{X_pca} is \code{pca}), or a
 \code{reducedDim} of a SingleCellExperiment, named as scater names them
 (\code{X_pca} is \code{PCA}, \code{X_umap} \code{UMAP}, \code{X_tsne}
-\code{TSNE}; another key is its name without \code{X_});
+\code{TSNE}, \code{X_diffmap} \code{DiffusionMap}; another key is its
+name without \code{X_}). A key without \code{X_} (Palantir's
+\code{DM_EigenVectors}) is read back by \code{\link{cellucid_view}()} and
+\code{\link{cellucid_prepare}()} under that key, not \code{X_<key>}: the
+object's record says which reductions an apply wrote;
+\item a table of the cells (Palantir's \code{palantir_fate_probabilities},
+one column a terminal state) as a reduction or a \code{reducedDim} too: the
+reducedDim's \code{colnames} are the table's columns, and a Seurat
+reduction, whose columns Seurat names by its key, keeps them in its
+\code{misc$columns}. Read back, such a reduction is an obsm data frame of
+those columns, its columns fields of the cells
+(\code{palantir_fate_probabilities[Beta]});
+\item a table of the genes (gene trends, \code{gene_trends_<lineage>}, one
+column a point of the pseudotime grid) as a matrix column of the
+experiment's \code{rowData}, or, in a Seurat object, whose feature metadata
+holds no matrix, as a genes by grid matrix in \code{misc};
+\item a root cell (scanpy's \code{iroot}) as its row among the object's
+cells counted from 0, scanpy's value, which an AnnData written by
+\code{\link{cellucid_prepare}()} keeps as it is; a set of cells
+(Palantir's \code{palantir_waypoints}) as the object's names of them; both
+where the object keeps what an AnnData keeps in \code{uns};
 \item PCA's loadings as that reduction's \code{feature.loadings} or the
 reducedDim's \code{"rotation"} attribute, the rows of the genes it used (as
 \code{RunPCA} and \code{runPCA} keep them), and its variance as the
@@ -204,9 +226,19 @@ the reducedDim's \code{"percentVar"} (each component's share, in percent);
 \item a graph as a \code{Graph} in a Seurat object's \code{graphs} or a
 \code{colPair};
 \item a record (\code{neighbors}, \code{pca}, \code{hvg},
-\code{outlier_thresholds}, \ldots) where the object keeps what an AnnData
-keeps in \code{uns} (Seurat \code{misc}; \code{metadata(x)}).
+\code{outlier_thresholds}, \code{diffmap_evals}, \code{paga}, \ldots)
+where the object keeps what an AnnData keeps in \code{uns} (Seurat
+\code{misc}; \code{metadata(x)}); a PAGA graph's matrices as
+\code{dgCMatrix}.
 }
+A graph of groups and each group's size (\code{uns['paga']},
+\code{uns['<groups>_sizes']}) are by the categories of the column they were
+computed on: they are written only where that column, as the apply leaves
+the object, has those categories in order (a category the session renames
+counts as itself). A grouping not applied, a column the object does not
+have, or other categories (merged, added, reordered) leave both
+\code{"not-applied"}, and the note says why. Eigenvalues go with their
+eigenvectors, as PCA's loadings go with its scores.
 A result of one modality of a dataset of several (a MuData; a Seurat
 object's assays, a SingleCellExperiment's main experiment and altExps) goes
 to that modality: its gene columns to its feature metadata, its reduction to
@@ -239,6 +271,20 @@ A key of the session's data mapping (an embedding, the neighbor graph, the
 latent space, the highly variable genes), or a column its state uses, that
 the session's own computed results present is not asked of the object before
 the apply writes it.
+
+A field may be a column of an obsm element: column \code{i} of an array,
+counted from 0, is \code{<key>[i]} (\code{X_pca[3]}, scanpy's PC4), and a
+data frame's column is \code{<key>[<name>]}
+(\code{palantir_fate_probabilities[Beta]}), unless the cell metadata holds
+a column of that very name. The object holds such a field when it has that
+column of that reduction (its \code{X_<name>}, as \code{\link{cellucid_view}()}
+reads it); a column of an obsm element the session computed is the
+session's own. Nothing is written for such a field: its reduction is the
+element, and a copy of its values the person made is written as any field
+of theirs: of the object as the step's computed results leave it (a copy of
+a computed column or obsm column copies the computed values), in the type
+the viewer holds the field it copies (an integer column exactly, any other
+number and a gene rounded to float32, as the viewer reads them).
 
 \strong{Marker genes results.} Each Marker genes result the step shows (the
 docked panel's, then each window's) is written as scanpy keeps one, where

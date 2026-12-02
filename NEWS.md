@@ -45,13 +45,87 @@ the same version. Stores written by `cellucid_prepare()` and sessions saved
   `cellucid_compute_result()` takes `top` and `component`. The help of every
   `cellucid_compute_*()` function's `key_added` says how a method with fixed
   keys takes a name.
+- **The viewer computes a trajectory**: `cellucid_compute_diffmap()`,
+  `cellucid_compute_palantir_diffmap()`, `cellucid_compute_dpt()`,
+  `cellucid_compute_paga()`, `cellucid_compute_palantir()` and
+  `cellucid_compute_gene_trends()` (generated from the action catalog), and
+  `cellucid_compute_umap()` gains `init_pos` (`"pca"`, `"spectral"`,
+  `"paga"`) and `init_paga`. A root is `list(field =, category =)`, with
+  `cell` beside them for one cell: a 1-based position or a cell name, sent as
+  the cell's original position; the help says so. Terminal states are
+  `list(field =, categories =)`.
+- **`cellucid_apply_session()` writes every Trajectory result**: a diffusion
+  map and Palantir's eigenvectors and multiscale space as reductions (a
+  SingleCellExperiment's `X_diffmap` is scater's `DiffusionMap`), Palantir's
+  fate probabilities as a reduction whose columns keep the terminal states'
+  names (`colnames` of the reducedDim, a Seurat reduction's `misc$columns`),
+  gene trends as a matrix column of `rowData` (Seurat: `misc`), eigenvalues
+  with their eigenvectors, the root cell as scanpy's `iroot` (its row from 0;
+  in R the root is `colnames(x)[metadata(x)$iroot + 1]`), Palantir's
+  waypoints as cell names, and a PAGA graph and its groups' sizes, the
+  graph's matrices as `dgCMatrix`. A PAGA graph and its sizes are written only
+  where their grouping column, as the apply leaves the object, has the
+  categories they were computed by (a category the session renamed counts as
+  itself, also on an object an earlier apply of the same session relabeled);
+  otherwise the row says why. `inst/computed_structures.json` is schema 3: a
+  structure says the form it takes in its slot (a data frame, one cell,
+  cells) and whether it follows a grouping; this version reads schema 3 only.
+  The history model's computed element `literals` name a data frame, one
+  cell and cells.
+- **A reduction is read back under its own key.** A reduction the apply wrote
+  under a key without `X_` (`DM_EigenVectors`) is read back under that key by
+  `cellucid_view()`, `cellucid_prepare()` and the apply itself (the object's
+  own record says which), and a reducedDim or reduction whose columns carry a
+  table's names is read as an `obsm` data frame. `cellucid_prepare()` and
+  `cellucid_view()` write an embedding given as a numeric data frame whose
+  column names are a table's (not `PC1`…, `UMAP_1`…) as an `obsm` data frame
+  of those columns, each a field of the cells; such a table is never the
+  embedding a file opens on nor its latent space. A data frame with columns
+  `x` and `y` given as an embedding is therefore now a table.
+  `cellucid_prepare()` refuses an embedding table whose column names no store
+  can hold (`a/b`, `_index`, a Zarr metadata name, two names that differ only
+  in letter case) before anything is written.
+- **A column of an `obsm` element is a field** (`X_pca[3]`, counted from 0,
+  or `palantir_fate_probabilities[Beta]`), by the name rule the web app and
+  cellucid-python share (the cases of `obsm_column_fields.json`, a test
+  fixture each repository holds): a session's field that is one is held by
+  an object that has that column of that reduction; one of an element the
+  session computed is the session's own; a copy of one is read from the
+  reduction.
+- **`cellucid_compute_options(viewer, method = ...)`** lists every option of a
+  Compute method (its default, the values it takes, its help, whether the
+  agents' tool lists it). `cellucid_compute_palantir_diffmap()`'s `n_eigs` is
+  said as Palantir's count, `n_eigs - 1` columns a connected part.
+- The guide's "Compute in the viewer" names the rule
+  `cellucid_compute_<method>()` and points to the generated method reference,
+  which lists every method.
+- **Fixed: `cellucid_restore_original_order()` left a cell the object names
+  by its row pointing at another cell.** It moves `iroot`, and each `uns.cell`
+  element its `cellucid$computed` record names (also as the JSON text an
+  importer carries), with the cells.
+- **Fixed: `cellucid_apply_session()` and `cellucid_pull()` refused a
+  person's copy of a computed column or obsm column**; they apply it from the
+  computed values.
+- **Fixed: a copy of any continuous column of the cells but the first
+  refused the apply.** A copy is found by its name alone (its `sourceIndex` is
+  not compared with its position in the cell metadata).
+- A copy of a field is written as the viewer holds it: an integer column
+  exactly, every other number and a gene rounded to float32.
+- **Fixed: `cellucid_apply_session()` held a modality's graph of groups (PAGA
+  by a modality's own grouping) to its column's presence alone.** It is
+  applied only where the object's `<groups>_<modality>` column has the
+  categories it was computed by, in order, as the web app's copy and
+  cellucid-python apply it.
+- An R object a session was applied to, saved with `saveRDS()`, opens in the
+  browser (its records of applies and computed results are carried as the
+  JSON text an AnnData keeps).
 - **`cellucid_expression_transform_set()` gains `target`** (`"fixed"` or
   `"median"`). `cellucid_apply_session()` and `cellucid_history_applied()`
   read and record the step's expression target (`list(rule, sum, cells)`)
   beside `normalize` and `log1p`; a session's expression value without it is
   refused.
 - **`cellucid_apply_session()` writes every result Compute's Prepare makes**,
-  reading the shared structure table's schema 2 (each element written by the
+  reading the shared structure table's schema 3 (each element written by the
   form and axis of its slot): QC metrics and flags as cell columns (numbers as
   doubles, whole numbers as integers, flags as logicals, `NA` outside the
   cells they were computed on), QC's per-gene numbers and a gene selection as
@@ -607,7 +681,10 @@ the same version. Stores written by `cellucid_prepare()` and sessions saved
 
 The viewer of this release computes: a new Compute section of its Analysis
 panel calculates QC metrics and outlier flags, a gene selection, PCA, a
-neighbor graph, a UMAP in 2 or 3 dimensions and Leiden clusters in the
+neighbor graph, a UMAP in 2 or 3 dimensions, Leiden clusters and a trajectory
+(diffusion maps, diffusion pseudotime from a root chosen as a category or
+clicked on the plot, PAGA with its graph drawn over the cells, Palantir's
+pseudotime and fates, and gene trends along a pseudotime) in the
 browser, from the counts or a latent space the object or file stores, with
 scanpy's parameter names and keys and the same result in every browser. An
 object with no reduction opens to an empty view from which Compute makes
@@ -615,6 +692,8 @@ one, and the Expression values can be normalized to the median of the cells'
 totals. What is computed is colored, filtered,
 mapped and analysed like stored data, is a step of the history, travels in a
 session and is written back onto the object by `cellucid_apply_session()`.
+Every column of a reduction is a field of the cells (`X_pca[3]`,
+`palantir_fate_probabilities[Beta]`).
 A computation's price counts every part of a run at a measured rate, and its
 memory is given back the moment it ends.
 

@@ -9,7 +9,7 @@ cellucid_color_continuous_colormap(viewer, field, colormap)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
-\item{field}{The continuous field or gene the view in focus is colored by, by name. A named list. Required. \describe{\item{\code{key}}{The field or gene name as the app shows it. Text (at least 1 character). Required.}\item{\code{source}}{"obs" for a column of the cells, "var" for a gene. One of \code{"obs"}, \code{"var"}. Required.}}}
+\item{field}{The continuous field or gene the view in focus is colored by, by name. A named list. Required. \describe{\item{\code{key}}{The field or gene name as the app shows it; a column of an obsm element is X_pca[0] (from 0) or <table>[<column>]. Text (at least 1 character). Required.}\item{\code{source}}{"obs" for a column of the cells, "var" for a gene. One of \code{"obs"}, \code{"var"}. Required.}}}
 \item{colormap}{The color map by its id (viridis, magma, coolwarm, \ldots). One of \code{"viridis"}, \code{"plasma"}, \code{"inferno"}, \code{"magma"}, \code{"cividis"}, \code{"turbo"}, \code{"twilight"}, \code{"coolwarm"}, \code{"bluered"}, \code{"spectral"}, \code{"rdylbu"}, \code{"rdbu"}, \code{"piyg"}, \code{"prgn"}, \code{"brbg"}, \code{"seismic"}, \code{"ylgnbu"}, \code{"ylorrd"}, \code{"ylorbr"}, \code{"gnbu"}, \code{"bupu"}, \code{"rdpu"}, \code{"purd"}, \code{"orrd"}, \code{"blues"}, \code{"greens"}, \code{"reds"}, \code{"purples"}, \code{"oranges"}, \code{"greys"}, \code{"heat"}, \code{"hot"}, \code{"cool"}, \code{"jet"}, \code{"rainbow"}, \code{"ocean"}, \code{"terrain"}, \code{"spring"}, \code{"summer"}, \code{"autumn"}, \code{"winter"}, \code{"bone"}, \code{"copper"}, \code{"pink"}. Required.}
 }
 \value{

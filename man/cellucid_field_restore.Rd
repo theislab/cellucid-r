@@ -9,7 +9,7 @@ cellucid_field_restore(viewer, field, which)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
-\item{field}{The deleted field by the name it had when deleted. A named list. Required. \describe{\item{\code{key}}{The field or gene name as the app shows it. Text (at least 1 character). Required.}\item{\code{source}}{"obs" for a column of the cells, "var" for a gene. One of \code{"obs"}, \code{"var"}. Required.}}}
+\item{field}{The deleted field by the name it had when deleted. A named list. Required. \describe{\item{\code{key}}{The field or gene name as the app shows it; a column of an obsm element is X_pca[0] (from 0) or <table>[<column>]. Text (at least 1 character). Required.}\item{\code{source}}{"obs" for a column of the cells, "var" for a gene. One of \code{"obs"}, \code{"var"}. Required.}}}
 \item{which}{Only when several deleted fields have this name: which, 1 the first of them as Deleted fields lists them. A whole number (at least 1). Left out unless given (the viewer then chooses as its own control does).}
 }
 \value{

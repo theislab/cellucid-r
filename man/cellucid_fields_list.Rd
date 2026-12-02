@@ -14,10 +14,10 @@ cellucid_fields_list(viewer, kind, query)
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
-\code{\link{cellucid_action_result}(request)} returns what it read: a list of \code{fields}. Cells in it are original positions (0-based rows of the dataset's obs).
+\code{\link{cellucid_action_result}(request)} returns what it read: a list of \code{fields}, \code{obsm_columns} (Columns of obsm elements that are fields: key "<obsm>[<column>]", an array's column from 0 (X_pca[3]), a data frame's by name (palantir_fate_probabilities[Beta]). Read only: never renamed or deleted). Cells in it are original positions (0-based rows of the dataset's obs).
 }
 \description{
-The cell annotations (obs fields) with their kind and, for a categorical one, how many categories it has.
+The cell annotations (obs fields) with their kind and, for a categorical one, how many categories it has; and the columns of obsm elements that are fields too, each element once.
 }
 \details{
 The viewer's action \code{fields.list} (Dataset). It reads, and changes nothing: it makes no step of the history.

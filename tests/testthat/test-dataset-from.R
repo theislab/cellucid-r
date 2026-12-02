@@ -250,6 +250,64 @@ test_that("a reducedDim scater names is read as scanpy's key, and written back u
   expect_identical(cellucid:::.reduction_obsm_keys(c("PCA", "umap"), "seurat"), c("X_PCA", "X_umap"))
 })
 
+test_that("a reducedDim or reduction with a table's column names is read as a frame, by the shared cases", {
+  # The cases the web app's reader runs too (inst/reduced_dim_names.json, from data/anndata/transcode/sce.js).
+  cases <- jsonlite::read_json(system.file("reduced_dim_names.json", package = "cellucid"))$positional
+  expect_gt(length(cases), 0L)
+  for (case in cases) {
+    expect_identical(cellucid:::.positional_column_names(unlist(case$columns)), case$positional, info = paste(unlist(case$columns), collapse = ","))
+  }
+  skip_without_sce()
+  object <- small_sce(alt = FALSE)
+  fates <- matrix(seq_len(ncol(object) * 2L) / 10, ncol(object), 2L, dimnames = list(NULL, c("Alpha", "Beta")))
+  pcs <- matrix(seq_len(ncol(object) * 2L), ncol(object), 2L, dimnames = list(NULL, c("PC1", "PC2")))
+  SingleCellExperiment::reducedDims(object) <- list(fates = fates, PCA = pcs)
+  read <- cellucid:::.dataset_from(object)
+  expect_s3_class(read$embeddings$X_fates, "data.frame")
+  expect_identical(names(read$embeddings$X_fates), c("Alpha", "Beta"))
+  expect_identical(rownames(read$embeddings$X_fates), colnames(object))
+  expect_equal(read$embeddings$X_fates$Beta, unname(fates[, 2L]))
+  expect_true(is.matrix(read$embeddings$X_pca))
+  # Written as anndata keeps a data frame in obsm: its columns by name, float32, indexed by the cells; PCA an array.
+  object@metadata$cellucid <- list(id = "sce", name = "SCE")
+  store <- suppressMessages(cellucid_prepare(store_path(), "zarr", data = object, priority_seed = NULL))
+  attrs <- attrs_of(store, "obsm/X_fates")
+  expect_identical(attrs$`encoding-type`, "dataframe")
+  expect_identical(unlist(attrs$`column-order`), c("Alpha", "Beta"))
+  expect_identical(store_array(store, "obsm/X_fates/_index"), colnames(object))
+  expect_identical(array_meta(store, "obsm/X_fates/Beta")$dtype, "<f4")
+  expect_equal(store_array(store, "obsm/X_fates/Beta"), as_float32(unname(fates[, 2L])))
+  expect_identical(attrs_of(store, "obsm/X_pca")$`encoding-type`, "array")
+  # A table is never the embedding the file opens on, nor its latent space.
+  expect_error(suppressMessages(cellucid_prepare(store_path(), "zarr", data = object, latent_key = "X_fates", priority_seed = NULL)),
+               "latent_key must name one of the embeddings", fixed = TRUE)
+  # Each column becomes an array of the group: a name no store can hold, or the index's, is refused before a write.
+  for (bad in c("a/b", "_index", ".zattrs")) {
+    named <- fates
+    colnames(named)[[1L]] <- bad
+    SingleCellExperiment::reducedDims(object) <- list(fates = named, PCA = pcs)
+    path <- store_path()
+    expect_error(suppressMessages(cellucid_prepare(path, "zarr", data = object, priority_seed = NULL)), "Embedding 'X_fates' column", fixed = TRUE, info = bad)
+    expect_false(file.exists(path), info = bad)
+  }
+})
+
+test_that("a reduction an apply wrote is read under the key it was written from", {
+  skip_without_sce()
+  object <- small_sce(alt = FALSE)
+  coordinates <- matrix(seq_len(ncol(object) * 2L), ncol(object), 2L)
+  SingleCellExperiment::reducedDims(object) <- list(DM_EigenVectors = coordinates, DiffusionMap = coordinates, other = coordinates)
+  S4Vectors::metadata(object)$cellucid <- list(
+    computed = list(list(id = strrep("a", 64L), method = "palantir", recipe = list(), keys = c("obsm/DM_EigenVectors", "uns/DM_EigenValues")))
+  )
+  # The record names DM_EigenVectors; scater's DiffusionMap is X_diffmap; any other is X_<name>.
+  expect_identical(names(cellucid:::.dataset_from(object)$embeddings), c("DM_EigenVectors", "X_diffmap", "X_other"))
+  expect_identical(cellucid:::.recorded_reduction_keys(object, "sce"), c(DM_EigenVectors = "DM_EigenVectors"))
+  # Another modality's is written as <name>_<modality> and read by the prefix rule.
+  S4Vectors::metadata(object)$cellucid$computed[[1L]]$keys <- "adt:obsm/DM_EigenVectors"
+  expect_identical(cellucid:::.recorded_reduction_keys(object, "sce"), character())
+})
+
 test_that("a DelayedArray assay is read block by block", {
   skip_without_sce()
   skip_if_not_installed("DelayedArray")

@@ -205,3 +205,34 @@ cellucid_rendered_by_web <- function(script, render) {
   if (!identical(status, 0L)) testthat::fail(paste0(script, " ", render, "() failed: ", text))
   text
 }
+
+# The obsm elements the web app's reader makes of an R object saved with
+# saveRDS() (data/anndata/transcode, through openDatasetStore, as the page
+# opens a picked .rds): by key, an array's width or a frame's columns, as
+# the obsm column name rule's entries (R/obsm-fields.R). Skipped without a
+# web checkout or Node, unless the siblings are required.
+cellucid_web_obsm_of_rds <- function(path) {
+  open <- cellucid_sibling_file("cellucid", "assets/js/data/anndata/open.js")
+  node <- cellucid_node("the web app's reader of an R object")
+  code <- paste0(
+    "import { pathToFileURL } from 'node:url';",
+    "import { readFileSync } from 'node:fs';",
+    "const [open, file] = process.argv.slice(2);",
+    "const { openDatasetStore } = await import(pathToFileURL(open).href);",
+    "const opened = await openDatasetStore({ source: { file: new File([readFileSync(file)], 'object.rds') } }, { decodedChunkCacheBytes: 1 << 26 });",
+    "const obsm = opened.root.get('obsm');",
+    "const out = [];",
+    "for (const key of obsm.keys()) {",
+    "  const element = obsm.get(key);",
+    "  out.push(element.attrs?.['encoding-type'] === 'dataframe' ? { key, kind: 'frame', columns: element.attrs['column-order'] } : { key, kind: 'array', width: element.shape[1] });",
+    "}",
+    "process.stdout.write(JSON.stringify(out));"
+  )
+  output <- tempfile("cellucid_obsm_")
+  on.exit(unlink(output), add = TRUE)
+  status <- system2(node, c("--input-type=module", "-e", shQuote(code), "read", shQuote(normalizePath(open)), shQuote(normalizePath(path))),
+                    stdout = output, stderr = output)
+  text <- readChar(output, file.size(output), useBytes = TRUE)
+  if (!identical(status, 0L)) testthat::fail(paste0("The web app's reader failed on ", path, ": ", text))
+  jsonlite::fromJSON(text, simplifyVector = FALSE)
+}

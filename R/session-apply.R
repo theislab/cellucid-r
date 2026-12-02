@@ -486,29 +486,81 @@
   out
 }
 
-# One continuous field copied from another: an obs column, or a gene named
-# the way the session's mapping names it, read from the matrix the view reads
-# (the viewer reads the source's values, as here), as numbers (NA kept).
+# One continuous field copied from another: an obs column or a column of an
+# obsm element named by the obsm column name rule (X_pca[3]), by its key
+# alone as the viewer finds it (its sourceIndex is its place in the viewer's
+# list of the cells' fields -- continuous columns first, then categorical
+# ones, obsm columns, computed ones -- which no object holds, and is not
+# compared), or a gene named the way the session's mapping names it, read from the
+# matrix the view reads (the viewer reads the source's values, as here), as
+# numbers (NA kept) as the viewer holds them (.continuous_values; a gene's
+# as float32, as the viewer reads every gene). `view` holds the step's
+# computed elements (.view_with_computed), so a copy of a computed column
+# copies it.
 .continuous_alias_values <- function(view, mapping, source, source_field, label) {
   key <- source_field$sourceKey
   if (identical(source, "obs")) {
     index <- which(names(view$obs) == key)
-    if (length(index) != 1L) .abort(label, " copies the obs column '", key, "', which must exist exactly once")
-    values <- view$obs[[index]]
+    named <- if (length(index) == 0L) .parse_obsm_column_key(key, .obsm_entries_of(view$obsm))
+    if (!is.null(named)) {
+      values <- .obsm_column_values(view$obsm, named)
+    } else {
+      if (length(index) != 1L) .abort(label, " copies the obs column '", key, "', which must exist exactly once")
+      values <- view$obs[[index]]
+    }
   } else {
     if (is.null(mapping$expression)) {
       .abort(label, " cannot copy gene values: the data mapping reads no expression matrix.")
     }
     index <- which(.session_gene_names(view, mapping) == key)
     if (length(index) != 1L) .abort(label, " copies the gene '", key, "', which must exist exactly once")
-    values <- .session_gene_values(view, mapping, index)
-  }
-  declared <- source_field$sourceIndex
-  if (!is.null(declared) && declared != index - 1L) {
-    .abort(label, " sourceIndex ", declared, " does not match exact source '", key, "' at index ", index - 1L)
+    declared <- source_field$sourceIndex
+    if (!is.null(declared) && declared != index - 1L) {
+      .abort(label, " sourceIndex ", declared, " does not match exact source '", key, "' at index ", index - 1L)
+    }
+    values <- .float32_values(.session_gene_values(view, mapping, index))
   }
   if (is.factor(values) || !(is.numeric(values) && !is.logical(values))) .abort(label, " must contain real numeric values")
-  as.double(values)
+  .continuous_values(values)
+}
+
+# A copy's values as the viewer holds the field it copies
+# (data/continuous-values.js): an integer column -- R's integers, stored as
+# <i4, wider than the 16 bits float32 holds every integer of -- exactly;
+# numbers of any other kind (a double column, stored as <f8; a reduction,
+# stored as float32) rounded to float32. cellucid-python's continuous_type().
+.continuous_values <- function(values) {
+  if (is.integer(values)) as.double(values) else .float32_values(values)
+}
+
+# Numbers rounded to float32, as a Float32Array holds them, NA (no value)
+# kept apart from NaN.
+.float32_values <- function(values) {
+  out <- .as_float32(values)
+  out[is.na(values) & !is.nan(values)] <- NA_real_
+  out
+}
+
+# The view of the object the step was shown on (.session_view) once the
+# step's computed cell columns and obsm elements are written, each by the
+# name the viewer gives it (.computed_page_key): what a person's copy of a
+# field reads, a computed one too, as the viewer's copy reads the field it
+# shows. A data frame by obsm column is a frame there, as the object reads
+# one back. cellucid-python's _with_computed().
+.view_with_computed <- function(view, decided) {
+  for (each in decided) for (entry in each$entries) {
+    slot <- entry$element$slot
+    if (!entry$status %in% c("write", "replace") || !slot %in% c("obs", "obsm")) next
+    name <- .computed_page_key(entry$element)
+    if (identical(slot, "obs")) {
+      view$obs[[name]] <- entry$value
+    } else if (identical(.computed_structure(entry$element$structure)$form, "frame")) {
+      view$obsm[[name]] <- as.data.frame(entry$value, optional = TRUE)
+    } else {
+      view$obsm[[name]] <- entry$value
+    }
+  }
+  view
 }
 
 # A column with every cell outside `known` (ascending 0-based positions;
@@ -803,7 +855,9 @@
 
 # The dataset fields a step's state uses (collectRequiredFields): every obs
 # column and gene a view colors by or filters on, or a highlight group is
-# bound to; fields the session made itself are not listed.
+# bound to; fields the session made itself are not listed: a computed
+# column, and a column of an obsm element a computation made (X_diffmap[1],
+# by the obsm column name rule, R/obsm-fields.R).
 .apply_required_fields <- function(state) {
   obs <- character()
   var <- character()
@@ -817,6 +871,8 @@
   for (page in state$highlights$pages) for (group in page$groups) add(group$field)
   # A column a computation made is the session's own, as a field the person made is.
   obs <- setdiff(obs, .computed_obs_keys(state$computed))
+  computed_obsm <- .computed_obsm_entries(state$computed)
+  obs <- obs[!vapply(obs, function(key) !is.null(.parse_obsm_column_key(key, computed_obsm)), logical(1L))]
   order <- function(keys) {
     keys <- unique(keys)
     keys[.utf16_order(keys)]
@@ -824,8 +880,13 @@
   list(obs = order(obs), var = order(var))
 }
 
+# A field the state uses is held when the object's obs has it, or when it
+# names a column of one of the object's obsm elements by the obsm column
+# name rule (R/obsm-fields.R).
 .apply_require_fields <- function(view, requires, mapping, step) {
   missing_obs <- setdiff(requires$obs, names(view$obs))
+  entries <- .obsm_entries_of(view$obsm)
+  missing_obs <- missing_obs[vapply(missing_obs, function(key) is.null(.parse_obsm_column_key(key, entries)), logical(1L))]
   missing_var <- if (length(requires$var) > 0L) setdiff(requires$var, .session_gene_names(view, mapping)) else character()
   if (length(missing_obs) == 0L && length(missing_var) == 0L) return(invisible(NULL))
   quote <- function(keys) paste0("'", keys, "'", collapse = ", ")
@@ -866,6 +927,8 @@ cellucid_history_applied <- function(data) {
 
 # The renames and deletions of a field-overlays value as rows against the
 # object's cells; `earlier` lists the renames earlier applies recorded.
+# `restored`: by the column the object holds, each label an earlier apply of
+# the session gave a category, named by that label, and the category it was.
 .apply_plan_labels <- function(overlays, data, earlier, modality_columns) {
   entries <- .session_label_entries(overlays)
   table <- .object_cell_table(data)
@@ -873,6 +936,7 @@ cellucid_history_applied <- function(data) {
   rows <- list()
   rename <- stats::setNames(character(), character())
   renamed <- list()
+  restored <- list()
   earlier_columns <- Filter(function(entry) identical(entry$kind, "column"), earlier)
   earlier_categories <- Filter(function(entry) identical(entry$kind, "category"), earlier)
   absent <- function(column) {
@@ -954,6 +1018,7 @@ cellucid_history_applied <- function(data) {
       identical(item$column, after) && identical(item$from, from) && identical(item$to, name)
     }, TRUE))) {
       rows[[length(rows) + 1L]] <- .apply_row(kind, "field-overlays", name, "unchanged", column = after, from = from)
+      restored[[before]] <- c(restored[[before]], stats::setNames(from, name))
     } else {
       rows[[length(rows) + 1L]] <- .apply_row(kind, "field-overlays", name, "not-applied", column = after, from = from,
                                               note = .apply_no_category_note(after, category))
@@ -974,7 +1039,7 @@ cellucid_history_applied <- function(data) {
   for (entry in entries$deleted_fields) {
     rows[[length(rows) + 1L]] <- .apply_row("field-deleted", "field-overlays", entry$key, "not-applied", note = .apply_deletion_note)
   }
-  list(rows = rows, rename = rename, replaced = replaced, sources = sources, renamed = renamed, earlier_names = earlier_names)
+  list(rows = rows, rename = rename, replaced = replaced, sources = sources, renamed = renamed, earlier_names = earlier_names, restored = restored)
 }
 
 # --- User-defined fields and highlights as candidate columns -----------------------------
@@ -1742,8 +1807,13 @@ cellucid_history_applied <- function(data) {
 
   known <- .session_known_cells(saved_on, state$cells, view, n, chosen$step$id)
   # The computed elements first: everything after is planned against the object with its computed columns written.
-  computed <- .computed_plan(state$computed, data, session$computed, overwrite)
-  planned <- .object_with_computed(data, .computed_obs_writes(computed$writes))
+  decided <- .computed_decide(state$computed, data, session$computed, overwrite)
+  planned <- .object_with_computed(data, .computed_obs_writes(decided))
+  overlays <- .session_keys(state[["field-overlays"]], .session_domain_keys$overlays, "field-overlays value")
+  modality_columns <- setdiff(names(view$obs), .object_column_names(data))
+  labels <- .apply_plan_labels(overlays, planned, earlier, modality_columns)
+  # An element by a labeling's categories is held to the column as the labels plan leaves it.
+  computed <- .computed_plan_rows(.computed_follow(decided, planned, labels), data)
   # The Marker genes results, as scanpy keeps them, under keys past the records the computed elements write.
   step_mapping <- state$mapping %||% mapping
   analyses <- .apply_analyses(
@@ -1753,9 +1823,6 @@ cellucid_history_applied <- function(data) {
     })),
     id_of = function(read) .apply_gene_id_of(view, step_mapping, read)
   )
-  overlays <- .session_keys(state[["field-overlays"]], .session_domain_keys$overlays, "field-overlays value")
-  modality_columns <- setdiff(names(view$obs), .object_column_names(data))
-  labels <- .apply_plan_labels(overlays, planned, earlier, modality_columns)
   present_after <- c(setdiff(.object_column_names(planned), names(labels$rename)), unname(labels$rename))
   table <- .object_cell_table(planned)
   columns <- list()
@@ -1780,7 +1847,7 @@ cellucid_history_applied <- function(data) {
     .apply_row(candidate$kind, domain, name, "not-applied", cells = candidate$cells, note = .apply_owned_note(name, owners[[name]]))
   }
   recolors <- .apply_focused_recolors(state[["colors"]], state[["views"]])
-  context <- list(view = view, mapping = mapping, n = n, known = known, recolors = recolors)
+  context <- list(view = .view_with_computed(view, decided), mapping = mapping, n = n, known = known, recolors = recolors)
   fields <- .apply_user_fields(context, overlays$userFields)
   field_rows <- lapply(fields, settle, domain = "field-overlays")
   # Whether a field written or replaced took colors the step's colors value gave it.
@@ -1917,7 +1984,8 @@ cellucid_history_applied <- function(data) {
   view <- .session_view(data, extra)
   known <- .session_known_cells(session$cells, state$cells, view, n, plan$step)
   overlays <- .session_keys(state[["field-overlays"]], .session_domain_keys$overlays, "field-overlays value")
-  context <- list(view = view, mapping = session$dataset_fingerprint$dataMapping, n = n, known = known,
+  decided <- .computed_decide(state$computed, data, session$computed, FALSE)
+  context <- list(view = .view_with_computed(view, decided), mapping = session$dataset_fingerprint$dataMapping, n = n, known = known,
                   recolors = .apply_focused_recolors(state[["colors"]], state[["views"]]))
   columns <- c(.apply_highlights(context, state$highlights), .apply_user_fields(context, overlays$userFields))
   list(columns = Filter(function(column) !is.null(column$values), columns), gene_sets = .apply_read_gene_sets(state[["gene-sets"]]))

@@ -7,7 +7,7 @@
 #   /            encoding-type "MuData", encoding-version "0.1.0", axis 0
 #   /obs         the cells' annotations (every cell, in the dataset's order)
 #   /var         every modality's features, in modality order (no columns)
-#   /obsm        the embeddings and vector fields, over every cell, and
+#   /obsm        the embeddings (a table as a data frame) and vector fields, over every cell, and
 #                mudata's masks obsm/<m>: bool (n_cells, 1), which cells <m>
 #                measured
 #   /obsp        the neighbor graph, over every cell
@@ -39,7 +39,7 @@
   .ad_dataframe(store, "var", empty, feature_names, "var")
   .ad_dict(store, "obsm")
   for (name in names(shared$matrices)) {
-    .ad_dense(store, .zarr_key("obsm", name), shared$matrices[[name]])
+    .ad_obsm(store, .zarr_key("obsm", name), shared$matrices[[name]], name %in% shared$tables, shared$obs_index)
   }
   for (name in names(shared$vectors$arrays)) {
     .ad_dense(store, .zarr_key("obsm", name), shared$vectors$arrays[[name]])
@@ -94,7 +94,7 @@
     .write_anndata_group(
       store, prefix, space,
       obs = obs, obs_index = space$obs_index,
-      matrices = list(), vectors = list(arrays = list()),
+      matrices = list(), tables = character(), vectors = list(arrays = list()),
       graph = NULL, uns = structure(list(), names = character())
     )
   }

@@ -7,12 +7,17 @@
 
 # Each embedding becomes obsm[[id]], whole: every column, at its own
 # coordinates. The viewer picks the columns it plots and normalizes them.
+# A numeric data frame whose column names are a table's (not only each
+# column's place, .positional_column_names: Palantir's fate table read back
+# from an object) is a table, written as an obsm data frame of those
+# columns, each a field of the cells (<key>[<name>]); it stays a matrix here,
+# its names its colnames, and its key is in `tables`.
 # NULL or list() is no embedding: the viewer opens the dataset with nothing
-# drawn and computes one on request. Returns the matrices and their cells
-# (NULL with no embedding), as .cells_of() takes them.
+# drawn and computes one on request. Returns the matrices, the keys of the
+# tables and their cells (NULL with no embedding), as .cells_of() takes them.
 .resolve_embeddings <- function(embeddings) {
   if (is.null(embeddings)) {
-    return(list(matrices = list(), cells = NULL))
+    return(list(matrices = list(), tables = character(), cells = NULL))
   }
   if (!is.list(embeddings) || is.object(embeddings) || is.data.frame(embeddings)) {
     .abort(
@@ -21,7 +26,7 @@
     )
   }
   if (length(embeddings) == 0L) {
-    return(list(matrices = list(), cells = NULL))
+    return(list(matrices = list(), tables = character(), cells = NULL))
   }
   ids <- names(embeddings)
   if (is.null(ids) || anyNA(ids) || any(!nzchar(ids))) {
@@ -49,7 +54,10 @@
     }
     matrices[[id]] <- matrix
   }
-  list(matrices = matrices, cells = .cells(n_cells, paste0("embedding '", first, "'")))
+  tables <- Filter(function(id) is.data.frame(embeddings[[id]]) && !.positional_column_names(names(embeddings[[id]])), ids)
+  # Each column of a table is an array of its obsm group: a name a store can hold, not its index's, once in any case.
+  for (id in tables) .validate_frame_columns(embeddings[[id]], paste0("Embedding '", id, "' column"))
+  list(matrices = matrices, tables = as.character(tables), cells = .cells(n_cells, paste0("embedding '", first, "'")))
 }
 
 # --- The cells ----------------------------------------------------------------

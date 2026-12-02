@@ -249,6 +249,7 @@
   # --- obsm: the embeddings -------------------------------------------------
   resolved <- .resolve_embeddings(components$embeddings)
   matrices <- resolved$matrices
+  tables <- resolved$tables
   obs <- components[["obs"]]
   if (!is.null(obs) && !is.data.frame(obs)) {
     .abort("obs must be a data.frame with one row per cell.")
@@ -391,7 +392,8 @@
 
   # --- uns['cellucid'] ------------------------------------------------------
   defaults <- .resolve_defaults(
-    matrices = matrices,
+    # A table (fates) is a field per column, never an embedding the file opens on or its latent space.
+    matrices = matrices[setdiff(names(matrices), tables)],
     obs = obs,
     vectors = vectors,
     embedding_defaults = components$embedding_defaults,
@@ -419,7 +421,7 @@
   uns <- c(list(title = .uns_string(dataset_name), cellucid = cellucid), .written_obs_colors(components$obs_colors, obs))
 
   shared <- list(
-    obs = obs, obs_index = obs_index, matrices = matrices, vectors = vectors,
+    obs = obs, obs_index = obs_index, matrices = matrices, tables = tables, vectors = vectors,
     graph = graph, uns = uns
   )
   write <- if (multimodal) {
@@ -563,7 +565,7 @@
 # them. `obs`, `obsm` and the graph are the shared cells' (the root of an
 # AnnData), or none (a MuData modality, whose cells' annotations are the
 # root's).
-.write_anndata_group <- function(store, prefix, space, obs, obs_index, matrices, vectors, graph, uns) {
+.write_anndata_group <- function(store, prefix, space, obs, obs_index, matrices, tables, vectors, graph, uns) {
   key <- function(...) .zarr_key(prefix, ...)
   if (!is.null(space$expression)) {
     .expression_put(store, key("X"), space$expression, space$dtype)
@@ -572,7 +574,7 @@
   .ad_dataframe(store, key("var"), space$var, space$index, "var")
   .ad_dict(store, key("obsm"))
   for (name in names(matrices)) {
-    .ad_dense(store, key("obsm", name), matrices[[name]])
+    .ad_obsm(store, key("obsm", name), matrices[[name]], name %in% tables, obs_index)
   }
   for (name in names(vectors$arrays)) {
     .ad_dense(store, key("obsm", name), vectors$arrays[[name]])
@@ -594,6 +596,20 @@
   .ad_dict(store, key("varp"))
   .ad_dict(store, key("layers"))
   .ad_uns_value(store, key("uns"), uns)
+  invisible(NULL)
+}
+
+# One embedding of obsm: a float32 array, or a table (`table`) as a data
+# frame of its columns by their names, indexed by the cells (`index`, in the
+# store's order), each column float32 as an embedding's values are.
+.ad_obsm <- function(store, path, matrix, table, index) {
+  if (!table) return(.ad_dense(store, path, matrix))
+  columns <- colnames(matrix)
+  .zarr_group(store, path, .encoding("dataframe", "0.2.0", `_index` = "_index", `column-order` = I(columns)))
+  .ad_string_array(store, .zarr_key(path, "_index"), index, .chunk_elements_cell)
+  for (at in seq_along(columns)) {
+    .ad_numeric_array(store, .zarr_key(path, columns[[at]]), unname(matrix[, at]), "<f4", .chunk_elements_cell)
+  }
   invisible(NULL)
 }
 
@@ -640,7 +656,7 @@
   .write_anndata_group(
     store, "", space,
     obs = shared$obs, obs_index = shared$obs_index,
-    matrices = shared$matrices, vectors = shared$vectors,
+    matrices = shared$matrices, tables = shared$tables, vectors = shared$vectors,
     graph = shared$graph, uns = shared$uns
   )
 }

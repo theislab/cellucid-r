@@ -37,12 +37,35 @@
 # | obsp                      | graphs$<key> (a Graph)                   | colPair(x, "<key>")                     |
 # | uns                       | misc$<key>                               | metadata(x)$<key>                       |
 # | uns.decomposition         | misc$<key>, the reduction's stdev        | metadata(x)$<key>, attr "percentVar"    |
+# | obsm.table (a frame)      | reductions$<name>, its columns' names in | reducedDim(x, "<name>"), colnames the   |
+# |                           | the reduction's misc$columns             | frame's columns                         |
+# | varm.table (a frame)      | misc$<key>, genes x columns, dimnames    | rowData's matrix column <key>           |
+# | uns.cell                  | misc$<key>: the cell's row, from 0       | metadata(x)$<key>                       |
+# | uns.cells                 | misc$<key>: the cells' names             | metadata(x)$<key>                       |
 #
 # A reduction is named as each package names its own: Seurat's in lower case
 # (X_pca is pca, X_umap umap), a SingleCellExperiment's as scater names them
-# (X_pca is PCA, X_umap UMAP, X_tsne TSNE: inst/reduced_dim_names.json, which
-# R/dataset-from.R reads them back by); any other key is its name without
-# X_. Loadings are the rows of the genes a method used (a gene it did not use
+# (X_pca is PCA, X_umap UMAP, X_tsne TSNE, X_diffmap DiffusionMap:
+# inst/reduced_dim_names.json, which R/dataset-from.R reads them back by); any
+# other key is its name without X_. A key without X_ (DM_EigenVectors) is read
+# back under itself by the object's record of what an apply wrote
+# (.recorded_reduction_keys). Seurat names an embedding's columns by its key
+# (DM_1, DM_2), so a frame's own column names go in the reduction's misc,
+# where R/dataset-from.R and the web app read them back as a frame's.
+#
+# A cell (uns.cell, scanpy's iroot) is written as its row among the object's
+# cells counted from 0, scanpy's value, which travels back into an AnnData
+# through cellucid_prepare() unchanged (its rows are the object's); cells
+# (uns.cells, Palantir's waypoints) as the object's names of them. A session
+# names cells by original position, and the object holds them in that order
+# (an object in a stored order is refused first), so the row is the position.
+#
+# A graph of groups and each group's size (uns.abstraction, uns.sizes: a
+# structure that follows its labeling) is written only where the grouping
+# column, as this apply leaves the object, holds the categories the result
+# was computed by, in order, a category the session renames counting as itself
+# (.computed_follow; the web app's followLabelings, by the one rule its PAGA
+# overlay draws by). Loadings are the rows of the genes a method used (a gene it did not use
 # holds zeros, and is not a row), as RunPCA and runPCA keep them; stdev is
 # the square root of each component's variance, percentVar 100 times its
 # share of the variance. A SummarizedExperiment holds cell columns, gene
@@ -87,17 +110,24 @@
 
 .computed_state <- new.env(parent = emptyenv())
 
+# The version of inst/computed_structures.json this package reads: each
+# structure with its own form (a slot takes several) and follows.
+.computed_structures_schema <- 3L
+
 # What each kind of computed element is (inst/computed_structures.json, the
-# web app's STRUCTURES): for each structure its slot, the form and axis of
-# that slot, its encoding (anndata's own encoding-type), what a cell outside
-# the scope holds, what a gene the method did not use holds and the
-# structure it is written with.
+# web app's STRUCTURES): for each structure its slot, the form it takes
+# there (a slot takes several: obsm an array or a frame, uns a value, a cell
+# or cells) and the axis of that slot, its encoding (anndata's own
+# encoding-type), what a cell outside the scope holds, what a gene the
+# method did not use holds, the structure it is written with, and what its
+# values are by besides its rows (follows: "labeling", the categories of
+# the grouping its result read).
 .computed_structures <- function() {
   if (is.null(.computed_state$structures)) {
     path <- system.file("computed_structures.json", package = "cellucid", mustWork = TRUE)
     document <- jsonlite::read_json(path, simplifyVector = FALSE)
-    if (!identical(document$schema, 2L) || !is.list(document$structures)) {
-      .abort("computed_structures.json is not the structure table this version reads (schema 2); update the package.")
+    if (!identical(document$schema, .computed_structures_schema) || !is.list(document$structures)) {
+      .abort("computed_structures.json is not the structure table this version reads (schema ", .computed_structures_schema, "); update the package.")
     }
     .computed_state$structures <- document
   }
@@ -110,7 +140,8 @@
 # another pair is one this version does not write.
 .computed_writers <- c(
   `column/cells` = "column", `column/genes` = "column", `array/cells` = "rows", `array/genes` = "rows",
-  `sparse/cells` = "graph", `value/` = "record"
+  `frame/cells` = "frame", `frame/genes` = "frame", `sparse/cells` = "graph", `value/` = "record",
+  `cell/` = "cell", `cells/` = "cells"
 )
 
 .computed_structure <- function(structure) {
@@ -142,10 +173,10 @@
 .computed_owned_note <- function(words) {
   paste0("An earlier apply wrote ", words, " from another computation; overwrite replaces it.")
 }
-.computed_no_place_note <- function(slot, kind) {
-  what <- switch(slot, obsm = "embedding", obsp = "neighbor graph", varm = "loadings", "genes")
+.computed_no_place_note <- function(slot, kind, structure = NULL) {
+  what <- switch(slot, obsm = "embedding", obsp = "neighbor graph", varm = if (identical(structure, "varm.loadings")) "loadings" else "genes", "genes")
   paste0("A ", kind, " holds no ", what, ": apply the session to a Seurat object or a SingleCellExperiment to write ",
-         if (identical(slot, "varm")) "them" else "it", ".")
+         if (identical(what, "loadings")) "them" else "it", ".")
 }
 .computed_no_modality_note <- function(words, modality) {
   paste0(words, " is an element of the modality '", modality, "', which this object does not have; ",
@@ -284,13 +315,25 @@ cellucid_computed_applied <- function(data) {
       # The key the viewer reads a reduction under (R/dataset-from.R) is the element's too, for the default modality.
       read_as <- if (is.null(modality) || identical(modality, modalities$default)) key
       names <- .object_reduction_names(data)
-      list(at = "reduction", name = name, names = names, read_as = read_as, read_keys = .reduction_obsm_keys(names, reductions),
-           assay = modality %||% modalities$default, words = function(held) paste0("obsm['", .reduction_obsm_keys(held, reductions), "']"))
+      recorded <- .recorded_reduction_keys(data, reductions)
+      list(at = "reduction", name = name, names = names, read_as = read_as, read_keys = .reduction_obsm_keys(names, reductions, recorded),
+           assay = modality %||% modalities$default,
+           words = function(held) paste0("obsm['", .reduction_obsm_keys(held, reductions, recorded), "']"))
     },
     varm = {
-      if (!holds_reductions) return(list(reason = .computed_no_place_note(slot, kind_words)))
       frame <- .object_feature_frame(data, modality %||% modalities$default %||% "")
-      if (is.null(latent) || !is.null(latent$reason) || is.null(frame)) return(list(reason = .computed_no_place_note(slot, kind_words)))
+      if (identical(.computed_structure(element$structure)$form, "frame")) {
+        # A table by gene: a matrix column of rowData, or (Seurat's feature metadata holds no matrix) misc.
+        if (is.null(frame)) return(list(reason = .computed_no_place_note(slot, kind_words, element$structure)))
+        if (identical(kind, "seurat")) {
+          return(list(at = "record", name = suffixed(key), names = .object_uns_keys(data), frame = frame,
+                      words = function(held) paste0("uns['", held, "']")))
+        }
+        return(list(at = "feature", name = key, names = frame$columns, frame = frame,
+                    words = function(held) .computed_element_words("varm", held, modality)))
+      }
+      if (!holds_reductions) return(list(reason = .computed_no_place_note(slot, kind_words, element$structure)))
+      if (is.null(latent) || !is.null(latent$reason) || is.null(frame)) return(list(reason = .computed_no_place_note(slot, kind_words, element$structure)))
       list(at = "loadings", name = latent$name, frame = frame, words = function(held) words)
     },
     obsp = {
@@ -416,6 +459,50 @@ cellucid_computed_applied <- function(data) {
   }
 }
 
+# A data frame of numbers as a matrix over `n` rows whose columns are named
+# as the frame's (cells, NaN outside the scope; or genes, `cells` NULL).
+.computed_frame <- function(element, cells, n, what) {
+  literals <- element$literals
+  shape <- as.integer(unlist(literals$shape))
+  columns <- as.character(unlist(literals$columns))
+  .computed_frame_columns(columns, shape[[2L]], what)
+  values <- .computed_rows(element, cells, n, what)
+  colnames(values) <- columns
+  values
+}
+
+# A frame's column names, checked as a frame's columns are where they are
+# kept: one each, each a name a store can hold, none the index's, none twice
+# in another letter case. A session file made elsewhere is refused here, as
+# its defect: nothing is renamed.
+.computed_frame_columns <- function(columns, width, what) {
+  if (length(columns) != width) .abort("This session's ", what, " names ", length(columns), " of its ", width, " ", .plural(width, "column"), ".")
+  label <- paste0("This session's ", what, ": a column")
+  for (column in columns) .validate_element_key(column, label)
+  if ("_index" %in% columns) .abort(label, " is named '_index', the name of its index.")
+  .require_distinct_element_keys(columns, paste0("This session's ", what, ": a column"))
+  invisible(columns)
+}
+
+# A cell (its original position) as its row among the object's `n` cells,
+# from 0, as scanpy's iroot is.
+.computed_cell <- function(element, n, what) {
+  position <- element$literals$cell
+  if (!is.numeric(position) || length(position) != 1L || is.na(position) || position < 0 || position != round(position)) {
+    .abort("This session's ", what, " names no cell.")
+  }
+  if (position >= n) .abort("This session's ", what, " names a cell the object does not have.")
+  as.integer(position)
+}
+
+# Cells (their original positions) as the object's names of them.
+.computed_cells <- function(element, names, what) {
+  positions <- as.double(as.vector(element$parts$values))
+  outside <- sum(positions >= length(names))
+  if (outside > 0L) .abort("This session's ", what, " names ", outside, " ", .plural(outside, "cell"), " the object does not have.")
+  as.character(names[positions + 1])
+}
+
 # A cells x cells matrix over every cell (dgCMatrix): a cell outside the
 # scope has an empty row and an empty column.
 .computed_graph <- function(element, cells, n, what) {
@@ -460,15 +547,27 @@ cellucid_computed_applied <- function(data) {
 }
 
 # The value an element is written as at `place`: a cell column, a gene
-# column (named by the frame's genes), an embedding, loadings (the rows of
-# the genes the method used, named), a graph, a record.
-.computed_value <- function(element, values, cells, place, n, what) {
+# column (named by the frame's genes), an embedding, a table of the cells
+# (its columns named) or of the genes (named by gene), loadings (the rows of
+# the genes the method used, named), a graph, a record, a cell's row, cells'
+# names. `object_cells`: the object's cell names.
+.computed_value <- function(element, values, cells, place, object_cells, what) {
+  n <- length(object_cells)
   switch(.computed_writer_of(element$structure),
     column = if (identical(place$at, "feature")) {
       .computed_column(values, NULL, length(place$frame$rows), what)
     } else {
       .computed_column(values, cells, n, what)
     },
+    frame = if (identical(.computed_structure(element$structure)$axis, "genes")) {
+      table <- .computed_frame(values, NULL, length(place$frame$rows), what)
+      rownames(table) <- place$frame$rows
+      table
+    } else {
+      .computed_frame(values, cells, n, what)
+    },
+    cell = .computed_cell(values, n, what),
+    cells = .computed_cells(values, object_cells, what),
     rows = if (identical(place$at, "loadings")) {
       loadings <- .computed_rows(values, NULL, length(place$frame$rows), what)
       rownames(loadings) <- place$frame$rows
@@ -483,23 +582,20 @@ cellucid_computed_applied <- function(data) {
 
 # --- The plan -------------------------------------------------------------------------
 
-# One row an element of every computed result a step mounts, in the value's
-# order, and what applying them writes: list(rows, writes, record).
-# `writes`: each list(element, place, value, status) on the object's rows;
-# `record`: what the object's cellucid$computed becomes, or NULL when it
-# stays as it is.
-.computed_plan <- function(value, data, carried, overwrite) {
+# Each element of every computed result a step mounts, in the value's order,
+# with its status and note decided on its own, then by the `with` rule over
+# its result's, and the value it is written as when it is written: a list,
+# one list(result, entries) a result, each entry list(element, words, name,
+# place, status, note, value). The `follows` rule needs the labels plan, and
+# is decided after it (.computed_follow), and the rows last (.computed_plan_rows).
+.computed_decide <- function(value, data, carried, overwrite) {
   earlier <- cellucid_computed_applied(data)
   owner <- list()
   for (entry in earlier) for (name in unlist(entry$keys)) owner[[name]] <- entry$id
-  n <- length(.object_cells(data))
-  rows <- list()
-  writes <- list()
-  wrote <- list()
-  for (result in value$results) {
+  object_cells <- .object_cells(data)
+  lapply(value$results, function(result) {
     held_result <- carried[[result$id]]
     has_values <- !is.null(held_result) && !is.null(held_result$elements)
-    per_row <- result$recipe$scope$n
     structures <- vapply(result$elements, function(element) element$structure, "")
     latent_at <- match("obsm.latent", structures)
     latent_place <- if (!is.na(latent_at)) .computed_place(data, result$elements[[latent_at]])
@@ -546,17 +642,158 @@ cellucid_computed_applied <- function(data) {
         decided[[at]]$note <- .computed_with_note(latent[[1L]]$words)
       }
     }
-    for (entry in decided) {
+    # The value of each element written, made once (a frame's columns checked as the session's defect).
+    for (at in seq_along(decided)) {
+      entry <- decided[[at]]
+      if (!entry$status %in% c("write", "replace")) next
+      values <- held_result$elements[[entry$name]]
+      if (is.null(values)) .abort("This session carries the computed result ", substr(result$id, 1L, 12L), "... without its ", entry$words, ".")
+      decided[[at]]$value <- .computed_value(entry$element, values, held_result$cells, entry$place, object_cells, entry$words)
+    }
+    list(result = result, entries = decided)
+  })
+}
+
+# The written elements of a decided plan that are cell columns: what the
+# rest of the step (its labels) is planned against.
+.computed_obs_writes <- function(decided) {
+  writes <- list()
+  for (each in decided) for (entry in each$entries) {
+    if (entry$status %in% c("write", "replace") && identical(entry$place$at, "obs")) {
+      writes[[length(writes) + 1L]] <- list(element = entry$element, place = entry$place, value = entry$value, status = entry$status)
+    }
+  }
+  writes
+}
+
+# The `follows` rule: an element by the categories of the labeling its
+# result read (a structure whose follows is "labeling": a graph of groups,
+# each group's size) is written only where that column, as this apply leaves
+# the object, holds exactly the categories the element records (about's
+# groups and categories), in order, a category the session renames counting as
+# itself: in this apply, or in an earlier one, whose label the column holds
+# now (labels$restored). Otherwise it is not applied, with why: the grouping is a computed
+# column this apply does not write, the object has no such column, or its
+# categories are others (merged, added, dropped, reordered, another column
+# under the key). An element the object holds already (unchanged) stays as
+# it is. A modality's element is by its modality's column (<key>_<modality>
+# in the object's one cell frame), which an apply never relabels: held to its
+# categories as computed or stored.
+# `planned`: the object with the computed cell columns written; `labels`:
+# the labels plan over it (.apply_plan_labels).
+.computed_follow <- function(decided, planned, labels) {
+  entries <- unlist(lapply(decided, function(each) each$entries), recursive = FALSE)
+  grouping_of <- function(key, modality) {
+    Filter(function(entry) identical(entry$element$slot, "obs") && identical(entry$element$key, key) && identical(entry$element$modality, modality), entries)
+  }
+  present <- .object_column_names(planned)
+  table <- .object_cell_table(planned)
+  renamed_to <- stats::setNames(names(labels$rename), unname(labels$rename))
+  for (r in seq_along(decided)) for (at in seq_along(decided[[r]]$entries)) {
+    entry <- decided[[r]]$entries[[at]]
+    element <- entry$element
+    if (!identical(.computed_structure(element$structure)$follows, "labeling") || !entry$status %in% c("write", "replace")) next
+    groups <- element$about$groups
+    recorded <- element$about$categories
+    if (!.is_json_string(groups) || !is.list(recorded) && !is.character(recorded)) {
+      .abort("This session's ", entry$words, " is by the categories of a labeling, and does not say which (its about's groups and categories).")
+    }
+    recorded <- vapply(recorded, .category_label, "", USE.NAMES = FALSE)
+    modality <- element$modality
+    words <- .computed_element_words("obs", groups, modality)
+    grouping <- grouping_of(groups, modality)
+    note <- NULL
+    if (length(grouping) > 0L && identical(grouping[[1L]]$status, "not-applied")) {
+      note <- .computed_grouping_not_applied_note(words)
+    } else if (!is.null(modality)) {
+      # The modality's column, as this apply writes it or as stored, holds the categories recorded, in order.
+      column <- paste0(groups, "_", modality)
+      note <- if (!column %in% present) {
+        .computed_grouping_absent_note(words)
+      } else {
+        .computed_unaligned_note(element$key, groups, length(recorded), recorded, .computed_category_labels(table[[column]]))
+      }
+    } else {
+      # The column under the key once the apply's renames are made: renamed to it, or kept under it.
+      source <- if (groups %in% names(renamed_to)) {
+        renamed_to[[groups]]
+      } else if (groups %in% names(labels$rename) || !groups %in% present) {
+        NULL
+      } else {
+        groups
+      }
+      if (is.null(source)) {
+        note <- .computed_grouping_absent_note(words)
+      } else {
+        held <- .computed_category_labels(table[[source]])
+        if (is.null(held)) {
+          note <- .computed_unaligned_note(element$key, groups, length(recorded), NULL, NULL)
+        } else {
+          # A category renamed counts as itself (one an earlier apply of the session renamed is the one it was renamed
+          # from); categories merged by the apply are fewer, and say so.
+          earlier <- labels$restored[[source]]
+          if (!is.null(earlier)) held <- ifelse(held %in% names(earlier), unname(earlier[held]), held)
+          relabeled <- .computed_category_labels(labels$replaced[[source]])
+          if (!is.null(relabeled) && length(relabeled) != length(held)) held <- relabeled
+          note <- .computed_unaligned_note(element$key, groups, length(recorded), recorded, held)
+        }
+      }
+    }
+    if (!is.null(note)) {
+      decided[[r]]$entries[[at]]$status <- "not-applied"
+      decided[[r]]$entries[[at]]$note <- note
+    }
+  }
+  decided
+}
+
+# A column's categories as text, in order, as the viewer shows them; NULL
+# for a column of numbers.
+.computed_category_labels <- function(values) {
+  if (is.null(values)) return(NULL)
+  labels <- .apply_labels_of(values)
+  if (is.null(labels)) return(NULL)
+  vapply(as.list(labels), .category_label, "", USE.NAMES = FALSE)
+}
+
+.computed_grouping_not_applied_note <- function(words) paste0("Computed by the groups of ", words, ", which is not applied.")
+.computed_grouping_absent_note <- function(words) paste0("Computed by the groups of ", words, ", which this object does not have.")
+
+# Why a graph of groups is not by the categories a column holds now (the
+# web app's pagaAligned, data/anndata/paga-record.js), or NULL when it is.
+# `categories`: the column's, NULL when it holds no categories.
+.computed_unaligned_note <- function(key, groups, n, recorded, categories) {
+  column <- paste0("obs['", groups, "']")
+  if (is.null(categories)) return(paste0("uns['", key, "'] is by the groups of ", column, ", which this dataset does not hold as categories."))
+  if (length(recorded) != length(categories)) {
+    return(paste0("Computed by the ", .format_count(length(recorded)), " ", .plural(length(recorded), "group"), " ", column,
+                  " had; it now has ", length(categories), ". Compute PAGA again on it."))
+  }
+  if (identical(recorded, categories)) return(NULL)
+  paste0("Computed by the groups ", column, " had; its categories changed since. Compute PAGA again on it.")
+}
+
+# The rows of a decided plan, the elements it writes and what the object's
+# record of computed results becomes: list(rows, writes, record).
+# `writes`: each list(element, place, value, status) on the object's rows;
+# `record`: what the object's cellucid$computed becomes, or NULL when it
+# stays as it is.
+.computed_plan_rows <- function(decided, data) {
+  earlier <- cellucid_computed_applied(data)
+  rows <- list()
+  writes <- list()
+  wrote <- list()
+  for (each in decided) {
+    result <- each$result
+    per_row <- result$recipe$scope$n
+    for (entry in each$entries) {
       element <- entry$element
       on_axis <- !is.null(.computed_structure(element$structure)$axis)
       rows[[length(rows) + 1L]] <- .apply_row("computed", "computed", entry$name, entry$status,
                                               cells = if (on_axis && is.numeric(per_row)) as.integer(per_row) else NA_integer_,
                                               note = entry$note)
       if (!entry$status %in% c("write", "replace")) next
-      values <- held_result$elements[[entry$name]]
-      if (is.null(values)) .abort("This session carries the computed result ", substr(result$id, 1L, 12L), "... without its ", entry$words, ".")
-      made <- .computed_value(element, values, held_result$cells, entry$place, n, entry$words)
-      writes[[length(writes) + 1L]] <- list(element = element, place = entry$place, value = made, status = entry$status)
+      writes[[length(writes) + 1L]] <- list(element = element, place = entry$place, value = entry$value, status = entry$status)
       record <- wrote[[result$id]] %||% list(method = result$method, recipe = result$recipe, keys = character())
       record$keys <- c(record$keys, entry$name)
       wrote[[result$id]] <- record
@@ -580,9 +817,6 @@ cellucid_computed_applied <- function(data) {
   for (id in names(wrote)) entries[[length(entries) + 1L]] <- c(list(id = id), wrote[[id]])
   list(rows = rows, writes = writes, record = entries)
 }
-
-# The cell-column writes of a plan (what the rest of the step is planned against).
-.computed_obs_writes <- function(writes) Filter(function(write) identical(write$place$at, "obs"), writes)
 
 # --- Writing ------------------------------------------------------------------------
 
@@ -649,11 +883,15 @@ cellucid_computed_applied <- function(data) {
     SingleCellExperiment::reducedDim(data, place$name) <- value
     return(data)
   }
-  # Seurat names a reduction's columns by its key, letters and digits then "_".
+  # Seurat names a reduction's columns by its key, letters and digits then
+  # "_"; a frame's own column names are kept in the reduction's misc.
+  columns <- colnames(value)
   prefix <- paste0(gsub("[^[:alnum:]]", "", place$name), "_")
   colnames(value) <- paste0(prefix, seq_len(ncol(value)))
   reductions <- methods::slot(data, "reductions")
-  reductions[[place$name]] <- suppressWarnings(SeuratObject::CreateDimReducObject(embeddings = value, key = prefix, assay = place$assay))
+  reductions[[place$name]] <- suppressWarnings(SeuratObject::CreateDimReducObject(
+    embeddings = value, key = prefix, assay = place$assay, misc = if (is.null(columns)) list() else list(columns = columns)
+  ))
   methods::slot(data, "reductions") <- reductions
   data
 }
@@ -744,6 +982,26 @@ cellucid_computed_applied <- function(data) {
   if (!is.null(mapping$highlyVariable) && mapping$highlyVariable %in% made$genes) mapping["highlyVariable"] <- list(NULL)
   mapping$vectorFields <- Filter(function(binding) !binding$key %in% made$obsm && !own(binding$embedding), mapping$vectorFields)
   mapping
+}
+
+# The obsm elements the results of a "computed" value present, as entries of
+# the obsm column name rule (R/obsm-fields.R), by the name the viewer gives
+# them: an array's width and a frame's columns, as each element's about
+# says.
+.computed_obsm_entries <- function(value) {
+  entries <- list()
+  for (result in value$results) for (element in result$elements) {
+    if (!identical(element$slot, "obsm")) next
+    about <- element$about
+    key <- .computed_page_key(element)
+    entries[[length(entries) + 1L]] <- if (!is.null(about$columns)) {
+      list(key = key, kind = "frame", columns = as.character(unlist(about$columns)))
+    } else {
+      shape <- as.integer(unlist(about$shape))
+      list(key = key, kind = "array", width = if (length(shape) >= 2L) shape[[2L]] else if (length(shape) == 1L) 1L else 0L)
+    }
+  }
+  entries
 }
 
 # The cell columns the results of a "computed" value present, by the name

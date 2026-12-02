@@ -9,7 +9,7 @@ cellucid_compute_price(viewer, method, cells = "all", options)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
-\item{method}{A method, by its id. One of \code{"qc-metrics"}, \code{"qc-flags"}, \code{"highly-variable-genes"}, \code{"pca"}, \code{"neighbors"}, \code{"umap"}, \code{"leiden"}. Required.}
+\item{method}{A method, by its id. One of \code{"qc-metrics"}, \code{"qc-flags"}, \code{"highly-variable-genes"}, \code{"pca"}, \code{"neighbors"}, \code{"umap"}, \code{"diffmap"}, \code{"palantir-diffmap"}, \code{"leiden"}, \code{"dpt"}, \code{"paga"}, \code{"palantir"}, \code{"gene-trends"}. Required.}
 \item{cells}{Either text; or a named list. Default \code{"all"}, the viewer's own. \describe{\item{\code{categories}}{A vector or list of text (at least 1 character) (at least 1 item, each once). Required.}\item{\code{field}}{Text (at least 1 character). Required.}}}
 \item{options}{The method's options that are not at their default, each by its name and value. A vector or list of a named list. Left out unless given (the viewer then chooses as its own control does).}
 }

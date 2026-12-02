@@ -9,7 +9,7 @@ cellucid_analysis_open(viewer, analysis, window = FALSE)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
-\item{analysis}{The analysis: markers (marker genes), differential (differential expression), dotplot, signature (gene signature), composition, quick, detailed, correlation. Or a row of Compute: prepare (prepare), neighbors (neighbors and embeddings), clustering (clustering), computed (what was computed). One of \code{"markers"}, \code{"differential"}, \code{"dotplot"}, \code{"signature"}, \code{"composition"}, \code{"quick"}, \code{"detailed"}, \code{"correlation"}, \code{"prepare"}, \code{"neighbors"}, \code{"clustering"}, \code{"computed"}. Required.}
+\item{analysis}{The analysis: markers (marker genes), differential (differential expression), dotplot, signature (gene signature), composition, quick, detailed, correlation. Or a row of Compute: prepare (prepare), neighbors (neighbors and embeddings), clustering (clustering), trajectory (trajectory), computed (what was computed). One of \code{"markers"}, \code{"differential"}, \code{"dotplot"}, \code{"signature"}, \code{"composition"}, \code{"quick"}, \code{"detailed"}, \code{"correlation"}, \code{"prepare"}, \code{"neighbors"}, \code{"clustering"}, \code{"trajectory"}, \code{"computed"}. Required.}
 \item{window}{Open it in a new floating window. \code{TRUE} or \code{FALSE}. Default \code{FALSE}, the viewer's own.}
 }
 \value{

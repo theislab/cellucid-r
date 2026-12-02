@@ -12,6 +12,8 @@ cellucid_compute_umap(
   gamma = 1,
   graph = NULL,
   if_exists = "replace",
+  init_paga = NULL,
+  init_pos = "pca",
   key_added = NULL,
   maxiter = 300,
   min_dist = 0.5,
@@ -29,13 +31,15 @@ cellucid_compute_umap(
 \item{gamma}{How strongly cells that are not neighbors are pushed apart. Larger values separate groups more. A number (at least 0). Default \code{1}, the viewer's own.}
 \item{graph}{The obsp graph (null: the mapped one). Text or \code{NULL} (at least 1 character). Default \code{NULL}, the viewer's own.}
 \item{if_exists}{What happens when an earlier computed result has the name. Replace it: the earlier one leaves with this step, and Undo brings it back. Keep both: this one gets the next free number (leiden_2). One of \code{"replace"}, \code{"keep"}. Default \code{"replace"}, the viewer's own.}
+\item{init_paga}{A PAGA as uns/<key> (null: the newest computed, else the file's uns paga), never computed first: compute PAGA by the groups you mean, then start from it. Text or \code{NULL}. Default \code{NULL}, the viewer's own.}
+\item{init_pos}{Where the layout starts: "pca", the latent space's principal components; "spectral", the graph's spectral layout; "paga", each cell near its group in a PAGA result (init_paga). One of \code{"pca"}, \code{"spectral"}, \code{"paga"}. Default \code{"pca"}, the viewer's own.}
 \item{key_added}{The name the result is written under. For a method scanpy names with key_added (neighbors, Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics, QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the file stores is never replaced: the usual name then gets a number, every key of the result together (leiden_2, total_counts_2), and a name you typed is refused with one that is free. Text or \code{NULL} (at least 1 character). Default \code{NULL}, the viewer's own.}
 \item{maxiter}{How many passes the layout is refined for. More passes take longer in proportion and change a settled layout little. A whole number (at least 1). Default \code{300}, the viewer's own.}
 \item{min_dist}{How tightly neighbors are packed. Smaller values draw dense, separate clumps; larger values spread the cells evenly and keep the broad shape. A number (at least 0). Default \code{0.5}, the viewer's own.}
 \item{n_components}{A layout in two or in three dimensions. Each is a result of its own (X_umap, X_umap_3d), so a view can show either. One of \code{2}, \code{3}. Default \code{2}, the viewer's own.}
 \item{negative_sample_rate}{How many cells drawn at random push a cell away each time one of its neighbors pulls it. More takes longer in proportion. A whole number (at least 1). Default \code{5}, the viewer's own.}
 \item{random_state}{The seed of its random draws. The same seed gives the same result in every browser and on any number of cores; another seed gives another result of the same kind. A whole number (at least 0, at most 4294967295). Default \code{0}, the viewer's own.}
-\item{show}{Show the result in the view in focus once it is computed: color by the new field, show the new embedding, draw the new graph. If you do something else in the view meanwhile, the result is added without being shown, and its notification and its row in Computed offer Show. Without it the result is added to the dataset and nothing shown changes. \code{TRUE} or \code{FALSE}. Default \code{FALSE}, the viewer's own.}
+\item{show}{Show the result in the view in focus once it is computed: color by the new field (a result's first, where it writes several), show the new embedding, draw the new graph. If you do something else in the view meanwhile, the result is added without being shown, and its notification and its row in Computed offer Show. Without it the result is added to the dataset and nothing shown changes. \code{TRUE} or \code{FALSE}. Default \code{FALSE}, the viewer's own.}
 \item{spread}{The scale of the layout. With the minimum distance it sets how clumped the cells are drawn. A number (more than 0). Default \code{1}, the viewer's own.}
 }
 \value{

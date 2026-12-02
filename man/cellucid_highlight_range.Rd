@@ -9,7 +9,7 @@ cellucid_highlight_range(viewer, field, min, max, color, page)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
-\item{field}{A continuous field or a gene, by name. A named list. Required. \describe{\item{\code{key}}{The field or gene name as the app shows it. Text (at least 1 character). Required.}\item{\code{source}}{"obs" for a column of the cells, "var" for a gene. One of \code{"obs"}, \code{"var"}. Required.}}}
+\item{field}{A continuous field or a gene, by name. A named list. Required. \describe{\item{\code{key}}{The field or gene name as the app shows it; a column of an obsm element is X_pca[0] (from 0) or <table>[<column>]. Text (at least 1 character). Required.}\item{\code{source}}{"obs" for a column of the cells, "var" for a gene. One of \code{"obs"}, \code{"var"}. Required.}}}
 \item{min}{The smallest value included. A number. Required.}
 \item{max}{The largest value included. A number. Required.}
 \item{color}{The color of the page the group goes on. With \code{page}, the color of the page made (an existing page must already have it). Without, the page shown when it has this color, else the first page that has it, else a new page of it. Text. Left out unless given (the viewer then chooses as its own control does).}

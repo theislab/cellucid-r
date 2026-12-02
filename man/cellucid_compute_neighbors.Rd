@@ -25,7 +25,7 @@ cellucid_compute_neighbors(
 \item{n_neighbors}{The cell itself counted. A whole number (at least 2). Default \code{15}, the viewer's own.}
 \item{n_pcs}{The latent's first columns (null: all). A whole number or \code{NULL} (at least 1). Default \code{NULL}, the viewer's own.}
 \item{random_state}{The seed of its random draws. The same seed gives the same result in every browser and on any number of cores; another seed gives another result of the same kind. A whole number (at least 0, at most 4294967295). Default \code{0}, the viewer's own.}
-\item{show}{Show the result in the view in focus once it is computed: color by the new field, show the new embedding, draw the new graph. If you do something else in the view meanwhile, the result is added without being shown, and its notification and its row in Computed offer Show. Without it the result is added to the dataset and nothing shown changes. \code{TRUE} or \code{FALSE}. Default \code{FALSE}, the viewer's own.}
+\item{show}{Show the result in the view in focus once it is computed: color by the new field (a result's first, where it writes several), show the new embedding, draw the new graph. If you do something else in the view meanwhile, the result is added without being shown, and its notification and its row in Computed offer Show. Without it the result is added to the dataset and nothing shown changes. \code{TRUE} or \code{FALSE}. Default \code{FALSE}, the viewer's own.}
 \item{use_rep}{The obsm latent space (null: the mapped one, else the best ranked). Text or \code{NULL} (at least 1 character). Default \code{NULL}, the viewer's own.}
 }
 \value{

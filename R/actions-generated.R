@@ -513,6 +513,49 @@ cellucid_compute_cancel <- function(viewer, run = NULL) {
   .act(viewer, "compute.cancel", params, "cellucid_compute_cancel()")
 }
 
+# compute.diffmap: Compute diffusion map
+cellucid_compute_diffmap <- function(viewer, cells = "all", graph = NULL, if_exists = "replace", key_added = NULL, n_comps = 15, random_state = 0, show = FALSE) {
+  params <- list()
+  if (!missing(cells)) params["cells"] <- list(cells)
+  if (!missing(graph)) params["graph"] <- list(graph)
+  if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
+  if (!missing(key_added)) params["key_added"] <- list(key_added)
+  if (!missing(n_comps)) params["n_comps"] <- list(n_comps)
+  if (!missing(random_state)) params["random_state"] <- list(random_state)
+  if (!missing(show)) params["show"] <- list(show)
+  .act(viewer, "compute.diffmap", params, "cellucid_compute_diffmap()")
+}
+
+# compute.dpt: Compute DPT
+cellucid_compute_dpt <- function(viewer, cells = "all", diffmap = NULL, graph = NULL, if_exists = "replace", key_added = NULL, n_dcs = 10, root = NULL, show = FALSE) {
+  params <- list()
+  if (!missing(cells)) params["cells"] <- list(cells)
+  if (!missing(diffmap)) params["diffmap"] <- list(diffmap)
+  if (!missing(graph)) params["graph"] <- list(graph)
+  if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
+  if (!missing(key_added)) params["key_added"] <- list(key_added)
+  if (!missing(n_dcs)) params["n_dcs"] <- list(n_dcs)
+  if (!missing(root)) params["root"] <- list(root)
+  if (!missing(show)) params["show"] <- list(show)
+  .act(viewer, "compute.dpt", params, "cellucid_compute_dpt()")
+}
+
+# compute.gene-trends: Compute gene trends
+cellucid_compute_gene_trends <- function(viewer, cells = "all", genes = NULL, if_exists = "replace", key_added = NULL, matrix = NULL, n_bins = 100, pseudotime = NULL, show = FALSE, span = 0.1, use_mask = TRUE) {
+  params <- list()
+  if (!missing(cells)) params["cells"] <- list(cells)
+  if (!missing(genes)) params["genes"] <- list(genes)
+  if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
+  if (!missing(key_added)) params["key_added"] <- list(key_added)
+  if (!missing(matrix)) params["matrix"] <- list(matrix)
+  if (!missing(n_bins)) params["n_bins"] <- list(n_bins)
+  if (!missing(pseudotime)) params["pseudotime"] <- list(pseudotime)
+  if (!missing(show)) params["show"] <- list(show)
+  if (!missing(span)) params["span"] <- list(span)
+  if (!missing(use_mask)) params["use_mask"] <- list(use_mask)
+  .act(viewer, "compute.gene-trends", params, "cellucid_compute_gene_trends()")
+}
+
 # compute.highly-variable-genes: Compute gene selection
 cellucid_compute_highly_variable_genes <- function(viewer, batch_key = NULL, cells = "all", clip = NULL, flavor = "auto", if_exists = "replace", key_added = NULL, matrix = NULL, max_disp = NULL, max_mean = 3, min_cells = 20, min_disp = 0.5, min_mean = 0.0125, n_bins = 20, n_top_genes = 4000, show = FALSE, span = 0.3, theta = 100) {
   params <- list()
@@ -536,7 +579,7 @@ cellucid_compute_highly_variable_genes <- function(viewer, batch_key = NULL, cel
   .act(viewer, "compute.highly-variable-genes", params, "cellucid_compute_highly_variable_genes()")
 }
 
-# compute.leiden: Compute Leiden clusters
+# compute.leiden: Compute Leiden
 cellucid_compute_leiden <- function(viewer, cells = "all", graph = NULL, if_exists = "replace", key_added = NULL, n_iterations = 2, random_state = 0, resolution = 1, show = FALSE) {
   params <- list()
   if (!missing(cells)) params["cells"] <- list(cells)
@@ -568,6 +611,61 @@ cellucid_compute_neighbors <- function(viewer, cells = "all", if_exists = "repla
   if (!missing(show)) params["show"] <- list(show)
   if (!missing(use_rep)) params["use_rep"] <- list(use_rep)
   .act(viewer, "compute.neighbors", params, "cellucid_compute_neighbors()")
+}
+
+# compute.options: List a method's options
+cellucid_compute_options <- function(viewer, method) {
+  if (missing(method)) .missing_action_param("cellucid_compute_options", "method")
+  params <- list(method = method)
+  .act(viewer, "compute.options", params, "cellucid_compute_options()")
+}
+
+# compute.paga: Compute PAGA
+cellucid_compute_paga <- function(viewer, cells = "all", graph = NULL, groups = NULL, if_exists = "replace", key_added = NULL, random_state = 0, show = FALSE) {
+  params <- list()
+  if (!missing(cells)) params["cells"] <- list(cells)
+  if (!missing(graph)) params["graph"] <- list(graph)
+  if (!missing(groups)) params["groups"] <- list(groups)
+  if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
+  if (!missing(key_added)) params["key_added"] <- list(key_added)
+  if (!missing(random_state)) params["random_state"] <- list(random_state)
+  if (!missing(show)) params["show"] <- list(show)
+  .act(viewer, "compute.paga", params, "cellucid_compute_paga()")
+}
+
+# compute.palantir: Compute Palantir
+cellucid_compute_palantir <- function(viewer, cells = "all", diffusion = NULL, if_exists = "replace", key_added = NULL, knn = 30, max_iterations = 25, n_components = 10, num_waypoints = 1200, pca_key = NULL, random_state = 0, root = NULL, show = FALSE, terminal_states = NULL, use_early_cell_as_start = FALSE) {
+  params <- list()
+  if (!missing(cells)) params["cells"] <- list(cells)
+  if (!missing(diffusion)) params["diffusion"] <- list(diffusion)
+  if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
+  if (!missing(key_added)) params["key_added"] <- list(key_added)
+  if (!missing(knn)) params["knn"] <- list(knn)
+  if (!missing(max_iterations)) params["max_iterations"] <- list(max_iterations)
+  if (!missing(n_components)) params["n_components"] <- list(n_components)
+  if (!missing(num_waypoints)) params["num_waypoints"] <- list(num_waypoints)
+  if (!missing(pca_key)) params["pca_key"] <- list(pca_key)
+  if (!missing(random_state)) params["random_state"] <- list(random_state)
+  if (!missing(root)) params["root"] <- list(root)
+  if (!missing(show)) params["show"] <- list(show)
+  if (!missing(terminal_states)) params["terminal_states"] <- list(terminal_states)
+  if (!missing(use_early_cell_as_start)) params["use_early_cell_as_start"] <- list(use_early_cell_as_start)
+  .act(viewer, "compute.palantir", params, "cellucid_compute_palantir()")
+}
+
+# compute.palantir-diffmap: Compute Palantir map
+cellucid_compute_palantir_diffmap <- function(viewer, cells = "all", if_exists = "replace", key_added = NULL, knn = 30, n_components = 10, n_eigs = NULL, pca_key = NULL, random_state = 0, show = FALSE) {
+  params <- list()
+  if (!missing(cells)) params["cells"] <- list(cells)
+  if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
+  if (!missing(key_added)) params["key_added"] <- list(key_added)
+  if (!missing(knn)) params["knn"] <- list(knn)
+  if (!missing(n_components)) params["n_components"] <- list(n_components)
+  if (!missing(n_eigs)) params["n_eigs"] <- list(n_eigs)
+  if (!missing(pca_key)) params["pca_key"] <- list(pca_key)
+  if (!missing(random_state)) params["random_state"] <- list(random_state)
+  if (!missing(show)) params["show"] <- list(show)
+  .act(viewer, "compute.palantir-diffmap", params, "cellucid_compute_palantir_diffmap()")
 }
 
 # compute.pca: Compute PCA
@@ -646,13 +744,15 @@ cellucid_compute_result <- function(viewer, result, component, top = 20) {
 }
 
 # compute.umap: Compute UMAP
-cellucid_compute_umap <- function(viewer, alpha = 1, cells = "all", gamma = 1, graph = NULL, if_exists = "replace", key_added = NULL, maxiter = 300, min_dist = 0.5, n_components = 2, negative_sample_rate = 5, random_state = 0, show = FALSE, spread = 1) {
+cellucid_compute_umap <- function(viewer, alpha = 1, cells = "all", gamma = 1, graph = NULL, if_exists = "replace", init_paga = NULL, init_pos = "pca", key_added = NULL, maxiter = 300, min_dist = 0.5, n_components = 2, negative_sample_rate = 5, random_state = 0, show = FALSE, spread = 1) {
   params <- list()
   if (!missing(alpha)) params["alpha"] <- list(alpha)
   if (!missing(cells)) params["cells"] <- list(cells)
   if (!missing(gamma)) params["gamma"] <- list(gamma)
   if (!missing(graph)) params["graph"] <- list(graph)
   if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
+  if (!missing(init_paga)) params["init_paga"] <- list(init_paga)
+  if (!missing(init_pos)) params["init_pos"] <- list(init_pos)
   if (!missing(key_added)) params["key_added"] <- list(key_added)
   if (!missing(maxiter)) params["maxiter"] <- list(maxiter)
   if (!missing(min_dist)) params["min_dist"] <- list(min_dist)

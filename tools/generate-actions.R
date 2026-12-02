@@ -85,6 +85,7 @@ r_value <- function(value, schema = NULL) {
     numbers <- vapply(value, as.character, "")
     return(if (length(numbers) == 0L) "numeric(0)" else if (length(numbers) == 1L) numbers else paste0("c(", paste(numbers, collapse = ", "), ")"))
   }
+  if (isTRUE(schema[["x-cell"]]) && is.numeric(value)) return(format(value + 1))
   if (isTRUE(schema[["x-cells"]]) && is.list(value)) {
     numbers <- vapply(value, function(cell) cell + 1, 0)
     return(if (length(numbers) == 0L) "integer(0)" else if (length(numbers) == 1L) format(numbers) else paste0("c(", paste(format(numbers), collapse = ", "), ")"))
@@ -140,6 +141,10 @@ describe_type <- function(schema) {
 }
 
 type_phrase <- function(schema) {
+  if (isTRUE(schema[["x-cell"]])) {
+    return(paste0("one cell: its 1-based position or its cell name in the object the viewer shows (sent as its ",
+                  "original position)", if ("null" %in% unlist(schema$type)) ", or \\code{NULL}" else ""))
+  }
   if (isTRUE(schema[["x-cells"]])) {
     return(paste0("cells: 1-based positions, \\code{TRUE}/\\code{FALSE} for every cell, or the cell names of the ",
                   "object the viewer shows, each once (sent as original positions)"))

@@ -3,7 +3,7 @@
 % catalog changes; tests/testthat/test-actions.R fails while this file is stale.
 \name{cellucid_compute_leiden}
 \alias{cellucid_compute_leiden}
-\title{Compute Leiden clusters}
+\title{Compute Leiden}
 \usage{
 cellucid_compute_leiden(
   viewer,
@@ -26,7 +26,7 @@ cellucid_compute_leiden(
 \item{n_iterations}{How many times the algorithm passes over the graph, each starting from the clusters of the pass before. Two is what scanpy advises for its igraph flavor; more take longer in proportion. A whole number (at least 1). Default \code{2}, the viewer's own.}
 \item{random_state}{The seed of its random draws. The same seed gives the same result in every browser and on any number of cores; another seed gives another result of the same kind. A whole number (at least 0, at most 4294967295). Default \code{0}, the viewer's own.}
 \item{resolution}{How fine the clusters are. Higher values give more, smaller clusters; lower values fewer, larger ones. A resolution other than 1 is written under its own name (leiden_r0.5). A number (more than 0). Default \code{1}, the viewer's own.}
-\item{show}{Show the result in the view in focus once it is computed: color by the new field, show the new embedding, draw the new graph. If you do something else in the view meanwhile, the result is added without being shown, and its notification and its row in Computed offer Show. Without it the result is added to the dataset and nothing shown changes. \code{TRUE} or \code{FALSE}. Default \code{FALSE}, the viewer's own.}
+\item{show}{Show the result in the view in focus once it is computed: color by the new field (a result's first, where it writes several), show the new embedding, draw the new graph. If you do something else in the view meanwhile, the result is added without being shown, and its notification and its row in Computed offer Show. Without it the result is added to the dataset and nothing shown changes. \code{TRUE} or \code{FALSE}. Default \code{FALSE}, the viewer's own.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.

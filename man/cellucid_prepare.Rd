@@ -77,7 +77,16 @@ row holding \code{NA} or \code{NaN} (or an infinity) is a cell the embedding
 does not place (one computed on some of the cells): it is written as given, the
 viewer leaves it out of that embedding's views, and in the latent space it gets
 no outlier quantile; at least one cell must have finite coordinates. Each key
-becomes a path in the store, see the note on names below.}
+becomes a path in the store, see the note on names below.
+A numeric \code{data.frame} whose column names are a table's, not only each
+column's place (\code{PC1}, \code{PC2} or \code{UMAP_1}, \code{UMAP_2} are
+places; the terminal states of a fate table are a table's), is written as an
+\code{obsm} data frame of those columns (float32), as anndata keeps a data
+frame in \code{obsm}: each column is a field of the cells,
+\code{<key>[<name>]}, and the table is never the embedding the file opens on
+nor its latent space. A reduction of \code{data} whose columns carry such
+names (a \code{reducedDim}'s \code{colnames}, a Seurat reduction's
+\code{misc$columns}) is written so too.}
 \item{dataset_id}{Portable identifier of the dataset, stored as
 \code{uns['cellucid']['id']}: 1--180 ASCII letters, numbers, \code{.},
 \code{_}, or \code{-}, beginning with a letter or number, not ending with

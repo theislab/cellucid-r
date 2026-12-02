@@ -168,6 +168,43 @@ test_that("cells are R's: 1-based positions, TRUE/FALSE or names, sent as 0-base
   expect_identical(last_sent(twice)$params$cells, 2)
 })
 
+test_that("one cell beside its category is R's: a 1-based position or a name, sent as its 0-based position", {
+  # A root as an option of kind `cell` is a parameter (the web app's definitions/analysis.js): a field, a
+  # category of it, and one cell (`x-cell`) by its original position or NULL for the category's earliest.
+  root <- list(
+    type = list("object", "null"), additionalProperties = FALSE, required = list("field", "category"),
+    properties = list(
+      field = list(type = "string", minLength = 1L, `x-array` = "obs"),
+      category = list(type = "string", minLength = 1L),
+      cell = list(type = list("integer", "null"), minimum = 0L, `x-cell` = TRUE)
+    )
+  )
+  roots <- list(type = "array", items = root)
+  viewer <- queued_viewer()
+  value <- function(x, schema = root) .action_value(viewer, x, schema, "root")
+  expect_identical(value(list(field = "clusters", category = "Ductal", cell = 5)), list(field = "clusters", category = "Ductal", cell = 4))
+  expect_identical(value(list(field = "clusters", category = "Ductal", cell = "c3"))$cell, 2)
+  expect_identical(value(list(field = "clusters", category = "Ductal", cell = 2L))$cell, 1)
+  expect_identical(value(list(field = "clusters", category = "Ductal", cell = NULL)), list(field = "clusters", category = "Ductal", cell = NULL))
+  expect_identical(value(list(field = "clusters", category = "Ductal")), list(field = "clusters", category = "Ductal"))
+  expect_identical(
+    value(list(list(field = "c", category = "A", cell = "c6"), list(field = "c", category = "B")), roots),
+    list(list(field = "c", category = "A", cell = 5), list(field = "c", category = "B"))
+  )
+  expect_error(value(list(field = "clusters", category = "Ductal", cell = 7)), "1-based positions from 1 to 6")
+  expect_error(value(list(field = "clusters", category = "Ductal", cell = 0)), "1-based positions from 1 to 6")
+  expect_error(value(list(field = "clusters", category = "Ductal", cell = "nope")), "does not have")
+  expect_error(value(list(field = "clusters", category = "Ductal", cell = c(1, 2))), "must be one cell")
+  expect_error(value(list(field = "clusters", category = "Ductal", cell = TRUE)), "must be one cell")
+  # The help says how R takes it.
+  if (cellucid_is_source_checkout()) {
+    generator <- new.env()
+    sys.source(file.path(cellucid_repository_root(), "tools", "generate-actions.R"), envir = generator)
+    expect_match(generator$describe_keys(root), "One cell: its 1-based position or its cell name", fixed = TRUE)
+    expect_identical(generator$r_value(list(field = "c", category = "A", cell = 4), root), "list(field = \"c\", category = \"A\", cell = 5)")
+  }
+})
+
 test_that("a column takes its value type: codes of a factor, 0/1, whole numbers, numbers", {
   viewer <- queued_viewer()
   push <- function(values, kind = "continuous", categories = NULL) {
