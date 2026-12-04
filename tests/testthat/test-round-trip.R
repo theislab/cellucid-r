@@ -198,6 +198,28 @@ test_that("push sends the field.push action at once; gene sets, subsets and sele
                    list(key = "X_some", n_obs = as.integer(n), cells = c(1, 4), dimensions = 2L))
   expect_identical(frame$json$params$values, c(3, NaN, 1, 2))
   expect_identical(vapply(frame$json$arrays, function(array) array$type, ""), c("uint32", "float32"))
+  # The viewer's answer reaches the request as it came, what its landing did included: its notes, and, asked to show
+  # it (the action's own function takes show), whether it was shown. Each key is one the catalog's result declares.
+  shown <- cellucid_embedding_push(viewer, key = "X_shown", n_obs = n, cells = NULL, dimensions = 2L,
+                                   values = numeric(2 * n), show = TRUE)
+  expect_true(ws_receive(client)$json$params$show)
+  landed <- function(key, ...) {
+    list(result = strrep("0", 64), name = key, arrays = list(list(slot = "obsm", key = key)), cells = 2L, ...)
+  }
+  answers <- list(landed("X_some", notes = list()),
+                  landed("X_shown", notes = list("No dataset is shown now, so it is not shown."), shown = FALSE))
+  declared <- names(cellucid:::.action_catalog()[["embedding.push"]]$result$properties)
+  for (each in list(list(embedding, answers[[1L]]), list(shown, answers[[2L]]))) {
+    expect_true(all(names(each[[2L]]) %in% declared))
+    header <- jsonlite::toJSON(list(type = "action_result", requestId = each[[1L]]$id,
+                                    step = list(id = "s1", label = paste("Added the embedding", each[[2L]]$name)),
+                                    unrecorded = NULL), auto_unbox = TRUE, null = "null")
+    ws_send_binary(client, c(cellucid:::.encode_uint32(nchar(header, type = "bytes")), charToRaw(header),
+                             charToRaw(jsonlite::toJSON(each[[2L]], auto_unbox = TRUE))))
+  }
+  run_loop_until(function() embedding$done && shown$done)
+  expect_identical(list(cellucid_action_result(embedding, timeout = 0), cellucid_action_result(shown, timeout = 0)),
+                   answers)
   expect_error(cellucid_push_embedding(viewer, matrix(0, n, 4), key = "X_wide"), "2 or 3 coordinates")
   expect_error(cellucid_push_embedding(viewer, matrix(0, n - 1, 2), key = "X_short"), "one per cell in order")
   expect_error(cellucid_push_embedding(viewer, matrix(Inf, n, 2), key = "X_inf"), "holds an infinity")

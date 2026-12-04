@@ -540,6 +540,37 @@ cellucid_compute_dpt <- function(viewer, cells = "all", diffmap = NULL, graph = 
   .act(viewer, "compute.dpt", params, "cellucid_compute_dpt()")
 }
 
+# compute.draw-graph: Compute ForceAtlas2
+cellucid_compute_draw_graph <- function(viewer, cells = "all", graph = NULL, gravity = 1, if_exists = "replace", init_paga = NULL, init_pos = "pca", key_added = NULL, maxiter = 500, n_components = 2, random_state = 0, scaling_ratio = 2, show = FALSE, theta = 0.7) {
+  params <- list()
+  if (!missing(cells)) params["cells"] <- list(cells)
+  if (!missing(graph)) params["graph"] <- list(graph)
+  if (!missing(gravity)) params["gravity"] <- list(gravity)
+  if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
+  if (!missing(init_paga)) params["init_paga"] <- list(init_paga)
+  if (!missing(init_pos)) params["init_pos"] <- list(init_pos)
+  if (!missing(key_added)) params["key_added"] <- list(key_added)
+  if (!missing(maxiter)) params["maxiter"] <- list(maxiter)
+  if (!missing(n_components)) params["n_components"] <- list(n_components)
+  if (!missing(random_state)) params["random_state"] <- list(random_state)
+  if (!missing(scaling_ratio)) params["scaling_ratio"] <- list(scaling_ratio)
+  if (!missing(show)) params["show"] <- list(show)
+  if (!missing(theta)) params["theta"] <- list(theta)
+  .act(viewer, "compute.draw-graph", params, "cellucid_compute_draw_graph()")
+}
+
+# compute.embedding-density: Compute density
+cellucid_compute_embedding_density <- function(viewer, basis = NULL, cells = "all", groupby = NULL, if_exists = "replace", key_added = NULL, show = FALSE) {
+  params <- list()
+  if (!missing(basis)) params["basis"] <- list(basis)
+  if (!missing(cells)) params["cells"] <- list(cells)
+  if (!missing(groupby)) params["groupby"] <- list(groupby)
+  if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
+  if (!missing(key_added)) params["key_added"] <- list(key_added)
+  if (!missing(show)) params["show"] <- list(show)
+  .act(viewer, "compute.embedding-density", params, "cellucid_compute_embedding_density()")
+}
+
 # compute.gene-trends: Compute gene trends
 cellucid_compute_gene_trends <- function(viewer, cells = "all", genes = NULL, if_exists = "replace", key_added = NULL, matrix = NULL, n_bins = 100, pseudotime = NULL, show = FALSE, span = 0.1, use_mask = TRUE) {
   params <- list()
@@ -741,6 +772,26 @@ cellucid_compute_result <- function(viewer, result, component, top = 20) {
   if (!missing(component)) params["component"] <- list(component)
   if (!missing(top)) params["top"] <- list(top)
   .act(viewer, "compute.result", params, "cellucid_compute_result()")
+}
+
+# compute.tsne: Compute t-SNE
+cellucid_compute_tsne <- function(viewer, cells = "all", early_exaggeration = 12, early_exaggeration_iter = 250, exaggeration = 1, graph = NULL, if_exists = "replace", key_added = NULL, learning_rate = NULL, n_iter = 500, n_pcs = NULL, perplexity = 30, random_state = 0, show = FALSE, use_rep = NULL) {
+  params <- list()
+  if (!missing(cells)) params["cells"] <- list(cells)
+  if (!missing(early_exaggeration)) params["early_exaggeration"] <- list(early_exaggeration)
+  if (!missing(early_exaggeration_iter)) params["early_exaggeration_iter"] <- list(early_exaggeration_iter)
+  if (!missing(exaggeration)) params["exaggeration"] <- list(exaggeration)
+  if (!missing(graph)) params["graph"] <- list(graph)
+  if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
+  if (!missing(key_added)) params["key_added"] <- list(key_added)
+  if (!missing(learning_rate)) params["learning_rate"] <- list(learning_rate)
+  if (!missing(n_iter)) params["n_iter"] <- list(n_iter)
+  if (!missing(n_pcs)) params["n_pcs"] <- list(n_pcs)
+  if (!missing(perplexity)) params["perplexity"] <- list(perplexity)
+  if (!missing(random_state)) params["random_state"] <- list(random_state)
+  if (!missing(show)) params["show"] <- list(show)
+  if (!missing(use_rep)) params["use_rep"] <- list(use_rep)
+  .act(viewer, "compute.tsne", params, "cellucid_compute_tsne()")
 }
 
 # compute.umap: Compute UMAP

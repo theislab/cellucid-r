@@ -2061,8 +2061,9 @@ test_that("a session requested from a viewer is collected, then applied", {
 # selection, PCA's scores, loadings and record) and carries their values
 # beside its history when it was saved with them. The golden history holds
 # one result of every structure a method writes (the web app's own kernels
-# computed them) at the tips of three branches, "Computed", "Prepare" and
-# "Trajectory" (from the tip of "Computed", whose results it holds too): each
+# computed them) at the tips of four branches, "Computed", "Prepare",
+# "Trajectory" (from the tip of "Computed", whose results it holds too) and
+# "Embeddings" (from the tip of "Trajectory", likewise): each
 # is written by its structure on the object's cells or genes, as
 # history_golden.expected.json's computed.elements says (what the web app's
 # copy and cellucid-python write too), on a SingleCellExperiment and on a
@@ -2070,7 +2071,7 @@ test_that("a session requested from a viewer is collected, then applied", {
 # the goldens do not hold, on small sessions, and the structure table.
 
 computed_expected <- function() golden_expected()$computed
-golden_tips <- c("Computed", "Prepare", "Trajectory")
+golden_tips <- c("Computed", "Prepare", "Trajectory", "Embeddings")
 
 computed_rows <- function(plan) {
   rows <- plan$rows[plan$rows$kind == "computed", ]
@@ -2185,8 +2186,8 @@ expect_golden_elements <- function(object, relabeled) {
   # Its variance on the reduction: Seurat's stdev, a reducedDim's percentVar.
   variance <- expected_value(elements[["uns/pca"]]$value)
   expect_equal(object$variance(), if (object$seurat) sqrt(variance$variance) else 100 * variance$variance_ratio, tolerance = 0)
-  # Each graph: cells by cells, no edge of a cell outside.
-  for (key in c("connectivities", "distances")) {
+  # Each graph (t-SNE's own neighbors' too): cells by cells, no edge of a cell outside.
+  for (key in sub("^obsp/", "", grep("^obsp/", names(elements), value = TRUE))) {
     matrix <- methods::as(methods::as(object$graph(key), "CsparseMatrix"), "RsparseMatrix")
     want <- elements[[paste0("obsp/", key)]]
     expect_identical(dim(matrix), as.integer(unlist(want$shape)), info = key)
@@ -2263,7 +2264,7 @@ seurat_reader <- function(applied) {
   )
 }
 
-# The golden's three tips applied one after the other: their plans' computed rows, and the object.
+# The golden's four tips applied one after the other: their plans' computed rows, and the object.
 apply_golden_tips <- function(object) {
   rows <- character()
   for (branch in golden_tips) {
@@ -2309,7 +2310,8 @@ test_that("the golden session carries its computed results", {
     }
   }
   tracker <- cellucid_tracker(session)
-  # The tips mount the results, Computed's, then Prepare's, then those Trajectory adds to Computed's.
+  # The tips mount the results, Computed's, then Prepare's, then those Trajectory adds to Computed's, then those
+  # Embeddings adds to Trajectory's.
   tips <- unique(unlist(lapply(golden_tips, function(branch) {
     vapply(cellucid_step_state(tracker, cellucid_branch(tracker, branch)$tip)$computed$results, function(result) result$id, "")
   })))
@@ -2333,13 +2335,22 @@ test_that("the computed results are written by structure on a SingleCellExperime
   expect_setequal(names(tips$rows)[tips$rows == "not-applied"], recipe_only)
   applied <- tips$object
   expect_golden_elements(sce_reader(applied), relabeled = TRUE)
-  # PCA is scater's reducedDim PCA, and the selection is rowData's only (a SingleCellExperiment keeps no variable features).
-  expect_true(all(c("PCA", "umap_2") %in% SingleCellExperiment::reducedDimNames(applied)))
+  # PCA and t-SNE are scater's reducedDims PCA and TSNE, any other embedding (ForceAtlas2's in 2D and 3D among them:
+  # scater names none) its key without X_, and the selection is rowData's only (a SingleCellExperiment keeps no
+  # variable features).
+  expect_true(all(c("PCA", "TSNE", "umap_2", "draw_graph_fa", "draw_graph_fa_3d") %in% SingleCellExperiment::reducedDimNames(applied)))
+  expect_false(any(c("tsne", "DRAW_GRAPH_FA") %in% SingleCellExperiment::reducedDimNames(applied)))
+  # A density is a column of colData, its record and the layouts' in metadata, as scanpy keeps them in obs and uns.
+  densities <- grep("^obs/.*_density", names(expected$elements), value = TRUE)
+  expect_identical(sort(densities), c("obs/draw_graph_fa_3d_density_leiden_2", "obs/tsne_density_leiden_2", "obs/umap_density"))
+  expect_true(all(sub("^obs/", "", densities) %in% names(SummarizedExperiment::colData(applied))))
+  records <- c("tsne", "tsne_neighbors", "draw_graph", "draw_graph_3d", paste0(sub("^obs/", "", densities), "_params"))
+  expect_true(all(records %in% names(S4Vectors::metadata(applied))))
   # The record: each result written, with its recipe and the elements of it the object holds.
   expect_identical(lapply(cellucid_computed_applied(applied), cellucid:::.computed_record_json), expected$record)
   # The viewer shows the object again as the session showed it: the embedding and the graph where it reads them.
   view <- cellucid:::.session_view(applied, list())
-  expect_true(all(c("X_umap", "X_umap_2", "X_pca") %in% names(view$obsm)))
+  expect_true(all(c("X_umap", "X_umap_2", "X_pca", "X_tsne", "X_draw_graph_fa", "X_draw_graph_fa_3d") %in% names(view$obsm)))
   # Again: every element is there from its result already; nothing is written.
   again <- character()
   for (branch in golden_tips) {
@@ -2357,6 +2368,13 @@ test_that("the computed results are written into a Seurat object: meta.data, fea
   applied <- tips$object
   expect_golden_elements(seurat_reader(applied), relabeled = TRUE)
   expect_s4_class(methods::slot(applied, "graphs")[["connectivities"]], "Graph")
+  # The layouts are the reductions tsne, draw_graph_fa and draw_graph_fa_3d, each density a meta.data column, their
+  # records in misc.
+  expect_true(all(c("tsne", "umap_2", "draw_graph_fa", "draw_graph_fa_3d") %in% names(methods::slot(applied, "reductions"))))
+  densities <- c("tsne_density_leiden_2", "umap_density", "draw_graph_fa_3d_density_leiden_2")
+  expect_true(all(densities %in% names(methods::slot(applied, "meta.data"))))
+  records <- c("tsne", "tsne_neighbors", "draw_graph", "draw_graph_3d", paste0(densities, "_params"))
+  expect_true(all(records %in% names(methods::slot(applied, "misc"))))
   expect_identical(length(cellucid_computed_applied(applied)), length(computed_expected()$record))
   # The selection is the assay's variable features, which it had none of; PCA is the reduction pca of the assay.
   marked <- unlist(golden_expected()$dataset$var_names)[unlist(computed_expected()$elements[["var/highly_variable"]]$values)]

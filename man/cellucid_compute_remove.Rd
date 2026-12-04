@@ -20,7 +20,7 @@ A \code{cellucid_action_request}, at once and invisibly: the action is sent now,
 Remove a computed result from the dataset: its fields, embeddings and graphs leave what showed them. What the file stores is never removed.
 }
 \details{
-The viewer's action \code{compute.remove} (Compute). It changes the viewer's state: one step of the viewer's history, labeled as R's, undone like any other. The state it can change: \code{computed}, \code{mapping}, \code{views}, \code{active-field}, \code{filters}, \code{colors}, \code{highlights}, \code{camera}.
+The viewer's action \code{compute.remove} (Compute). It changes the viewer's state: one step of the viewer's history, labeled as R's, undone like any other. The state it can change: \code{computed}, \code{mapping}, \code{views}, \code{active-field}, \code{filters}, \code{colors}, \code{highlights}, \code{camera}, \code{settings}.
 }
 \seealso{
 \code{\link{cellucid_act}()} sends any action by its type, and \code{\link{cellucid_action_result}()}

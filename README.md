@@ -31,12 +31,11 @@ become a **Cellucid-ready MuData**.
   second; do anything a person can do in the
   viewer from R -- every action of its catalog, `cellucid_act(viewer, "color.by", ...)` or its own function,
   `cellucid_color_by()`, `cellucid_highlight_cells()`, `cellucid_history_get()`, ... -- each one step of the
-  viewer's history, labeled as R's; have the viewer compute QC metrics and flags, a gene selection, PCA, a neighbor
-  graph, a UMAP, Leiden clusters or a trajectory (a diffusion map, a pseudotime from a root, PAGA, Palantir's fates,
-  gene trends) in the browser with `cellucid_compute_qc_metrics()`, `cellucid_compute_qc_flags()`,
-  `cellucid_compute_highly_variable_genes()`, `cellucid_compute_pca()`, `cellucid_compute_neighbors()`,
-  `cellucid_compute_umap()`, `cellucid_compute_leiden()`, `cellucid_compute_dpt()`, `cellucid_compute_palantir()`, ...
-  (scanpy's and Palantir's parameter names and keys; nothing is computed in R); listen with `cellucid_on("selection", ...)`; ask for its session (its whole
+  viewer's history, labeled as R's; have the viewer compute in the browser with one
+  `cellucid_compute_<method>()` for each of Compute's methods (`cellucid_compute_pca()`, `cellucid_compute_umap()`,
+  ..., generated from the web app's action catalog), from the four families Prepare, Neighbors and embeddings,
+  Clustering and Trajectory (scanpy's and Palantir's parameter names and keys; nothing is computed in R; the methods
+  are listed in [the methods guide](https://docs.cellucid.com/en/latest/user_guide/web_app/h_analysis/14_compute_methods.html)); listen with `cellucid_on("selection", ...)`; ask for its session (its whole
   history) with `cellucid_request_session()` (then `cellucid_session_result()`), read it with
   `cellucid_read_session()` -- trackers, branches, groups, steps, notes and turns as data frames (`cellucid_steps()`,
   `cellucid_groups()`, `cellucid_turns()`, ...), the methods paragraph and pseudocode of a branch -- and apply any step or branch back

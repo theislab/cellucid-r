@@ -32,9 +32,13 @@ The request of the viewer's \code{embedding.push} or \code{graph.push} action
 (\code{\link{cellucid_act}()}), at once and invisibly: the arrays are sent
 now, or when the viewer's channel opens.
 \code{\link{cellucid_action_result}(request)} returns the result's id, the
-key it was written under and how many cells (and, for a graph, entries) it
-holds once the viewer added it (one step of its history, labeled as R's), or
-stops with the viewer's reason when it refused it.
+key it was written under, how many cells (and, for a graph, entries) it holds
+and its \code{notes} (why its landing showed less than asked, when it did)
+once the viewer added it (one step of its history, labeled as R's), or stops
+with the viewer's reason when it refused it. Pushed with
+\code{\link{cellucid_embedding_push}(..., show = TRUE)}, or into a view that
+showed no embedding and shows it, it says too whether it was shown
+(\code{shown}).
 }
 \description{
 \code{cellucid_push_embedding()} shows an embedding computed in R -- a t-SNE,

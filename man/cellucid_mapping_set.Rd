@@ -38,7 +38,7 @@ A \code{cellucid_action_request}, at once and invisibly: the action is sent now,
 Choose which stored arrays are the embeddings, neighbor graph, genes (modality, expression matrix, gene names, log1p, highly variable), latent space and vector fields; groups not named stay as they are, except the genes groups, which follow a named modality (its defaults) or expression matrix (a gene-name or highly variable column its var axis has is kept, else its default), as the panel does. Applied as one change: refused, nothing changes.
 }
 \details{
-The viewer's action \code{mapping.set} (Data). It changes the viewer's state: one step of the viewer's history, labeled as R's, undone like any other. The state it can change: \code{mapping}, \code{views}, \code{active-field}, \code{filters}, \code{colors}, \code{camera}, \code{analysis}.
+The viewer's action \code{mapping.set} (Data). It changes the viewer's state: one step of the viewer's history, labeled as R's, undone like any other. The state it can change: \code{mapping}, \code{views}, \code{active-field}, \code{filters}, \code{colors}, \code{camera}, \code{settings}, \code{analysis}.
 }
 \seealso{
 \code{\link{cellucid_act}()} sends any action by its type, and \code{\link{cellucid_action_result}()}

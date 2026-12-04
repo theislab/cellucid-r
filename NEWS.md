@@ -54,6 +54,22 @@ the same version. Stores written by `cellucid_prepare()` and sessions saved
   `cell` beside them for one cell: a 1-based position or a cell name, sent as
   the cell's original position; the help says so. Terminal states are
   `list(field =, categories =)`.
+- In the web app: a UMAP or ForceAtlas2 of a neighbor graph the file (or the
+  object) stores with no neighbors record starts from the latent space the
+  data mapping names, else the best one by its name, not from `X_pca`; a
+  neighbors record still decides where there is one.
+- **`cellucid_apply_session()` writes the embeddings**: t-SNE as scater's
+  reducedDim `TSNE` (Seurat's reduction `tsne`), ForceAtlas2 as
+  `draw_graph_fa` and `draw_graph_fa_3d` (no scater name: the key without
+  `X_`), each density a `colData` / `meta.data` column, their records in
+  `metadata` / `misc`; a record's `None` (a density's `covariate` over every
+  cell) is kept as `NULL`. The golden history's "Embeddings" branch is applied
+  to a SingleCellExperiment and a Seurat object.
+- **The viewer computes the other embeddings**: `cellucid_compute_tsne()`,
+  `cellucid_compute_draw_graph()` (ForceAtlas2, in 2 or 3 dimensions) and
+  `cellucid_compute_embedding_density()` (generated from the action
+  catalog). t-SNE computes its own neighbors first (`tsne_neighbors`) and
+  reads them again while only its layout's options change.
 - **`cellucid_apply_session()` writes every Trajectory result**: a diffusion
   map and Palantir's eigenvectors and multiscale space as reductions (a
   SingleCellExperiment's `X_diffmap` is scater's `DiffusionMap`), Palantir's
@@ -669,6 +685,13 @@ the same version. Stores written by `cellucid_prepare()` and sessions saved
   `CELLUCID_REQUIRE_SIBLINGS=1`, which makes a missing one a failure. A
   difference names the one command that makes every copy agree
   (`node scripts/sync-shared-files.mjs` in the web repository).
+- `cellucid_action_result()` of `cellucid_push_embedding()` and
+  `cellucid_push_graph()` holds the landing's `notes`, and whether it was
+  `shown`: asked with `cellucid_embedding_push(..., show = TRUE)`, or an
+  embedding the view took because it showed none.
+- `cellucid_compute_remove()` can change the PAGA overlay's result in its
+  step, and `cellucid_mapping_set()` the vector field's choice and switch
+  (when the mapping takes the field away).
 
 ## In the web app
 
@@ -681,7 +704,9 @@ the same version. Stores written by `cellucid_prepare()` and sessions saved
 
 The viewer of this release computes: a new Compute section of its Analysis
 panel calculates QC metrics and outlier flags, a gene selection, PCA, a
-neighbor graph, a UMAP in 2 or 3 dimensions, Leiden clusters and a trajectory
+neighbor graph, a UMAP in 2 or 3 dimensions, a t-SNE, a ForceAtlas2 layout
+in 2 or 3 dimensions, the density of cells in an embedding, Leiden clusters
+and a trajectory
 (diffusion maps, diffusion pseudotime from a root chosen as a category or
 clicked on the plot, PAGA with its graph drawn over the cells, Palantir's
 pseudotime and fates, and gene trends along a pseudotime) in the
@@ -695,7 +720,9 @@ session and is written back onto the object by `cellucid_apply_session()`.
 Every column of a reduction is a field of the cells (`X_pca[3]`,
 `palantir_fate_probabilities[Beta]`).
 A computation's price counts every part of a run at a measured rate, and its
-memory is given back the moment it ends.
+memory is given back the moment it ends. The PAGA graph's and the vector
+field's switches stay as you set them where nothing can be drawn, and the
+line says why.
 
 It opens a dataset with no starting view (an object
 served from R among them) colored by its best categorical field: a cell

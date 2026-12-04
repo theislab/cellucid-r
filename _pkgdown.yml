@@ -107,6 +107,8 @@ reference:
       - cellucid_compute_cancel
       - cellucid_compute_diffmap
       - cellucid_compute_dpt
+      - cellucid_compute_draw_graph
+      - cellucid_compute_embedding_density
       - cellucid_compute_gene_trends
       - cellucid_compute_highly_variable_genes
       - cellucid_compute_leiden
@@ -122,6 +124,7 @@ reference:
       - cellucid_compute_qc_metrics
       - cellucid_compute_remove
       - cellucid_compute_result
+      - cellucid_compute_tsne
       - cellucid_compute_umap
       - cellucid_dataset_open
       - cellucid_dataset_share_link
