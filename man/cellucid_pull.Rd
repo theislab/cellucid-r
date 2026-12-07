@@ -15,7 +15,6 @@ cellucid_pull(
   ...,
   highlights = TRUE,
   fields = TRUE,
-  scores = TRUE,
   visibility = FALSE,
   gene_sets = TRUE,
   include_pushed = FALSE,
@@ -60,8 +59,9 @@ given that choose what is shown (as \code{\link{cellucid_apply_session}()}
 takes them; \code{dataset_id}: the id the object was shown under, when the
 viewer was given another than the one it declares).}
 \item{highlights}{Write the highlight groups.}
-\item{fields}{Write the user-defined fields (labels, annotations, clusters).}
-\item{scores}{Write the scores an analysis made (a gene signature's).}
+\item{fields}{Write the user-defined fields (labels, annotations, clusters)
+and the obs columns computed in the viewer (Leiden's labels, a QC metric, a
+Gene signature's scores).}
 \item{visibility}{Write the cells the filters leave visible, as
 \code{cellucid_visible} (off by default).}
 \item{gene_sets}{Write the gene sets.}
@@ -69,7 +69,7 @@ viewer was given another than the one it declares).}
 (\code{\link{cellucid_push}()}), which the object holds already.}
 \item{highlight_prefix}{A highlight group's column is
 \code{<highlight_prefix><group id>}.}
-\item{field_prefix}{A field's or score's column is \code{<field_prefix><key>}.}
+\item{field_prefix}{A field's column is \code{<field_prefix><key>}.}
 \item{on_conflict}{What a column the object has already does, when no pull
 from the same source (the viewer, or the same file) wrote it: \code{"error"}
 (nothing is written), \code{"replace"}, or \code{"suffix"} (written as
@@ -96,7 +96,7 @@ as \code{feature_name}), else the identifiers themselves.}
 \code{cellucid_pull()}: the object with the columns added (R copies on
 change: the object passed in is not changed); highlight groups are
 \code{TRUE}/\code{FALSE}, categorical fields factors with the viewer's
-categories, continuous fields and scores numbers (\code{NA} where a cell has
+categories, continuous fields numbers (\code{NA} where a cell has
 none). When the viewer opened a subsample, a cell it did not open is
 \code{NA}: unknown, not "not selected". The gene sets go to
 \code{misc$cellucid$gene_sets} (Seurat), \code{metadata(x)$cellucid$gene_sets},
@@ -128,7 +128,8 @@ by identifier or by symbol (\code{symbols}).
 \description{
 Everything a person made in the viewer -- every highlight group, every
 user-defined categorical field (labels, annotations, clusters), every
-continuous field and score, every gene set -- written onto the object as
+continuous field and score, every obs column a computation made in it (under
+its key, as the viewer lists it), every gene set -- written onto the object as
 metadata columns in one call, from a live viewer or from the web app's
 exports. cellucid-python's \code{viewer.pull(adata)} and
 \code{cellucid.pull(adata, source)} write the same columns.

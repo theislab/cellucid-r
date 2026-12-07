@@ -33,8 +33,8 @@ become a **Cellucid-ready MuData**.
   `cellucid_color_by()`, `cellucid_highlight_cells()`, `cellucid_history_get()`, ... -- each one step of the
   viewer's history, labeled as R's; have the viewer compute in the browser with one
   `cellucid_compute_<method>()` for each of Compute's methods (`cellucid_compute_pca()`, `cellucid_compute_umap()`,
-  ..., generated from the web app's action catalog), from the four families Prepare, Neighbors and embeddings,
-  Clustering and Trajectory (scanpy's and Palantir's parameter names and keys; nothing is computed in R; the methods
+  ..., generated from the web app's action catalog), from the seven families Prepare, Neighbors and embeddings,
+  Clustering, Trajectory, Scores, Quality and Conditions (scanpy's and Palantir's parameter names and keys; nothing is computed in R; the methods
   are listed in [the methods guide](https://docs.cellucid.com/en/latest/user_guide/web_app/h_analysis/14_compute_methods.html)); listen with `cellucid_on("selection", ...)`; ask for its session (its whole
   history) with `cellucid_request_session()` (then `cellucid_session_result()`), read it with
   `cellucid_read_session()` -- trackers, branches, groups, steps, notes and turns as data frames (`cellucid_steps()`,

@@ -104,13 +104,20 @@ reference:
       - cellucid_color_continuous_range
       - cellucid_color_continuous_rescale
       - cellucid_color_continuous_zero_gray
+      - cellucid_compute_batch_mixing
       - cellucid_compute_cancel
+      - cellucid_compute_condition_enrichment
+      - cellucid_compute_dendrogram
       - cellucid_compute_diffmap
       - cellucid_compute_dpt
       - cellucid_compute_draw_graph
       - cellucid_compute_embedding_density
       - cellucid_compute_gene_trends
       - cellucid_compute_highly_variable_genes
+      - cellucid_compute_label_agreement
+      - cellucid_compute_label_propagation
+      - cellucid_compute_label_purity
+      - cellucid_compute_layout_quality
       - cellucid_compute_leiden
       - cellucid_compute_list
       - cellucid_compute_neighbors
@@ -124,6 +131,9 @@ reference:
       - cellucid_compute_qc_metrics
       - cellucid_compute_remove
       - cellucid_compute_result
+      - cellucid_compute_score_genes
+      - cellucid_compute_score_genes_cell_cycle
+      - cellucid_compute_scrublet
       - cellucid_compute_tsne
       - cellucid_compute_umap
       - cellucid_dataset_open

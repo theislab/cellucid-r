@@ -36,7 +36,7 @@ cellucid_compute_tsne(
 \item{n_iter}{How many iterations run after the early ones (openTSNE's n_iter). More take longer in proportion; the divergence by iteration shows whether the layout still moved. A whole number (at least 0). Default \code{500}, the viewer's own.}
 \item{n_pcs}{The latent's first columns (null: all). A whole number or \code{NULL} (at least 1). Default \code{NULL}, the viewer's own.}
 \item{perplexity}{About how many neighbors each cell is held near (its neighbors computed first: three times as many). A number (more than 0). Default \code{30}, the viewer's own.}
-\item{random_state}{The seed of the neighbor searches: of its own neighbors computed first, and of the layout's nearest cells its kept share counts. The layout itself draws nothing. A whole number (at least 0, at most 4294967295). Default \code{0}, the viewer's own.}
+\item{random_state}{The seed of the search of its own neighbors, computed first. The layout and its kept share draw nothing. A whole number (at least 0, at most 4294967295). Default \code{0}, the viewer's own.}
 \item{show}{Show the result in the view in focus once it is computed: color by the new field (a result's first, where it writes several), show the new embedding, draw the new graph. If you do something else in the view meanwhile, the result is added without being shown, and its notification and its row in Computed offer Show. Without it the result is added to the dataset and nothing shown changes. \code{TRUE} or \code{FALSE}. Default \code{FALSE}, the viewer's own.}
 \item{use_rep}{The obsm latent space (null: the mapped one, else the best ranked). Text or \code{NULL} (at least 1 character). Default \code{NULL}, the viewer's own.}
 }

@@ -21,12 +21,18 @@
 # reducedDims scater names otherwise (PCA, UMAP, TSNE, DiffusionMap are
 # X_pca, X_umap, X_tsne, X_diffmap): inst/reduced_dim_names.json, the web
 # app's table, which the session apply writes by too
-# (.computed_reduction_name), and for a reduction the object's record says
-# an apply wrote, which is read under the key it was written from
-# (.recorded_reduction_keys: DM_EigenVectors stays DM_EigenVectors), so an
-# object written and read again shows the session's keys. A reduction whose
-# columns carry a table's names (a reducedDim's colnames, a Seurat
-# reduction's misc$columns) is read as an obsm data frame of those columns.
+# (.computed_reduction_name); a reduction already named X_<name> (as
+# zellkonverter names an AnnData's obsm) is that key. A key without X_
+# (scanvi, DM_EigenVectors) is written as the reduction of its own name,
+# which read alone is X_<name>; it is read under its key when the object's
+# record says an apply wrote it (.recorded_reduction_keys: DM_EigenVectors
+# stays DM_EigenVectors), and when a session applied to the object names
+# it (.named_reduction_keys: a session saved on the file names scanvi), so
+# an object made from a file shows that file's keys to its session. The
+# reading rule is inst/reduced_dim_names.json's `keys` cases, which the web
+# app's reader runs too. A reduction whose columns carry a table's names (a
+# reducedDim's colnames, a Seurat reduction's misc$columns) is read as an
+# obsm data frame of those columns.
 #
 # Seurat v5 split layers (counts.1, data.ctrl) are joined first, on a copy;
 # the caller's object is never changed. A Cellucid-ready AnnData holds one
@@ -40,7 +46,9 @@
 # SeuratObject, SingleCellExperiment and SummarizedExperiment are suggested,
 # not imported: each is loaded only when an object of its class arrives.
 
-.dataset_from <- function(data) {
+# `keys`: the obsm keys a session applied to the object names
+# (.named_reduction_keys), which its reductions are read under.
+.dataset_from <- function(data, keys = character()) {
   classes <- class(data)
   package <- attr(classes, "package")
   if (inherits(data, "seurat") && !inherits(data, "Seurat")) {
@@ -53,10 +61,10 @@
     .require_object_package(package, classes[[1L]])
   }
   if (methods::is(data, "Seurat")) {
-    return(.dataset_from_seurat(data))
+    return(.dataset_from_seurat(data, keys))
   }
   if (methods::is(data, "SummarizedExperiment")) {
-    return(.dataset_from_experiment(data))
+    return(.dataset_from_experiment(data, keys))
   }
   .abort(
     "data must be a Seurat, SingleCellExperiment or SummarizedExperiment object; ",
@@ -159,12 +167,16 @@
 })
 
 # The obsm key each reduction `names` of an object of `kind` ("seurat",
-# "sce") is read as: the key the object's record says an apply wrote it from
-# (`recorded`, .recorded_reduction_keys: DM_EigenVectors stays
-# DM_EigenVectors), else scanpy's key for a reducedDim scater names, else
-# X_<name>.
+# "sce") is read as: the key `recorded` names for it (the object's record,
+# .recorded_reduction_keys: DM_EigenVectors stays DM_EigenVectors; a
+# session's, .named_reduction_keys: scanvi stays scanvi), else scanpy's key
+# for a reducedDim scater names, else the name itself when it is already a
+# key (X_umap), else X_<name>.
 .reduction_obsm_keys <- function(names, kind, recorded = character()) {
-  keys <- paste0(.embedding_key_prefix, names)
+  names <- as.character(names)
+  keys <- names
+  bare <- !startsWith(names, .embedding_key_prefix)
+  keys[bare] <- paste0(.embedding_key_prefix, names[bare])
   if (identical(kind, "sce")) {
     scater <- .reduced_dim_names()
     at <- match(names, scater)
@@ -196,6 +208,23 @@
     }
   }
   out
+}
+
+# The reductions a session's obsm `keys` name, as `recorded` holds them
+# (key by reduction name): each key is the reduction it is written as
+# (.computed_reduction_name: scanvi is scanvi, X_umap umap or UMAP), so
+# the object an apply is given holds a file's scanvi as the reduction
+# scanvi, which read alone is X_scanvi. A key is listed only when that
+# reduction is read alone as another key the session does not name, so a
+# key the reduction is read as wins: a session naming both X_scanvi and
+# scanvi finds X_scanvi there, and scanvi absent.
+.named_reduction_keys <- function(keys, kind) {
+  keys <- unique(as.character(keys))
+  names <- vapply(keys, .computed_reduction_name, "", kind = kind, USE.NAMES = FALSE)
+  alone <- .reduction_obsm_keys(names, kind)
+  listed <- which(alone != keys & !alone %in% keys)
+  listed <- listed[!duplicated(names[listed])]
+  stats::setNames(keys[listed], names[listed])
 }
 
 # Whether a reducedDim's column names say only each column's place: none,
@@ -413,7 +442,7 @@
 
 # --- Seurat --------------------------------------------------------------------
 
-.dataset_from_seurat <- function(object) {
+.dataset_from_seurat <- function(object, keys = character()) {
   version <- tryCatch(as.character(methods::slot(object, "version")), error = function(error) NA_character_)
   if (is.na(version) || utils::compareVersion(version, "3.0.0") < 0) {
     .abort(
@@ -453,7 +482,8 @@
     columns <- tryCatch(methods::slot(reduction, "misc")[["columns"]], error = function(error) NULL)
     embeddings[[name]] <- .reduction_embedding(methods::slot(reduction, "cell.embeddings"), if (is.character(columns)) columns)
   }
-  placed <- .place_embeddings(embeddings, cells, "Seurat reduction", "seurat", .recorded_reduction_keys(object, "seurat"))
+  placed <- .place_embeddings(embeddings, cells, "Seurat reduction", "seurat",
+                              c(.recorded_reduction_keys(object, "seurat"), .named_reduction_keys(keys, "seurat")))
   notes <- c(notes, placed$notes)
 
   active <- as.character(methods::slot(object, "active.assay"))
@@ -597,7 +627,7 @@
 
 # --- SingleCellExperiment and SummarizedExperiment -------------------------------
 
-.dataset_from_experiment <- function(object) {
+.dataset_from_experiment <- function(object, keys = character()) {
   is_sce <- methods::is(object, "SingleCellExperiment")
   if (is_sce) {
     .require_object_package("SingleCellExperiment", "SingleCellExperiment")
@@ -650,7 +680,8 @@
       if (is.matrix(matrix)) .reduction_embedding(matrix, colnames(matrix)) else matrix
     })
   }
-  placed <- .place_embeddings(embeddings, cells, "reducedDim", "sce", if (is_sce) .recorded_reduction_keys(object, "sce") else character())
+  placed <- .place_embeddings(embeddings, cells, "reducedDim", "sce",
+                              if (is_sce) c(.recorded_reduction_keys(object, "sce"), .named_reduction_keys(keys, "sce")) else character())
   notes <- c(notes, placed$notes)
 
   main <- if (is_sce) {

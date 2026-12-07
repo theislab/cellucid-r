@@ -215,8 +215,9 @@ once instead of reading the whole latent space to compute them. See the
 section \emph{Outlier quantiles}. Also stored as the launch default
 \code{defaults['latentKey']}.}
 \item{obs_keys}{Optional launch default: the \code{obs} columns the viewer
-shows, in this order. Every column is stored either way. Stored as
-\code{defaults['obsKeys']}.}
+shows, in this order, and after them the columns Cellucid writes into the
+file later (an apply, a copy, a save into the folder). Every column is stored
+either way. Stored as \code{defaults['obsKeys']}.}
 \item{var_gene_id_column}{Optional launch default: the \code{var} column whose
 values name the genes in the viewer, such as gene symbols beside Ensembl row
 names. \code{NULL}: the \code{var} row names name them; Data mapping in the
@@ -406,7 +407,10 @@ applies to the other:
   \code{X_<name>}, the name's letter case kept (\code{X_umap},
   \code{X_Diffmap}), but the \code{reducedDim}s scater names \code{PCA},
   \code{UMAP} and \code{TSNE} as \code{X_pca}, \code{X_umap} and
-  \code{X_tsne}, where the session apply writes them; one that does not cover every cell, or that is read as
+  \code{X_tsne}, where the session apply writes them, and one already named
+  \code{X_<name>} (as zellkonverter names an AnnData's obsm) as itself; one
+  an apply wrote from a key without \code{X_} (\code{DM_EigenVectors}) is
+  that key again, by the object's record; one that does not cover every cell, or that is read as
   a key another is read as already, is left out and named;
   an object with none (a Seurat object with no reduction, a
   SingleCellExperiment with no \code{reducedDim}) is written with an empty

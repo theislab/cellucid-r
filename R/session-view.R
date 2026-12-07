@@ -4,10 +4,14 @@
 # and their obs columns, the obsm embeddings (X_<reduction>), the neighbor
 # graph, and each modality's genes and matrix. cellucid-python's
 # anndata_session (AnnData, and MuDataSessionView for several modalities)
-# checks a session against the same picture.
+# checks a session against the same picture. `keys`: the obsm keys the
+# session names (.session_obsm_keys), which the object's reductions are read
+# under where a reduction is the one a key is written as (a session saved on
+# a file names its scanvi, which the object made from it holds as the
+# reduction scanvi, read alone as X_scanvi: dataset-from.R).
 
-.session_view <- function(data, extra) {
-  components <- .dataset_components(data, extra)
+.session_view <- function(data, extra, keys = character()) {
+  components <- .dataset_components(data, extra, keys)
   obs <- components[["obs"]]
   cells <- rownames(obs)
   obsm <- components$embeddings
@@ -28,6 +32,42 @@
     modality_names = if (length(modalities) > 1L) names(modalities) else NULL,
     gene_identifiers = components$gene_identifiers
   )
+}
+
+# Every obsm key a session names, as the file it was saved on holds it: the
+# embeddings, vector fields and latent space of its data mapping (the
+# fingerprint's, and the step's own), the embedding its cell order is
+# digested on, and the element of each obsm column field its state uses or
+# copies (scanvi of scanvi[3]: every split of the field key at a "[" before
+# its final "]", R/obsm-fields.R). A name that is not a key of the file
+# changes nothing: a reduction is read under a key only when the session
+# names it.
+.session_obsm_keys <- function(fingerprint, state) {
+  keys <- character()
+  item <- function(value, name) if (is.list(value)) value[[name]]
+  add <- function(key) if (.is_json_string(key)) keys <<- c(keys, key)
+  for (mapping in list(fingerprint$dataMapping, item(state, "mapping"))) {
+    if (!is.list(mapping)) next
+    embeddings <- item(mapping, "embeddings")
+    for (ref in c(item(embeddings, "enabled"), unname(item(embeddings, "defaults")))) add(item(ref, "key"))
+    for (binding in item(mapping, "vectorFields")) {
+      add(item(binding, "key"))
+      add(item(item(binding, "embedding"), "key"))
+    }
+    add(item(mapping, "latent"))
+  }
+  add(item(item(fingerprint$cellOrder, "embedding"), "key"))
+  fields <- .apply_required_fields(state)$obs
+  for (field in item(item(state, "field-overlays"), "userFields")) {
+    source_key <- item(item(field, "sourceField"), "sourceKey")
+    if (.is_json_string(source_key)) fields <- c(fields, source_key)
+  }
+  for (field in fields[endsWith(fields, "]")]) {
+    at <- gregexpr("[", field, fixed = TRUE)[[1L]]
+    at <- at[at > 1L]
+    keys <- c(keys, substring(field, 1L, at - 1L))
+  }
+  unique(keys)
 }
 
 # The modality a mapping reads: the named one, or the one feature space.

@@ -17,7 +17,7 @@ A \code{cellucid_action_request}, at once and invisibly: the action is sent now,
 \code{\link{cellucid_action_result}(request)} returns its outcome (what it did, as names, counts and ids), or \code{NULL} when it had nothing to report; \code{request$step} is the history step it made.
 }
 \description{
-Run an analysis with its options and pages, and wait for its result. The Analysis panel shows one analysis at a time: run in it, an analysis is shown first when another is (its section and the sidebar must be open).
+Run an analysis with its options and pages, and wait for its result. The Analysis panel shows one analysis at a time: run in it, an analysis is shown first when another is (its section and the sidebar must be open). Gene signature first scores each of its sets as a computed field named after the set (a compute.score-genes step each, kept when the set was scored so already, replaced when it was scored otherwise), then compares those fields.
 }
 \details{
 The viewer's action \code{analysis.run} (Analysis). It changes the viewer's state: one step of the viewer's history, labeled as R's, undone like any other. The state it can change: \code{analysis}.

@@ -10,13 +10,15 @@
 # everything here reads what it sent and never waits (a Jupyter notebook hears
 # the viewer only between cells):
 # highlight groups, user-defined categorical fields (labels, annotations,
-# clusters), continuous fields and scores, gene sets, the visible cells and
-# the cells it opened. Cells are 1-based positions here, as everywhere in
+# clusters), continuous fields, the obs columns a computation made in it
+# (origin "computed", each under its key: a Gene signature's scores among
+# them), gene sets, the visible cells
+# and the cells it opened. Cells are 1-based positions here, as everywhere in
 # this package; the wire's are 0-based.
 #
 # Column names, one scheme:
 # - a highlight group: <highlight_prefix><group id>, TRUE/FALSE;
-# - a categorical or continuous field, a score: <field_prefix><key>;
+# - a categorical or continuous field: <field_prefix><key>;
 # - the visible cells (visibility = TRUE): cellucid_visible.
 # When the viewer opened a subsample, a cell it did not open is NA. Columns an
 # earlier pull wrote (recorded under cellucid$pulled) are replaced, and those
@@ -371,8 +373,7 @@ cellucid_results <- function(viewer) {
         skipped[[.result_key(result)]] <- "pushed from a notebook (include_pushed = TRUE brings it back)"
         next
       }
-      if (identical(origin, "analysis") && !options$scores) next
-      if (!identical(origin, "analysis") && !options$fields) next
+      if (!options$fields) next
       wanted <- column %||% paste0(options$field_prefix, meta$key)
       values <- if (identical(result$kind, "categorical")) {
         missing <- 2^(8 * .viewer_value_types[[result$value_type]]) - 1
@@ -503,10 +504,10 @@ cellucid_results <- function(viewer) {
   list(sets = merged, removed = sort(removed, method = "radix"), brought = names_brought)
 }
 
-.pull_options <- function(highlights, fields, scores, visibility, gene_sets, include_pushed, highlight_prefix,
+.pull_options <- function(highlights, fields, visibility, gene_sets, include_pushed, highlight_prefix,
                           field_prefix, on_conflict, prune) {
   options <- list(
-    highlights = highlights, fields = fields, scores = scores, visibility = visibility, gene_sets = gene_sets,
+    highlights = highlights, fields = fields, visibility = visibility, gene_sets = gene_sets,
     include_pushed = include_pushed, prune = prune
   )
   for (name in names(options)) .validate_flag(options[[name]], name)
@@ -550,7 +551,6 @@ cellucid_pull <- function(
     ...,
     highlights = TRUE,
     fields = TRUE,
-    scores = TRUE,
     visibility = FALSE,
     gene_sets = TRUE,
     include_pushed = FALSE,
@@ -564,7 +564,7 @@ cellucid_pull <- function(
     .abort("cellucid_pull() needs data (the object) and source (a viewer, or files the web app exported).")
   }
   .validate_flag(return_summary, "return_summary")
-  options <- .pull_options(highlights, fields, scores, visibility, gene_sets, include_pushed, highlight_prefix,
+  options <- .pull_options(highlights, fields, visibility, gene_sets, include_pushed, highlight_prefix,
                            field_prefix, on_conflict, prune)
   if (inherits(source, "cellucid_viewer")) {
     if (length(list(...)) > 0L) .abort("Arguments after source are for a session file; a viewer takes none.")

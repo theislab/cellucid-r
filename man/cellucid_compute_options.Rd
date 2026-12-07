@@ -9,7 +9,7 @@ cellucid_compute_options(viewer, method)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
-\item{method}{A method, by its id. One of \code{"qc-metrics"}, \code{"qc-flags"}, \code{"highly-variable-genes"}, \code{"pca"}, \code{"neighbors"}, \code{"umap"}, \code{"tsne"}, \code{"draw-graph"}, \code{"embedding-density"}, \code{"diffmap"}, \code{"palantir-diffmap"}, \code{"leiden"}, \code{"dpt"}, \code{"paga"}, \code{"palantir"}, \code{"gene-trends"}. Required.}
+\item{method}{A method, by its id. One of \code{"qc-metrics"}, \code{"qc-flags"}, \code{"highly-variable-genes"}, \code{"pca"}, \code{"neighbors"}, \code{"umap"}, \code{"tsne"}, \code{"draw-graph"}, \code{"embedding-density"}, \code{"diffmap"}, \code{"palantir-diffmap"}, \code{"leiden"}, \code{"dendrogram"}, \code{"label-propagation"}, \code{"label-agreement"}, \code{"dpt"}, \code{"paga"}, \code{"palantir"}, \code{"gene-trends"}, \code{"score-genes"}, \code{"score-genes-cell-cycle"}, \code{"scrublet"}, \code{"layout-quality"}, \code{"label-purity"}, \code{"batch-mixing"}, \code{"condition-enrichment"}. Required.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.

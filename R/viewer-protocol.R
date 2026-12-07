@@ -178,7 +178,10 @@
   subset = "digest"
 )
 .viewer_highlight_tools <- c("annotation", "category", "combined", "knn", "lasso", "proximity", "range")
-.viewer_result_origins <- c("analysis", "markers", "notebook", "user")
+# Who made a field or gene set: the person, a computation (an obs column a
+# Compute method wrote, by its key: a Gene signature's scores among them), a
+# marker genes result, a host.
+.viewer_result_origins <- c("computed", "markers", "notebook", "user")
 # Each value type of a body, and its size in bytes.
 .viewer_value_types <- c(uint8 = 1L, uint16 = 2L, uint32 = 4L, float32 = 4L, float64 = 8L)
 

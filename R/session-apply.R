@@ -31,8 +31,10 @@
 # - Statuses: write; unchanged (the object holds it already: applying again
 #   changes nothing and says so); replace (a column, gene set, computed
 #   element or Marker genes record an earlier apply wrote, holding other
-#   values, with overwrite = TRUE); not-applied, with the reason (a column
-#   the person made is never replaced).
+#   values, with overwrite = TRUE); remove (an element by a grouping an
+#   earlier apply wrote, whose grouping column this apply changes:
+#   .computed_follow); not-applied, with the reason (a column the person made
+#   is never replaced).
 # - The record of an apply (the history model's Provenance) holds the step's
 #   expression values (expression: list(normalize, log1p, target), the
 #   target list(rule, sum, cells), NULL when the session holds none): what the
@@ -1778,7 +1780,9 @@ cellucid_history_applied <- function(data) {
     .abort("This session was saved on ", fingerprint$cellCount, " ", .plural(fingerprint$cellCount, "cell"), ", and this object has ",
            open_cells, ". Apply it to the dataset it was saved on.")
   }
-  view <- .session_view(data, extra)
+  tracker_record <- chosen$tracker
+  state <- .history_raw_state(tracker_record, chosen$step$id)
+  view <- .session_view(data, extra, .session_obsm_keys(fingerprint, state))
   mapping <- fingerprint$dataMapping
   tryCatch(.require_mapping_modality(mapping, view$modality_names), cellucid_data_mapping_error = function(error) .abort(conditionMessage(error)))
   # A key the session's own computed results present is written by the apply: it is not asked of the object.
@@ -1790,8 +1794,6 @@ cellucid_history_applied <- function(data) {
            ". Apply it to the dataset it was saved on.")
   }
   .apply_check_cell_order(fingerprint, view, kept)
-  tracker_record <- chosen$tracker
-  state <- .history_raw_state(tracker_record, chosen$step$id)
   hashes <- .history_hashes(tracker_record, chosen$step$id)
   root <- .history_hashes(tracker_record, tracker_record$root_id)
   for (domain in .apply_required_domains) {
@@ -1906,7 +1908,8 @@ cellucid_history_applied <- function(data) {
       writes = list(columns = columns, replaced = labels$replaced, sources = labels$sources, rename = labels$rename, gene_sets = gene_sets$writes,
                     feature_frame = feature_frame, var_columns = var_columns$columns, var_notes = var_columns$notes,
                     renamed = labels$renamed, recolor = column_colors$recolor, computed = computed$writes,
-                    computed_record = computed$record, analyses = analyses$uns, analyses_record = analyses$record)
+                    computed_removes = computed$removes, computed_record = computed$record, analyses = analyses$uns,
+                    analyses_record = analyses$record)
     )
   )
 }
@@ -1922,7 +1925,7 @@ cellucid_history_applied <- function(data) {
   data <- context$data
   rows <- plan$rows
   writing <- rows$status %in% c("write", "replace")
-  if (!any(writing)) {
+  if (!any(writing | rows$status == "remove")) {
     attr(data, "cellucid_apply_report") <- list(plan = plan, applied = FALSE, provenance = NULL)
     return(data)
   }
@@ -1953,6 +1956,9 @@ cellucid_history_applied <- function(data) {
   json["session"] <- list(provenance$session)
   tryCatch(.history_check_record("Provenance", json, "provenance"), cellucid_history_model_error = function(error) .abort(conditionMessage(error)))
   record <- .object_record(data)
+  # What saves into a Zarr folder from the web app wrote (in_place) is a record of that folder, whose
+  # elements carry its marks: the object an apply writes is another, so it never carries it.
+  record[["in_place"]] <- NULL
   if (length(writes$gene_sets) > 0L) {
     sets <- record$gene_sets %||% list()
     for (name in names(writes$gene_sets)) sets[[name]] <- writes$gene_sets[[name]]
@@ -1963,6 +1969,7 @@ cellucid_history_applied <- function(data) {
   if (!is.null(writes$analyses_record)) record$analyses <- writes$analyses_record
   # The computed elements first: the labels of the step rename and relabel their columns as any other.
   data <- .object_with_computed(data, writes$computed)
+  data <- .object_without_computed(data, writes$computed_removes)
   data <- .object_with_uns(data, writes$analyses)
   data <- .object_with_relabels(data, writes$replaced, writes$rename, writes$sources, writes$recolor)
   data <- .object_with_columns(data, writes$columns)
@@ -1981,7 +1988,7 @@ cellucid_history_applied <- function(data) {
   tracker <- cellucid_tracker(session, plan$tracker)
   state <- .history_raw_state(tracker, plan$step)
   n <- length(.object_cells(data))
-  view <- .session_view(data, extra)
+  view <- .session_view(data, extra, .session_obsm_keys(session$dataset_fingerprint, state))
   known <- .session_known_cells(session$cells, state$cells, view, n, plan$step)
   overlays <- .session_keys(state[["field-overlays"]], .session_domain_keys$overlays, "field-overlays value")
   decided <- .computed_decide(state$computed, data, session$computed, FALSE)

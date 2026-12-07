@@ -506,11 +506,62 @@ cellucid_color_continuous_zero_gray <- function(viewer, field, enabled) {
   .act(viewer, "color.continuous.zero-gray", params, "cellucid_color_continuous_zero_gray()")
 }
 
+# compute.batch-mixing: Compute batch mixing
+cellucid_compute_batch_mixing <- function(viewer, batch_key = NULL, cells = "all", graph = NULL, if_exists = "replace", key_added = NULL, label_key = NULL, n_pcs = NULL, perplexity = 30, random_state = 0, show = FALSE, use_rep = NULL) {
+  params <- list()
+  if (!missing(batch_key)) params["batch_key"] <- list(batch_key)
+  if (!missing(cells)) params["cells"] <- list(cells)
+  if (!missing(graph)) params["graph"] <- list(graph)
+  if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
+  if (!missing(key_added)) params["key_added"] <- list(key_added)
+  if (!missing(label_key)) params["label_key"] <- list(label_key)
+  if (!missing(n_pcs)) params["n_pcs"] <- list(n_pcs)
+  if (!missing(perplexity)) params["perplexity"] <- list(perplexity)
+  if (!missing(random_state)) params["random_state"] <- list(random_state)
+  if (!missing(show)) params["show"] <- list(show)
+  if (!missing(use_rep)) params["use_rep"] <- list(use_rep)
+  .act(viewer, "compute.batch-mixing", params, "cellucid_compute_batch_mixing()")
+}
+
 # compute.cancel: Stop a computation
 cellucid_compute_cancel <- function(viewer, run = NULL) {
   params <- list()
   if (!missing(run)) params["run"] <- list(run)
   .act(viewer, "compute.cancel", params, "cellucid_compute_cancel()")
+}
+
+# compute.condition-enrichment: Compute enrichment
+cellucid_compute_condition_enrichment <- function(viewer, alpha = 0.1, cells = "all", condition = NULL, covariate = NULL, graph = NULL, if_exists = "replace", key_added = NULL, n_pcs = NULL, prop = 0.1, random_state = 0, sample_key = NULL, show = FALSE, use_rep = NULL) {
+  params <- list()
+  if (!missing(alpha)) params["alpha"] <- list(alpha)
+  if (!missing(cells)) params["cells"] <- list(cells)
+  if (!missing(condition)) params["condition"] <- list(condition)
+  if (!missing(covariate)) params["covariate"] <- list(covariate)
+  if (!missing(graph)) params["graph"] <- list(graph)
+  if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
+  if (!missing(key_added)) params["key_added"] <- list(key_added)
+  if (!missing(n_pcs)) params["n_pcs"] <- list(n_pcs)
+  if (!missing(prop)) params["prop"] <- list(prop)
+  if (!missing(random_state)) params["random_state"] <- list(random_state)
+  if (!missing(sample_key)) params["sample_key"] <- list(sample_key)
+  if (!missing(show)) params["show"] <- list(show)
+  if (!missing(use_rep)) params["use_rep"] <- list(use_rep)
+  .act(viewer, "compute.condition-enrichment", params, "cellucid_compute_condition_enrichment()")
+}
+
+# compute.dendrogram: Compute dendrogram
+cellucid_compute_dendrogram <- function(viewer, cells = "all", cor_method = "pearson", groupby = NULL, if_exists = "replace", key_added = NULL, linkage_method = "complete", n_pcs = NULL, show = FALSE, use_rep = NULL) {
+  params <- list()
+  if (!missing(cells)) params["cells"] <- list(cells)
+  if (!missing(cor_method)) params["cor_method"] <- list(cor_method)
+  if (!missing(groupby)) params["groupby"] <- list(groupby)
+  if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
+  if (!missing(key_added)) params["key_added"] <- list(key_added)
+  if (!missing(linkage_method)) params["linkage_method"] <- list(linkage_method)
+  if (!missing(n_pcs)) params["n_pcs"] <- list(n_pcs)
+  if (!missing(show)) params["show"] <- list(show)
+  if (!missing(use_rep)) params["use_rep"] <- list(use_rep)
+  .act(viewer, "compute.dendrogram", params, "cellucid_compute_dendrogram()")
 }
 
 # compute.diffmap: Compute diffusion map
@@ -610,8 +661,65 @@ cellucid_compute_highly_variable_genes <- function(viewer, batch_key = NULL, cel
   .act(viewer, "compute.highly-variable-genes", params, "cellucid_compute_highly_variable_genes()")
 }
 
+# compute.label-agreement: Compute agreement
+cellucid_compute_label_agreement <- function(viewer, cells = "all", if_exists = "replace", key_added = NULL, labels = NULL, matching = "one-to-one", reference = NULL, show = FALSE) {
+  params <- list()
+  if (!missing(cells)) params["cells"] <- list(cells)
+  if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
+  if (!missing(key_added)) params["key_added"] <- list(key_added)
+  if (!missing(labels)) params["labels"] <- list(labels)
+  if (!missing(matching)) params["matching"] <- list(matching)
+  if (!missing(reference)) params["reference"] <- list(reference)
+  if (!missing(show)) params["show"] <- list(show)
+  .act(viewer, "compute.label-agreement", params, "cellucid_compute_label_agreement()")
+}
+
+# compute.label-propagation: Compute propagation
+cellucid_compute_label_propagation <- function(viewer, alpha = 0.2, cells = "all", graph = NULL, if_exists = "replace", keep_labels = TRUE, key_added = NULL, labels = NULL, show = FALSE, unlabeled = NULL) {
+  params <- list()
+  if (!missing(alpha)) params["alpha"] <- list(alpha)
+  if (!missing(cells)) params["cells"] <- list(cells)
+  if (!missing(graph)) params["graph"] <- list(graph)
+  if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
+  if (!missing(keep_labels)) params["keep_labels"] <- list(keep_labels)
+  if (!missing(key_added)) params["key_added"] <- list(key_added)
+  if (!missing(labels)) params["labels"] <- list(labels)
+  if (!missing(show)) params["show"] <- list(show)
+  if (!missing(unlabeled)) params["unlabeled"] <- list(unlabeled)
+  .act(viewer, "compute.label-propagation", params, "cellucid_compute_label_propagation()")
+}
+
+# compute.label-purity: Compute label purity
+cellucid_compute_label_purity <- function(viewer, boundary = 0.5, cells = "all", graph = NULL, if_exists = "replace", key_added = NULL, labels = NULL, show = FALSE) {
+  params <- list()
+  if (!missing(boundary)) params["boundary"] <- list(boundary)
+  if (!missing(cells)) params["cells"] <- list(cells)
+  if (!missing(graph)) params["graph"] <- list(graph)
+  if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
+  if (!missing(key_added)) params["key_added"] <- list(key_added)
+  if (!missing(labels)) params["labels"] <- list(labels)
+  if (!missing(show)) params["show"] <- list(show)
+  .act(viewer, "compute.label-purity", params, "cellucid_compute_label_purity()")
+}
+
+# compute.layout-quality: Compute layout quality
+cellucid_compute_layout_quality <- function(viewer, basis = NULL, basis2 = FALSE, cells = "all", graph = NULL, if_exists = "replace", key_added = NULL, n_neighbors = 15, random_state = 0, show = FALSE, split = FALSE) {
+  params <- list()
+  if (!missing(basis)) params["basis"] <- list(basis)
+  if (!missing(basis2)) params["basis2"] <- list(basis2)
+  if (!missing(cells)) params["cells"] <- list(cells)
+  if (!missing(graph)) params["graph"] <- list(graph)
+  if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
+  if (!missing(key_added)) params["key_added"] <- list(key_added)
+  if (!missing(n_neighbors)) params["n_neighbors"] <- list(n_neighbors)
+  if (!missing(random_state)) params["random_state"] <- list(random_state)
+  if (!missing(show)) params["show"] <- list(show)
+  if (!missing(split)) params["split"] <- list(split)
+  .act(viewer, "compute.layout-quality", params, "cellucid_compute_layout_quality()")
+}
+
 # compute.leiden: Compute Leiden
-cellucid_compute_leiden <- function(viewer, cells = "all", graph = NULL, if_exists = "replace", key_added = NULL, n_iterations = 2, random_state = 0, resolution = 1, show = FALSE) {
+cellucid_compute_leiden <- function(viewer, cells = "all", graph = NULL, if_exists = "replace", key_added = NULL, n_iterations = 2, random_state = 0, resolution = 1, resolutions = NULL, restrict_to = NULL, show = FALSE) {
   params <- list()
   if (!missing(cells)) params["cells"] <- list(cells)
   if (!missing(graph)) params["graph"] <- list(graph)
@@ -620,6 +728,8 @@ cellucid_compute_leiden <- function(viewer, cells = "all", graph = NULL, if_exis
   if (!missing(n_iterations)) params["n_iterations"] <- list(n_iterations)
   if (!missing(random_state)) params["random_state"] <- list(random_state)
   if (!missing(resolution)) params["resolution"] <- list(resolution)
+  if (!missing(resolutions)) params["resolutions"] <- list(resolutions)
+  if (!missing(restrict_to)) params["restrict_to"] <- list(restrict_to)
   if (!missing(show)) params["show"] <- list(show)
   .act(viewer, "compute.leiden", params, "cellucid_compute_leiden()")
 }
@@ -766,12 +876,67 @@ cellucid_compute_remove <- function(viewer, result, with_dependents = FALSE) {
 }
 
 # compute.result: Read a computed result
-cellucid_compute_result <- function(viewer, result, component, top = 20) {
+cellucid_compute_result <- function(viewer, result, by, component, top = 20) {
   if (missing(result)) .missing_action_param("cellucid_compute_result", "result")
   params <- list(result = result)
+  if (!missing(by)) params["by"] <- list(by)
   if (!missing(component)) params["component"] <- list(component)
   if (!missing(top)) params["top"] <- list(top)
   .act(viewer, "compute.result", params, "cellucid_compute_result()")
+}
+
+# compute.score-genes: Compute gene score
+cellucid_compute_score_genes <- function(viewer, cells = "all", ctrl_size = 50, flavor = "module", gene_list = NULL, if_exists = "replace", key_added = NULL, matrix = NULL, max_rank = 1500, n_bins = 25, random_state = 0, show = FALSE, values = "auto") {
+  params <- list()
+  if (!missing(cells)) params["cells"] <- list(cells)
+  if (!missing(ctrl_size)) params["ctrl_size"] <- list(ctrl_size)
+  if (!missing(flavor)) params["flavor"] <- list(flavor)
+  if (!missing(gene_list)) params["gene_list"] <- list(gene_list)
+  if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
+  if (!missing(key_added)) params["key_added"] <- list(key_added)
+  if (!missing(matrix)) params["matrix"] <- list(matrix)
+  if (!missing(max_rank)) params["max_rank"] <- list(max_rank)
+  if (!missing(n_bins)) params["n_bins"] <- list(n_bins)
+  if (!missing(random_state)) params["random_state"] <- list(random_state)
+  if (!missing(show)) params["show"] <- list(show)
+  if (!missing(values)) params["values"] <- list(values)
+  .act(viewer, "compute.score-genes", params, "cellucid_compute_score_genes()")
+}
+
+# compute.score-genes-cell-cycle: Compute cell cycle
+cellucid_compute_score_genes_cell_cycle <- function(viewer, cells = "all", g2m_genes = NULL, if_exists = "replace", key_added = NULL, matrix = NULL, n_bins = 25, random_state = 0, s_genes = NULL, show = FALSE, values = "auto") {
+  params <- list()
+  if (!missing(cells)) params["cells"] <- list(cells)
+  if (!missing(g2m_genes)) params["g2m_genes"] <- list(g2m_genes)
+  if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
+  if (!missing(key_added)) params["key_added"] <- list(key_added)
+  if (!missing(matrix)) params["matrix"] <- list(matrix)
+  if (!missing(n_bins)) params["n_bins"] <- list(n_bins)
+  if (!missing(random_state)) params["random_state"] <- list(random_state)
+  if (!missing(s_genes)) params["s_genes"] <- list(s_genes)
+  if (!missing(show)) params["show"] <- list(show)
+  if (!missing(values)) params["values"] <- list(values)
+  .act(viewer, "compute.score-genes-cell-cycle", params, "cellucid_compute_score_genes_cell_cycle()")
+}
+
+# compute.scrublet: Compute doublets
+cellucid_compute_scrublet <- function(viewer, batch_key = NULL, cells = "all", expected_doublet_rate = 0.05, if_exists = "replace", key_added = NULL, matrix = NULL, mean_center = TRUE, n_neighbors = NULL, n_prin_comps = 30, normalize_variance = TRUE, random_state = 0, show = FALSE, sim_doublet_ratio = 2, threshold = NULL) {
+  params <- list()
+  if (!missing(batch_key)) params["batch_key"] <- list(batch_key)
+  if (!missing(cells)) params["cells"] <- list(cells)
+  if (!missing(expected_doublet_rate)) params["expected_doublet_rate"] <- list(expected_doublet_rate)
+  if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
+  if (!missing(key_added)) params["key_added"] <- list(key_added)
+  if (!missing(matrix)) params["matrix"] <- list(matrix)
+  if (!missing(mean_center)) params["mean_center"] <- list(mean_center)
+  if (!missing(n_neighbors)) params["n_neighbors"] <- list(n_neighbors)
+  if (!missing(n_prin_comps)) params["n_prin_comps"] <- list(n_prin_comps)
+  if (!missing(normalize_variance)) params["normalize_variance"] <- list(normalize_variance)
+  if (!missing(random_state)) params["random_state"] <- list(random_state)
+  if (!missing(show)) params["show"] <- list(show)
+  if (!missing(sim_doublet_ratio)) params["sim_doublet_ratio"] <- list(sim_doublet_ratio)
+  if (!missing(threshold)) params["threshold"] <- list(threshold)
+  .act(viewer, "compute.scrublet", params, "cellucid_compute_scrublet()")
 }
 
 # compute.tsne: Compute t-SNE
@@ -1262,9 +1427,10 @@ cellucid_highlight_range <- function(viewer, field, min, max, color, page) {
 }
 
 # history.anndata.save: Save AnnData with this state
-cellucid_history_anndata_save <- function(viewer, file) {
+cellucid_history_anndata_save <- function(viewer, file, in_place) {
   params <- list()
   if (!missing(file)) params["file"] <- list(file)
+  if (!missing(in_place)) params["in_place"] <- list(in_place)
   .act(viewer, "history.anndata.save", params, "cellucid_history_anndata_save()")
 }
 

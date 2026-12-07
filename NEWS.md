@@ -692,6 +692,65 @@ the same version. Stores written by `cellucid_prepare()` and sessions saved
 - `cellucid_compute_remove()` can change the PAGA overlay's result in its
   step, and `cellucid_mapping_set()` the vector field's choice and switch
   (when the mapping takes the field away).
+- **The viewer's clustering, scores and doublets.**
+  `cellucid_compute_leiden()` takes `restrict_to = list(field = ...,
+  categories = c(...))` (sub-clustering, as scanpy's
+  `tl.leiden(restrict_to=...)`, written as `leiden_R`) and `resolutions`
+  (several resolutions in one step, one result each, `leiden_r<resolution>`,
+  its answer a `rungs` list). `cellucid_compute_dendrogram()`,
+  `cellucid_compute_score_genes()`, `cellucid_compute_score_genes_cell_cycle()`,
+  `cellucid_compute_scrublet()`, `cellucid_compute_layout_quality()`,
+  `cellucid_compute_label_purity()`, `cellucid_compute_label_propagation()`,
+  `cellucid_compute_label_agreement()`, `cellucid_compute_batch_mixing()` and
+  `cellucid_compute_condition_enrichment()` are generated from the action
+  catalog. A method's labeling or embedding argument takes `FALSE` where the
+  method offers an explicit "none" (doublets' `batch_key = FALSE`: one sample;
+  layout quality's `basis2 = FALSE`; condition enrichment's
+  `sample_key = FALSE`), beside a field's name and `NULL`; condition
+  enrichment's `condition` is `list(field = ..., categories = c(reference,
+  test))`. `cellucid_compute_result()` takes `by`, a categorical field: each
+  column of the cells a result wrote, by that field's categories; it answers
+  `reference`, `reference_line` and `differs_from_reference` in place of
+  `scanpy` and `differs_from_scanpy`.
+- **`cellucid_apply_session()` writes a sub-clustering, a ladder's rungs, the
+  cell cycle, a gene score, a dendrogram, doublets (a sample with no threshold
+  leaves `predicted_doublet` `NA`), layout quality (of two layouts compared
+  too), label purity, label propagation, labeling agreement, batch mixing and
+  condition enrichment (its index cells as cell names)** (`metadata(x)` of a
+  SingleCellExperiment, `misc` of a Seurat object; a dendrogram by the
+  categories of its labeling, as a PAGA record, the structure
+  `uns.hierarchy`) as the web app's copy and cellucid-python do, held to the
+  shared golden history; the note of an element by groups no longer held names
+  no method. It drops `in_place` (the web app's record of what saves into a
+  Zarr folder wrote) from the object it writes; the history model's apply row
+  status gains `remove` (below).
+- **`cellucid_apply_session()` takes off an element by a grouping that an
+  earlier apply wrote** (a PAGA, its groups' sizes, a dendrogram) when the
+  apply replaces or relabels its grouping column (row status `"remove"`, with
+  why), and drops it from the object's record of computed results
+  (`cellucid_computed_applied()`), so a dendrogram never stays beside a column
+  of other groups.
+- **`cellucid_pull()` writes every obs column the viewer computed** (origin
+  `computed`: Leiden's labels, QC metrics, a score) under its key, with
+  `fields`, and loses `scores`: a Gene signature's scores are computed columns.
+  The viewer protocol's origins are `computed`, `markers`, `notebook` and
+  `user` (`analysis` is gone).
+- **Columns `cellucid_apply_session()` writes are listed by the viewer** when
+  `cellucid_view()` names `obs_keys`, beside those columns.
+- **Fixed: `cellucid_apply_session()` and `cellucid_pull()` refused a session
+  whose data mapping names an obsm key without `X_`** (Suo's latent
+  `scanvi`: "latent uses obsm['scanvi'], which this dataset does not have"),
+  on the very object of that file's cells. A key is written as a reduction by
+  one rule (`X_<name>` as `<name>`, or scater's name; a key without `X_` as a
+  reduction of its own name), and an object's reductions are now read for a
+  session under the key it names that each is written as: Suo's `scanvi` is
+  the session's `scanvi` (its latent space, an embedding it shows, the
+  embedding its cell order is digested on, a field `scanvi[3]`), as
+  cellucid-python applies it to the file. Read alone, a reduction is still
+  `X_<name>`. A reduction or `reducedDim` already named `X_<name>` (as
+  zellkonverter names an AnnData's obsm) is now that key, not `X_X_<name>`, in
+  `cellucid_view()`, `cellucid_prepare()` and the web app's reader alike
+  (`reduced_dim_names.json` gains the `keys` cases both run).
 
 ## In the web app
 
@@ -719,6 +778,20 @@ mapped and analysed like stored data, is a step of the history, travels in a
 session and is written back onto the object by `cellucid_apply_session()`.
 Every column of a reduction is a field of the cells (`X_pca[3]`,
 `palantir_fate_probabilities[Beta]`).
+Leiden sub-clusters a labeling's categories and computes a ladder of
+resolutions in one step, which four tools drawn on the plot fill in (Cut,
+Join, Separate, Scrub); a dendrogram of the groups equals scanpy's bit for
+bit; gene and cell-cycle scores (scanpy's module score, and the Gene
+signature analysis's flavours, on which that analysis now scores) and
+doublets found sample by sample, never pooled. Quality checks say how much of
+each cell's neighborhood a layout keeps (one layout, or two compared), how
+cleanly a labeling keeps together and how well batches mix (scib's LISI); a
+labeling is carried to unlabelled cells (scikit-learn's label spreading) and
+two are compared (ARI, NMI, each category matched); condition enrichment
+tests where one condition's cells gather against another's across samples, as
+miloR runs Milo (edgeR's quasi-likelihood test). A state can be saved into the
+AnnData or MuData Zarr folder it was opened from (Chrome and Edge), never
+touching the folder's own elements.
 A computation's price counts every part of a run at a measured rate, and its
 memory is given back the moment it ends. The PAGA graph's and the vector
 field's switches stay as you set them where nothing can be drawn, and the

@@ -15,8 +15,10 @@
 # describe genes -- gene_expression, var and gene_identifiers --
 # replace an object's only feature space, and are refused for an object of
 # several (each has its own genes); var_gene_id_column and modality then name
-# a column of, and the modality, the viewer opens with.
-.dataset_components <- function(data, given) {
+# a column of, and the modality, the viewer opens with. `keys`: the obsm keys
+# a session applied to `data` names, which its reductions are read under
+# (dataset-from.R).
+.dataset_components <- function(data, given, keys = character()) {
   if (!is.null(given$obs_colors)) given$obs_colors <- .require_obs_colors(given$obs_colors)
   if (is.null(data)) {
     if (!is.null(given$modalities)) {
@@ -32,7 +34,7 @@
     components$notes <- character()
     return(components)
   }
-  components <- .dataset_from(data)
+  components <- .dataset_from(data, keys)
   # The object's cells, which every component given in place of its own has.
   components$data_cells <- nrow(components$obs)
   # A column named here replaces the data's, and what the data said its

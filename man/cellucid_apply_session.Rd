@@ -84,8 +84,9 @@ key it is written under: \code{"uns/rank_genes_groups"}), \code{column}
 category), \code{cells} (the cells it labels, or the cells a computed
 result or a Marker genes result was computed on), \code{status} (\code{"write"}; \code{"unchanged"}: the
 object holds it already; \code{"replace"}: an earlier apply's, with
-\code{overwrite = TRUE}; \code{"not-applied"}) and \code{note} (why, in a
-sentence). Printing it shows the rows.
+\code{overwrite = TRUE}; \code{"remove"}: an element by a grouping an
+earlier apply wrote, whose grouping column this apply changes;
+\code{"not-applied"}) and \code{note} (why, in a sentence). Printing it shows the rows.
 
 \code{cellucid_apply_plan()}, and \code{cellucid_apply_session(dry_run =
 FALSE)}: the object with the plan written -- each computed result the
@@ -194,14 +195,17 @@ statistics) in the feature metadata of the genes it is of (a Seurat assay's,
 the assay's \code{VariableFeatures()} when the assay holds none of its own
 (none, or those an earlier apply's selection marked);
 \item an embedding or latent space \code{X_<name>} as a reduction of a
-Seurat object, named in lower case (\code{X_pca} is \code{pca}), or a
-\code{reducedDim} of a SingleCellExperiment, named as scater names them
-(\code{X_pca} is \code{PCA}, \code{X_umap} \code{UMAP}, \code{X_tsne}
-\code{TSNE}, \code{X_diffmap} \code{DiffusionMap}; another key is its
-name without \code{X_}). A key without \code{X_} (Palantir's
-\code{DM_EigenVectors}) is read back by \code{\link{cellucid_view}()} and
-\code{\link{cellucid_prepare}()} under that key, not \code{X_<key>}: the
-object's record says which reductions an apply wrote;
+Seurat object, named by the key without \code{X_} (\code{X_pca} is
+\code{pca}, \code{X_umap_2d} \code{umap_2d}), or a \code{reducedDim} of a
+SingleCellExperiment, named as scater names them (\code{X_pca} is
+\code{PCA}, \code{X_umap} \code{UMAP}, \code{X_tsne} \code{TSNE},
+\code{X_diffmap} \code{DiffusionMap}; another key is its name without
+\code{X_}). A key without \code{X_} (Palantir's \code{DM_EigenVectors},
+scANVI's \code{scanvi}) is a reduction or \code{reducedDim} of its own
+name. Such a reduction an apply wrote is read back by
+\code{\link{cellucid_view}()} and \code{\link{cellucid_prepare}()} under
+its key, not \code{X_<key>}: the object's record says which reductions an
+apply wrote;
 \item a table of the cells (Palantir's \code{palantir_fate_probabilities},
 one column a terminal state) as a reduction or a \code{reducedDim} too: the
 reducedDim's \code{colnames} are the table's columns, and a Seurat
@@ -237,8 +241,13 @@ computed on: they are written only where that column, as the apply leaves
 the object, has those categories in order (a category the session renames
 counts as itself). A grouping not applied, a column the object does not
 have, or other categories (merged, added, reordered) leave both
-\code{"not-applied"}, and the note says why. Eigenvalues go with their
-eigenvectors, as PCA's loadings go with its scores.
+\code{"not-applied"}, and the note says why. Ones an earlier apply wrote are
+held to the same rule: the apply that replaces or relabels their column (a
+cut's \code{leiden_R} with \code{overwrite = TRUE}) takes them off the
+object, their rows \code{"remove"} with the same why. A dendrogram
+(\code{uns['dendrogram_<groups>']}) follows its grouping the same way.
+Eigenvalues go with their eigenvectors, as PCA's loadings go with its
+scores.
 A result of one modality of a dataset of several (a MuData; a Seurat
 object's assays, a SingleCellExperiment's main experiment and altExps) goes
 to that modality: its gene columns to its feature metadata, its reduction to
@@ -272,13 +281,28 @@ latent space, the highly variable genes), or a column its state uses, that
 the session's own computed results present is not asked of the object before
 the apply writes it.
 
+\strong{The object of a file's cells.} A session saved on a file names that
+file's obsm keys, with \code{X_} or without: a Seurat object or
+SingleCellExperiment of the same cells holds each as the reduction (or
+\code{reducedDim}) the key is written as, by the rule above: \code{X_umap}
+as \code{umap} (or scater's \code{UMAP}, or \code{X_umap} itself, as
+zellkonverter names it), and Suo's latent \code{scanvi} as \code{scanvi}.
+Read alone, a reduction \code{<name>} is \code{X_<name>}; read for the
+session, it is the key the session names that it is written as, so
+\code{scanvi} is the session's \code{scanvi} (its latent space, an
+embedding it shows, the embedding its cell order is digested on, a field
+\code{scanvi[3]}). A key the reduction is read as wins: a session naming
+both \code{X_scanvi} and \code{scanvi} (two arrays of its file) finds the
+one reduction \code{scanvi} as \code{X_scanvi}, and \code{scanvi} absent.
+cellucid-python applies the same session to the file under the same keys.
+
 A field may be a column of an obsm element: column \code{i} of an array,
 counted from 0, is \code{<key>[i]} (\code{X_pca[3]}, scanpy's PC4), and a
 data frame's column is \code{<key>[<name>]}
 (\code{palantir_fate_probabilities[Beta]}), unless the cell metadata holds
 a column of that very name. The object holds such a field when it has that
 column of that reduction (its \code{X_<name>}, as \code{\link{cellucid_view}()}
-reads it); a column of an obsm element the session computed is the
+reads it, or the key the session names that it is written as); a column of an obsm element the session computed is the
 session's own. Nothing is written for such a field: its reduction is the
 element, and a copy of its values the person made is written as any field
 of theirs: of the object as the step's computed results leave it (a copy of

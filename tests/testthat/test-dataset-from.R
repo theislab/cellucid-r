@@ -250,6 +250,27 @@ test_that("a reducedDim scater names is read as scanpy's key, and written back u
   expect_identical(cellucid:::.reduction_obsm_keys(c("PCA", "umap"), "seurat"), c("X_PCA", "X_umap"))
 })
 
+test_that("a reduction is read as the obsm key the shared cases say, one already named as a key as itself", {
+  # The cases the web app's reader runs too (inst/reduced_dim_names.json, from data/anndata/transcode/sce.js).
+  cases <- jsonlite::read_json(system.file("reduced_dim_names.json", package = "cellucid"))$keys
+  expect_true(any(vapply(cases, function(case) identical(case$name, case$key), logical(1L))))
+  for (case in cases) {
+    expect_identical(cellucid:::.reduction_obsm_keys(case$name, case$kind), case$key, info = paste(case$kind, case$name))
+  }
+  skip_without_sce()
+  # zellkonverter's names (an AnnData's obsm keys as they are): X_pca and X_umap are themselves, scanvi is X_scanvi,
+  # and scater's PCA after X_pca is the same key, not read.
+  object <- small_sce(alt = FALSE)
+  coordinates <- function(columns) matrix(seq_len(ncol(object) * columns) / 7, ncol(object), columns)
+  SingleCellExperiment::reducedDims(object) <- list(X_pca = coordinates(3L), X_umap = coordinates(2L), scanvi = coordinates(4L), PCA = coordinates(5L))
+  read <- cellucid:::.dataset_from(object)
+  expect_identical(names(read$embeddings), c("X_pca", "X_umap", "X_scanvi"))
+  expect_true(any(grepl("reducedDim 'PCA' is read as obsm['X_pca'], as reducedDim 'X_pca' is, and was not read.", read$notes, fixed = TRUE)))
+  # Read for a session that names scanvi (the file's key), the reducedDim scanvi is obsm['scanvi'].
+  expect_identical(names(cellucid:::.dataset_from(object, c("X_pca", "scanvi"))$embeddings), c("X_pca", "X_umap", "scanvi"))
+  expect_identical(cellucid:::.named_reduction_keys(c("X_pca", "scanvi", "X_umap", "spatial", "X_scanvi"), "seurat"), c(spatial = "spatial"))
+})
+
 test_that("a reducedDim or reduction with a table's column names is read as a frame, by the shared cases", {
   # The cases the web app's reader runs too (inst/reduced_dim_names.json, from data/anndata/transcode/sce.js).
   cases <- jsonlite::read_json(system.file("reduced_dim_names.json", package = "cellucid"))$positional

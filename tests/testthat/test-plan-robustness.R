@@ -6,7 +6,7 @@
 # cellucid_prepare(data = ) of an object whose extraction gives `components`
 # (as .dataset_from() would for a Seurat or SingleCellExperiment object).
 prepare_components <- function(components) {
-  local_mocked_bindings(.dataset_from = function(data) components, .package = "cellucid")
+  local_mocked_bindings(.dataset_from = function(data, keys = character()) components, .package = "cellucid")
   out <- file.path(tempfile(), "plan.zarr")
   suppressMessages(cellucid_prepare(out, "zarr", data = "an object", priority_seed = NULL))
 }

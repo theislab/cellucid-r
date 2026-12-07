@@ -65,7 +65,8 @@
 # column, as this apply leaves the object, holds the categories the result
 # was computed by, in order, a category the session renames counting as itself
 # (.computed_follow; the web app's followLabelings, by the one rule its PAGA
-# overlay draws by). Loadings are the rows of the genes a method used (a gene it did not use
+# overlay draws by); one the object holds from its result already is taken off
+# it ("remove", with why) by the apply that changes its grouping. Loadings are the rows of the genes a method used (a gene it did not use
 # holds zeros, and is not a row), as RunPCA and runPCA keep them; stdev is
 # the square root of each component's variance, percentVar 100 times its
 # share of the variance. A SummarizedExperiment holds cell columns, gene
@@ -675,8 +676,11 @@ cellucid_computed_applied <- function(data) {
 # now (labels$restored). Otherwise it is not applied, with why: the grouping is a computed
 # column this apply does not write, the object has no such column, or its
 # categories are others (merged, added, dropped, reordered, another column
-# under the key). An element the object holds already (unchanged) stays as
-# it is. A modality's element is by its modality's column (<key>_<modality>
+# under the key). One the object holds from its result already (unchanged) is
+# held to the same rule against the column as the apply leaves it (the
+# object's own, where the grouping is not applied): the apply that replaces or
+# relabels that column takes it off the object ("remove"), with the same why.
+# A modality's element is by its modality's column (<key>_<modality>
 # in the object's one cell frame), which an apply never relabels: held to its
 # categories as computed or stored.
 # `planned`: the object with the computed cell columns written; `labels`:
@@ -692,7 +696,8 @@ cellucid_computed_applied <- function(data) {
   for (r in seq_along(decided)) for (at in seq_along(decided[[r]]$entries)) {
     entry <- decided[[r]]$entries[[at]]
     element <- entry$element
-    if (!identical(.computed_structure(element$structure)$follows, "labeling") || !entry$status %in% c("write", "replace")) next
+    if (!identical(.computed_structure(element$structure)$follows, "labeling") || !entry$status %in% .computed_followed_statuses) next
+    held_already <- identical(entry$status, "unchanged")
     groups <- element$about$groups
     recorded <- element$about$categories
     if (!.is_json_string(groups) || !is.list(recorded) && !is.character(recorded)) {
@@ -703,7 +708,7 @@ cellucid_computed_applied <- function(data) {
     words <- .computed_element_words("obs", groups, modality)
     grouping <- grouping_of(groups, modality)
     note <- NULL
-    if (length(grouping) > 0L && identical(grouping[[1L]]$status, "not-applied")) {
+    if (!held_already && length(grouping) > 0L && identical(grouping[[1L]]$status, "not-applied")) {
       note <- .computed_grouping_not_applied_note(words)
     } else if (!is.null(modality)) {
       # The modality's column, as this apply writes it or as stored, holds the categories recorded, in order.
@@ -740,12 +745,16 @@ cellucid_computed_applied <- function(data) {
       }
     }
     if (!is.null(note)) {
-      decided[[r]]$entries[[at]]$status <- "not-applied"
+      decided[[r]]$entries[[at]]$status <- if (held_already) "remove" else "not-applied"
       decided[[r]]$entries[[at]]$note <- note
     }
   }
   decided
 }
+
+# The statuses of an element the `follows` rule holds to its grouping: one the
+# apply writes, and one the object holds.
+.computed_followed_statuses <- c("write", "replace", "unchanged")
 
 # A column's categories as text, in order, as the viewer shows them; NULL
 # for a column of numbers.
@@ -759,29 +768,36 @@ cellucid_computed_applied <- function(data) {
 .computed_grouping_not_applied_note <- function(words) paste0("Computed by the groups of ", words, ", which is not applied.")
 .computed_grouping_absent_note <- function(words) paste0("Computed by the groups of ", words, ", which this object does not have.")
 
-# Why a graph of groups is not by the categories a column holds now (the
-# web app's pagaAligned, data/anndata/paga-record.js), or NULL when it is.
-# `categories`: the column's, NULL when it holds no categories.
+# Why an element by a labeling's groups is not by the categories a column
+# holds now (the web app's pagaAligned, data/anndata/paga-record.js), or NULL
+# when it is: every structure that follows its labeling is held to it (a
+# dendrogram as a graph of groups), so its words name no method (the web
+# app's COMPUTE_AGAIN). `categories`: the column's, NULL when it holds no
+# categories.
 .computed_unaligned_note <- function(key, groups, n, recorded, categories) {
   column <- paste0("obs['", groups, "']")
   if (is.null(categories)) return(paste0("uns['", key, "'] is by the groups of ", column, ", which this dataset does not hold as categories."))
+  again <- "Compute it again on the column as it is now."
   if (length(recorded) != length(categories)) {
     return(paste0("Computed by the ", .format_count(length(recorded)), " ", .plural(length(recorded), "group"), " ", column,
-                  " had; it now has ", length(categories), ". Compute PAGA again on it."))
+                  " had; it now has ", length(categories), ". ", again))
   }
   if (identical(recorded, categories)) return(NULL)
-  paste0("Computed by the groups ", column, " had; its categories changed since. Compute PAGA again on it.")
+  paste0("Computed by the groups ", column, " had; its categories changed since. ", again)
 }
 
-# The rows of a decided plan, the elements it writes and what the object's
-# record of computed results becomes: list(rows, writes, record).
-# `writes`: each list(element, place, value, status) on the object's rows;
-# `record`: what the object's cellucid$computed becomes, or NULL when it
-# stays as it is.
+# The rows of a decided plan, the elements it writes and takes off the object,
+# and what the object's record of computed results becomes: list(rows,
+# writes, removes, record). `writes`: each list(element, place, value, status)
+# on the object's rows; `removes`: each list(element, name, place) the `follows`
+# rule takes off it; `record`: what the object's cellucid$computed becomes
+# (each earlier entry with the keys it still holds, then what this apply
+# wrote), or NULL when it stays as it is.
 .computed_plan_rows <- function(decided, data) {
   earlier <- cellucid_computed_applied(data)
   rows <- list()
   writes <- list()
+  removes <- list()
   wrote <- list()
   for (each in decided) {
     result <- each$result
@@ -792,6 +808,7 @@ cellucid_computed_applied <- function(data) {
       rows[[length(rows) + 1L]] <- .apply_row("computed", "computed", entry$name, entry$status,
                                               cells = if (on_axis && is.numeric(per_row)) as.integer(per_row) else NA_integer_,
                                               note = entry$note)
+      if (identical(entry$status, "remove")) removes[[length(removes) + 1L]] <- list(element = element, name = entry$name, place = entry$place)
       if (!entry$status %in% c("write", "replace")) next
       writes[[length(writes) + 1L]] <- list(element = element, place = entry$place, value = entry$value, status = entry$status)
       record <- wrote[[result$id]] %||% list(method = result$method, recipe = result$recipe, keys = character())
@@ -799,9 +816,9 @@ cellucid_computed_applied <- function(data) {
       wrote[[result$id]] <- record
     }
   }
-  if (length(wrote) == 0L) return(list(rows = rows, writes = writes, record = NULL))
+  if (length(wrote) == 0L && length(removes) == 0L) return(list(rows = rows, writes = writes, removes = removes, record = NULL))
   # The record: each earlier result with the keys it still holds, then what this apply wrote.
-  taken <- unlist(lapply(wrote, function(entry) entry$keys), use.names = FALSE)
+  taken <- c(unlist(lapply(wrote, function(entry) entry$keys), use.names = FALSE), vapply(removes, function(remove) remove$name, ""))
   entries <- list()
   for (entry in earlier) {
     kept <- setdiff(unlist(entry$keys), taken)
@@ -815,7 +832,18 @@ cellucid_computed_applied <- function(data) {
     }
   }
   for (id in names(wrote)) entries[[length(entries) + 1L]] <- c(list(id = id), wrote[[id]])
-  list(rows = rows, writes = writes, record = entries)
+  list(rows = rows, writes = writes, removes = removes, record = entries)
+}
+
+# Take the elements a plan removes off the object: each a record where the
+# object keeps what an AnnData keeps in uns (the only slot a structure that
+# follows its labeling is in).
+.object_without_computed <- function(data, removes) {
+  for (remove in removes) {
+    stopifnot(identical(remove$place$at, "record"))
+    data <- .object_with_uns(data, stats::setNames(list(NULL), remove$place$name))
+  }
+  data
 }
 
 # --- Writing ------------------------------------------------------------------------

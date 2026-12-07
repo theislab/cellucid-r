@@ -26,13 +26,19 @@ viewer_results <- function(n) {
     list(kind = "categorical", id = "user_cat_1", cells = NULL, type = "uint8",
          values = c(0, 1, 255, rep(0, n - 3)),
          meta = list(key = "annotation", categories = I(c("B", "T")), colors = I(c("#e41a1c", "#377eb8")), origin = "user")),
-    list(kind = "continuous", id = "signature:T score", cells = c(1, 3), type = "float32", values = c(0.5, -1),
-         meta = list(key = "T score", origin = "analysis")),
+    # A Gene signature's score: a computed column, NaN where a cell has no score.
+    list(kind = "continuous", id = "obs/T_cells", cells = NULL, type = "float32", values = c(NaN, 0.5, NaN, -1, rep(NaN, n - 4)),
+         meta = list(key = "T_cells", origin = "computed")),
     list(kind = "continuous", id = "user_obs_value_1", cells = NULL, type = "float32", values = rep(0, n),
          meta = list(key = "pushed", origin = "notebook")),
     list(kind = "geneSet", id = "gene_set_1", cells = numeric(0),
          meta = list(name = "T", description = "", genes = I("CD3E"), symbols = NULL, origin = "notebook")),
-    list(kind = "visibility", id = "visible", cells = c(0, 1, 2), meta = structure(list(), names = character()))
+    list(kind = "visibility", id = "visible", cells = c(0, 1, 2), meta = structure(list(), names = character())),
+    # Two columns a computation made in the viewer: Leiden's labels, and a count of each cell.
+    list(kind = "categorical", id = "obs/leiden", cells = NULL, type = "uint8", values = seq_len(n) %% 2,
+         meta = list(key = "leiden", categories = I(c("0", "1")), colors = I(c("#1f77b4", "#ff7f0e")), origin = "computed")),
+    list(kind = "continuous", id = "obs/total_counts", cells = NULL, type = "float32", values = (seq_len(n) - 1) * 100,
+         meta = list(key = "total_counts", origin = "computed"))
   )
 }
 
@@ -65,13 +71,26 @@ test_that("one pull writes every highlight, label and score onto a Seurat object
   expect_identical(as.character(meta$annotation[1:3]), c("B", "T", NA))
   # The colors the viewer shows it in go with it, where the object keeps uns.
   expect_identical(pulled$data@misc$annotation_colors, c("#e41a1c", "#377eb8"))
-  expect_equal(meta[["T score"]][1:4], c(NA, 0.5, NA, -1))
+  expect_equal(meta[["T_cells"]][1:4], c(NA, 0.5, NA, -1))
   expect_false("pushed" %in% names(meta))
   expect_false("cellucid_visible" %in% names(meta))
   expect_identical(pulled$summary$skipped[["continuous:user_obs_value_1"]],
                    "pushed from a notebook (include_pushed = TRUE brings it back)")
   expect_identical(pulled$data@misc$cellucid$gene_sets$T$genes, "CD3E")
-  expect_setequal(names(pulled$data@misc$cellucid$pulled), c("cellucid_highlight__highlight_1", "annotation", "T score"))
+  # Leiden's labels and a count a computation made, each under its key: the
+  # labels in the colors the viewer shows them in.
+  expect_identical(levels(meta$leiden), c("0", "1"))
+  expect_identical(as.character(meta$leiden[1:4]), c("1", "0", "1", "0"))
+  expect_identical(pulled$data@misc$leiden_colors, c("#1f77b4", "#ff7f0e"))
+  expect_equal(meta$total_counts[1:3], c(0, 100, 200))
+  expect_identical(pulled$data@misc$cellucid$pulled$total_counts,
+                   list(kind = "continuous", id = "obs/total_counts", pulled_from = "viewer", key = "total_counts",
+                        origin = "computed"))
+  expect_setequal(names(pulled$data@misc$cellucid$pulled),
+                  c("cellucid_highlight__highlight_1", "annotation", "T_cells", "leiden", "total_counts"))
+  # They are fields: fields = FALSE leaves them out, as it leaves the person's own, a Gene signature's score too.
+  no_fields <- cellucid_pull(object, viewer, fields = FALSE)
+  expect_false(any(c("leiden", "total_counts", "annotation", "T_cells") %in% names(no_fields@meta.data)))
 
   # The person deletes the highlight: its column goes, the rest is replaced.
   ws_send_json(client, list(type = "result_removed", epoch = "0123456789abcdef", revision = 20, kind = "highlight",
@@ -304,7 +323,7 @@ test_that("a subsampled viewer leaves its unopened cells NA", {
     cellucid:::.result_record(cellucid:::.parse_viewer_binary_event(frame)$payload, NULL)
   })
   frame <- data.frame(row.names = paste0("cell-", 1:6))
-  options <- cellucid:::.pull_options(TRUE, TRUE, TRUE, FALSE, TRUE, FALSE, "cellucid_highlight__", "", "error", TRUE)
+  options <- cellucid:::.pull_options(TRUE, TRUE, FALSE, TRUE, FALSE, "cellucid_highlight__", "", "error", TRUE)
   planned <- cellucid:::.result_candidates(frame, results, options)
   columns <- stats::setNames(lapply(planned$candidates, `[[`, "values"), vapply(planned$candidates, `[[`, "", "wanted"))
   expect_identical(columns$cellucid_highlight__highlight_1, c(TRUE, NA, TRUE, FALSE, FALSE, NA))
