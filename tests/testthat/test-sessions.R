@@ -21,6 +21,8 @@ golden_expected <- function() jsonlite::read_json(golden_path("history_golden.ex
 # The golden session's SHA-256, which names the file in a session, a plan and an apply record.
 golden_sha256 <- function() cellucid_file_sha256(golden_path())
 golden <- function() cellucid_read_session(golden_path())
+# The chunk kinds in the order the web app's writer puts them, as the golden holds them.
+golden_kind_order <- function() session_kind_order(session_unframe(readBin(golden_path(), "raw", file.size(golden_path())))$manifest)
 
 # The dataset the golden session was saved on, as expected.json describes it:
 # a SingleCellExperiment of its counts (X, cells by genes, as genes by
@@ -136,8 +138,8 @@ test_that("the web app's current state only reads as one state", {
   expect_true(all(vapply(fields, function(field) is.null(field$createdAt), TRUE)))
   # An analysis result's time is in its encoded payload: the two are the same result once decoded, its time left out.
   docked <- function(value) {
-    result <- value$docked$modes$markers$result
-    value$docked$modes$markers$result <- NULL
+    result <- value$docked$modes$genesPanel$result
+    value$docked$modes$genesPanel$result <- NULL
     result$payload <- cellucid:::.read_result_envelope(result, "markers")
     list(value = value, result = result)
   }
@@ -267,6 +269,15 @@ test_that("every tracker reads as expected", {
     expect_identical(as_json_value(stale), expected$stale)
     expect_identical(as_json_value(lapply(cellucid_conversations(session, tracker), function(entry) entry$conversation)),
                      expected$conversations)
+    # The figures' pictures the file carries, as the web app wrote them.
+    pictures <- do.call(c, lapply(cellucid_conversations(session, tracker), function(entry) {
+      lapply(names(entry$figures), function(figure) {
+        picture <- entry$figures[[figure]]
+        list(conversation = entry$conversation, figure = figure, mime_type = picture$mime_type, bytes = length(picture$bytes),
+             bytes_sha256 = cellucid:::.native_sha256(picture$bytes))
+      })
+    }))
+    expect_identical(as_json_value(if (is.null(pictures)) list() else pictures), expected$figures)
   }
   expect_identical(cellucid_trackers(session)$name, c("Annotation", "Annotation (replay)", "Annotation"))
   expect_output(print(cellucid_tracker(session)), "Annotation")
@@ -486,6 +497,54 @@ test_that("the apply sequence gives the shared plans", {
   # The Marker genes results, as scanpy keeps them, and the record of what wrote them.
   expect_golden_analyses(function(key) S4Vectors::metadata(object)[[key]])
   expect_identical(vapply(cellucid:::.apply_analyses_applied(object), function(entry) entry$key, ""), names(expected$apply$analyses))
+})
+
+test_that("the golden chains give the shared rows and records", {
+  # apply$chains: tips applied one after another to a fresh object. "held": a step that no longer mounts PAGA's result
+  # and merges two of its groups takes its elements off the object, by the labeling the record keeps with them.
+  # "renamed": every record of the object's cellucid record that names a column names it by its new name, and the
+  # computed column renamed is there already the second time. The rows and records are the web app's and Python's.
+  skip_without_sce()
+  session <- golden()
+  chains <- golden_expected()$apply$chains
+  expect_identical(vapply(chains, function(chain) chain$name, ""), c("held", "renamed"))
+  for (chain in chains) {
+    object <- golden_sce()
+    if (!is.null(chain$seed)) S4Vectors::metadata(object)$cellucid <- chain$seed
+    for (entry in chain$steps) {
+      where <- paste0(chain$name, ", ", entry$name)
+      plan <- cellucid_apply_session(object, session, tracker = entry$tracker, branch = entry$branch, step = entry$step)
+      expect_identical(list(plan$tracker, plan$branch, plan$step), unname(entry$expect), info = where)
+      rows <- Filter(function(row) row$kind %in% c("computed", "column-renamed"), plan_rows(plan))
+      expect_identical(as_json_value(rows), entry$rows, info = where)
+      object <- cellucid_apply_plan(plan)
+      expect_identical(attr(object, "cellucid_apply_report")$applied, entry$applied, info = where)
+    }
+    # Compared as values: a recipe's numbers are JavaScript's shortest round-trip text, which JSON text from R is not.
+    expect_identical(lapply(cellucid_computed_applied(object), cellucid:::.computed_record_json), chain$computed, info = chain$name)
+    removed <- Filter(function(row) identical(row$status, "remove"), chain$steps[[length(chain$steps)]]$rows)
+    for (row in removed) expect_false(sub("^uns/", "", row$name) %in% names(S4Vectors::metadata(object)), info = row$name)
+    if (is.null(chain$cellucid)) next
+    record <- S4Vectors::metadata(object)$cellucid
+    want <- chain$cellucid
+    expect_identical(as_json_value(record$defaults$obsKeys), want$defaults$obsKeys)
+    expect_identical(as_json_value(record$outlierQuantiles), want$outlierQuantiles)
+    expect_identical(as_json_value(record$pulled), want$pulled)
+  }
+})
+
+test_that("a column renamed is renamed in its totalCounts record", {
+  # totalCounts' field names the column of each cell's total: an AnnData's, and a MuData's by modality.
+  rename <- c(n_counts = "library_size")
+  record <- cellucid:::.apply_rename_column_records(
+    list(totalCounts = list(field = "n_counts", over = "all genes"), defaults = list(obsKeys = c("n_counts", "x"))), rename
+  )
+  expect_identical(record, list(totalCounts = list(field = "library_size", over = "all genes"), defaults = list(obsKeys = c("library_size", "x"))))
+  modal <- list(totalCounts = list(rna = list(field = "rna:total_counts", over = "stored genes"), adt = list(field = "nCount_ADT", over = "all genes")))
+  expect_identical(cellucid:::.apply_rename_column_records(modal, c(`rna:total_counts` = "rna:depth"))$totalCounts,
+                   list(rna = list(field = "rna:depth", over = "stored genes"), adt = list(field = "nCount_ADT", over = "all genes")))
+  untouched <- list(totalCounts = list(field = "n_counts", over = "all genes"))
+  expect_identical(cellucid:::.apply_rename_column_records(untouched, c(other = "renamed")), untouched)
 })
 
 test_that("applying again changes nothing, and dry_run = FALSE applies at once", {
@@ -735,10 +794,10 @@ test_that("a Marker genes result is written under the next key the object does n
 test_that("a Marker genes result left out of the share, or of another layout, is not written and says why", {
   skip_without_sce()
   head <- cellucid_step_state(cellucid_tracker(golden()), cellucid_tracker(golden())$head_id)$analysis
-  envelope <- head$docked$modes$markers$result
+  envelope <- head$docked$modes$genesPanel$result
   plan <- function(result) {
     value <- head
-    value$docked$modes$markers$result <- result
+    value$docked$modes$genesPanel$result <- result
     cellucid:::.apply_analyses(value, golden_sce(), FALSE, "X", character(), function(read) identity)$rows[[1L]]
   }
   left_out <- plan(list(kind = "markers", leftOut = TRUE, provenance = envelope$provenance))
@@ -751,7 +810,7 @@ test_that("a Marker genes result left out of the share, or of another layout, is
 
 test_that("a Marker genes result is computed on its groups' cells, and a group no file can name is not written", {
   result <- cellucid:::.read_result_envelope(
-    cellucid_step_state(cellucid_tracker(golden()), cellucid_tracker(golden())$head_id)$analysis$docked$modes$markers$result, "markers"
+    cellucid_step_state(cellucid_tracker(golden()), cellucid_tracker(golden())$head_id)$analysis$docked$modes$genesPanel$result, "markers"
   )
   expect_identical(cellucid:::.markers_computed_on(result), list(cells = 600, gene_sample = FALSE))
   # Against a group: the tested groups' cells and the reference's, not an untested group's.
@@ -781,7 +840,7 @@ test_that("every test and correction of the shared table is written in scanpy's 
   shipped <- jsonlite::read_json(system.file("rank_genes_groups_names.json", package = "cellucid"))
   expect_identical(shipped$schema, 1L)
   result <- cellucid:::.read_result_envelope(
-    cellucid_step_state(cellucid_tracker(golden()), cellucid_tracker(golden())$head_id)$analysis$docked$modes$markers$result, "markers"
+    cellucid_step_state(cellucid_tracker(golden()), cellucid_tracker(golden())$head_id)$analysis$docked$modes$genesPanel$result, "markers"
   )
   with_test <- function(method, correction) {
     result$metadata$method <- method
@@ -1790,6 +1849,14 @@ manifest_edit <- function(edit) function(file) {
   file
 }
 
+figure_index <- function(file) which(vapply(file$manifest$chunks, function(entry) identical(entry$kind, "figure"), TRUE))[[1L]]
+
+figure_edit <- function(edit) function(file) {
+  at <- figure_index(file)
+  file$manifest$chunks[[at]] <- edit(file$manifest$chunks[[at]], file)
+  file
+}
+
 damages <- list(
   `cut gzip` = list(function(file) {
     at <- chunk_index(file, "values/eager/0")
@@ -1817,7 +1884,47 @@ damages <- list(
     m$chunks[[length(m$chunks) + 1L]] <- c(m$chunks[[length(m$chunks)]][c("id", "priority", "codec", "storedBytes", "uncompressedBytes")],
                                            list(kind = "picture", hash = strrep("a", 64L)))
     m
-  }), "kind must be one of steps, parts, array, values, journal, chat."),
+  }), paste0("kind must be one of ", paste(golden_kind_order(), collapse = ", "), ".")),
+  `figure without its chat` = list(figure_edit(function(entry, file) {
+    entry$conversation <- "conv-9"
+    entry
+  }), 'its chunk "figure/0/0/f1" is a figure of a conversation it does not hold.'),
+  `figure of another tracker` = list(figure_edit(function(entry, file) {
+    entry$tracker <- file$manifest$trackers[[2L]]$id
+    entry
+  }), 'its chunk "figure/0/0/f1" is a figure of a conversation it does not hold.'),
+  `figure not in its transcript` = list(figure_edit(function(entry, file) {
+    entry$figure <- "f2"
+    entry
+  }), 'its chunk "figure/0/0/f1" is of figure f2, which its conversation does not keep.'),
+  `figure twice` = list(function(file) {
+    at <- figure_index(file)
+    again <- file$manifest$chunks[[at]]
+    again$id <- "figure/0/0/again"
+    file$manifest$chunks[[length(file$manifest$chunks) + 1L]] <- again
+    file$chunks[[length(file$chunks) + 1L]] <- file$chunks[[at]]
+    file
+  }, "it holds the picture of figure f1 of a conversation twice."),
+  `figure id` = list(figure_edit(function(entry, file) {
+    entry$figure <- "figure-1"
+    entry
+  }), "figure must be a figure id (f1, f2, \u2026)."),
+  `figure type` = list(figure_edit(function(entry, file) {
+    entry$mimeType <- "image/png"
+    entry
+  }), "mimeType must be one of image/jpeg."),
+  `figure eager` = list(figure_edit(function(entry, file) {
+    entry$priority <- "eager"
+    entry
+  }), ": a figure is read last."),
+  `figure not an image` = list(function(file) {
+    at <- figure_index(file)
+    entry <- file$manifest$chunks[[at]]
+    stored <- session_store(entry[setdiff(names(entry), c("codec", "storedBytes", "uncompressedBytes"))], as.raw(c(0x89, 0x50, 0x4e, 0x47)), "none")
+    file$manifest$chunks[[at]] <- stored$meta
+    file$chunks[[at]] <- stored$bytes
+    file
+  }, 'its chunk "figure/0/0/f1" is not an image of type image/jpeg.'),
   `picture field` = list(step_edit(function(step) {
     step["picture"] <- list(NULL)
     step
@@ -1912,7 +2019,7 @@ damages <- list(
     last <- length(m$chunks)
     m$chunks <- c(m$chunks[last], m$chunks[-last])
     m
-  }), 'its chunk "steps/0/0" is out of order (eager before lazy; steps, parts, array, values, journal, chat).'),
+  }), 'its chunk "steps/0/0" is out of order (eager before lazy; steps, parts, array, values, journal, chat, figure).'),
   requires = list(manifest_edit(function(m) {
     m$requires$obs <- list("z", "a")
     m
@@ -2113,7 +2220,8 @@ expected_value <- function(value) {
   if (!is.list(value)) return(value)
   if (!is.null(value$shape) && !is.null(value$values)) {
     shape <- as.integer(unlist(value$shape))
-    values <- unlist(value$values)
+    # A float array's NaN is null in JSON (PCA's mean and std outside the selection): NaN again here, as written.
+    values <- unlist(lapply(value$values, function(entry) if (is.null(entry)) NaN else entry))
     return(if (length(shape) == 2L) matrix(values, nrow = shape[[1L]], ncol = shape[[2L]], byrow = TRUE) else values)
   }
   lapply(value, expected_value)
@@ -2445,6 +2553,34 @@ test_that("the computed results are written into a Seurat object: meta.data, fea
   marked <- unlist(golden_expected()$dataset$var_names)[unlist(computed_expected()$elements[["var/highly_variable"]]$values)]
   expect_setequal(SeuratObject::VariableFeatures(applied), marked)
   expect_identical(methods::slot(methods::slot(applied, "reductions")[["pca"]], "assay.used"), "RNA")
+})
+
+test_that("the reference mapping lands as each object keeps its kinds: a factor, numbers, two reductions and a record of matrices", {
+  skip_without_sce()
+  skip_without_seurat()
+  expected <- computed_expected()
+  mapping <- Filter(function(result) identical(result$method, "ingest"), expected$record)[[1L]]
+  keys <- sub("^[a-z]+/", "", unlist(mapping$keys))
+  names(keys) <- c("labels", "confidence", "projection", "placement", "record")
+  grids <- expected$elements[[paste0("uns/", keys[["record"]])]]$value$density
+  for (reader in list(sce = sce_reader, seurat = seurat_reader)) {
+    object <- if (identical(reader, sce_reader)) golden_sce() else golden_seurat()
+    read <- reader(apply_golden_tips(object, reader)$object)
+    obs <- read$obs()
+    mapped <- !is.na(obs[[keys[["labels"]]]])
+    expect_identical(sum(mapped), length(unlist(expected$scope$cells)))
+    expect_identical(levels(obs[[keys[["labels"]]]]), unlist(expected$elements[[paste0("obs/", keys[["labels"]])]]$categories))
+    confidence <- obs[[keys[["confidence"]]]]
+    expect_true(is.double(confidence) && all(confidence[mapped] >= 0 & confidence[mapped] <= 1) && all(is.na(confidence[!mapped])))
+    expect_identical(dim(read$embedding(keys[["projection"]])), c(length(mapped), as.integer(mapping$recipe$params$n_pcs)))
+    expect_identical(dim(read$embedding(keys[["placement"]])), c(length(mapped), 2L))
+    # Each density grid a matrix of 64 rows of the second axis's bins, row by row as the session holds it.
+    record <- read$record(keys[["record"]])
+    for (side in c("reference", "query")) {
+      expect_identical(dim(record$density[[side]]), c(64L, 64L), info = side)
+      expect_identical(as.double(t(record$density[[side]])), as.double(unlist(grids[[side]]$values)), info = side)
+    }
+  }
 })
 
 test_that("an object that holds its own X_pca takes neither PCA's loadings nor its record", {

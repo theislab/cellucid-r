@@ -61,7 +61,13 @@ gives one tracker's). Printing it shows the dataset, the trackers and the
 step shown.
 
 \code{cellucid_conversations()}: the tracker's agent conversations the file
-kept, each \code{list(conversation, transcript)}.
+kept, each \code{list(conversation, transcript, figures)}. \code{figures}
+holds the pictures the file carries of the conversation's figures (the
+transcript keeps each figure as its recipe, in its \code{figures}), by figure
+id, each \code{list(mime_type, bytes)}: the encoded image the viewer wrote
+(\code{"image/jpeg"}) as a raw vector, in the file's order; a figure the
+viewer could not draw when it wrote the file has none. An apply ignores them:
+a picture changes no data.
 }
 \description{
 A session file (format 4) holds the history of a dataset in the viewer:
@@ -108,4 +114,6 @@ session <- cellucid_read_session(path)
 session
 session$scope$content
 cellucid_conversations(session)[[1L]]$conversation
+# The picture of the figure its agent showed, as the viewer carried it.
+names(cellucid_conversations(session)[[1L]]$figures)
 }

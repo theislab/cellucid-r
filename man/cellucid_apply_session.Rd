@@ -90,7 +90,11 @@ earlier apply wrote, whose grouping column this apply changes;
 
 \code{cellucid_apply_plan()}, and \code{cellucid_apply_session(dry_run =
 FALSE)}: the object with the plan written -- each computed result the
-session carries the values of (see Details), its labels renamed in place,
+session carries the values of (see Details), its labels renamed in place
+(and each column renamed in every record of \code{cellucid} that names it:
+the launch defaults' \code{obsKeys}, \code{totalCounts},
+\code{outlierQuantiles$fields}, \code{pulled}, the keys of
+\code{computed}; \code{history_applied} keeps each record as written),
 each Marker genes result as scanpy keeps it (see Details), each
 user-defined field and highlight group a column of its cell metadata
 (Seurat \code{meta.data}; \code{colData}), its gene sets in
@@ -129,9 +133,12 @@ its \code{source} included unless the file was shared without one.
 from an apply, oldest first, each a list: \code{id} (the SHA-256 of the
 result's recipe), \code{method} (the method that made it), \code{recipe}
 (everything its values depend on: the method's parameters, its inputs, the
-cells it ran on, the seed and the keys) and \code{keys} (the elements of it
+cells it ran on, the seed and the keys), \code{keys} (the elements of it
 the object holds, each \code{slot/key}: \code{"obs/leiden"},
-\code{"obsm/X_umap"}, a modality's \code{<modality>:slot/key}).
+\code{"obsm/X_umap"}, a modality's \code{<modality>:slot/key}; an obs
+column renamed since by its new name) and \code{follows} (of those, each
+element by the categories of a grouping, with that grouping as computed:
+\code{key}, \code{groups}, \code{categories}).
 cellucid-python's \code{uns['cellucid']['computed']} holds the same records.
 The Marker genes results an apply wrote are recorded beside them, in
 \code{cellucid$analyses}: each a list of \code{kind} (\code{"markers"}),
@@ -242,9 +249,11 @@ the object, has those categories in order (a category the session renames
 counts as itself). A grouping not applied, a column the object does not
 have, or other categories (merged, added, reordered) leave both
 \code{"not-applied"}, and the note says why. Ones an earlier apply wrote are
-held to the same rule: the apply that replaces or relabels their column (a
-cut's \code{leiden_R} with \code{overwrite = TRUE}) takes them off the
-object, their rows \code{"remove"} with the same why. A dendrogram
+held to the same rule, by the grouping the object's record keeps with them
+(\code{follows}), whether or not the step applied still shows their result:
+the apply that replaces or relabels their column (a cut's \code{leiden_R}
+with \code{overwrite = TRUE}) takes them off the object, their rows
+\code{"remove"} with the same why. A dendrogram
 (\code{uns['dendrogram_<groups>']}) follows its grouping the same way.
 Eigenvalues go with their eigenvectors, as PCA's loadings go with its
 scores.

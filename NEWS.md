@@ -149,7 +149,9 @@ the same version. Stores written by `cellucid_prepare()` and sessions saved
   experiment or of an altExp), PCA as the reduction `pca` of a Seurat object
   (with its `feature.loadings` and `stdev`) or the `reducedDim` `PCA` of a
   SingleCellExperiment (with its `rotation` and `percentVar`), and each record
-  (`hvg`, `pca`, `outlier_thresholds`) in `misc` / `metadata()`. A gene
+  (`hvg`, `pca`, `outlier_thresholds`) in `misc` / `metadata()`; PCA's record
+  holds each selected gene's `mean` and `std` (`NaN` outside the selection),
+  as the web app writes them. A gene
   selection is also the assay's `VariableFeatures()` when the assay has none
   of its own.
 - **A SingleCellExperiment's reduced dimensions are written under scater's
@@ -196,7 +198,9 @@ the same version. Stores written by `cellucid_prepare()` and sessions saved
   `compute_umap` makes one.
 - The shared golden history the package is tested against
   (`tests/testthat/fixtures/history_golden/`) holds a Prepare branch, real
-  Marker genes results and a MuData golden on two modalities.
+  Marker genes results and a MuData golden on two modalities; it also holds a
+  reference mapping (`compute.ingest`) and PCA's record with its means, and
+  stores its analyses as the web app exports them.
 
 - **`cellucid_apply_session()` writes what Compute made in the viewer.** A
   session names the results of the computations its dataset was shown with
@@ -712,6 +716,19 @@ the same version. Stores written by `cellucid_prepare()` and sessions saved
   column of the cells a result wrote, by that field's categories; it answers
   `reference`, `reference_line` and `differs_from_reference` in place of
   `scanpy` and `differs_from_scanpy`.
+- **`cellucid_compute_ingest()`** (reference mapping: `reference =` names the
+  dataset as `cellucid_dataset_open()` does, a sample, a dataset of My
+  datasets or a link; `labels`, `embedding`, `reference_pcs`, `center`,
+  `weigh`, `reference_cells`, …), **`cellucid_compute_make(viewer, result)`**
+  (a result's values made again from its recipe) and
+  **`cellucid_analysis_picture()`** (a PNG of an analysis's plot or of a
+  computed result's diagnostic, `result`, `diagnostic`, `pick`; 800 x 600 by
+  default) are generated from the action catalog;
+  `cellucid_analysis_export()` takes `format = "csv"`, `"png"` or `"svg"` and a
+  computed result's diagnostic (`result`, `diagnostic`, `pick`), and
+  `cellucid_analysis_open(analysis = "reference")` opens the Reference
+  mapping row. The agents' tool list (`cellucid mcp`) has `compute_ingest`,
+  `compute_make` and `analysis_picture`.
 - **`cellucid_apply_session()` writes a sub-clustering, a ladder's rungs, the
   cell cycle, a gene score, a dendrogram, doublets (a sample with no threshold
   leaves `predicted_doublet` `NA`), layout quality (of two layouts compared
@@ -724,12 +741,39 @@ the same version. Stores written by `cellucid_prepare()` and sessions saved
   no method. It drops `in_place` (the web app's record of what saves into a
   Zarr folder wrote) from the object it writes; the history model's apply row
   status gains `remove` (below).
+- **`cellucid_apply_session()` writes reference mapping's results as
+  values**: the carried label (a factor of the reference's categories, under
+  the reference's own key) and its confidence (`<label>_confidence`, doubles)
+  in the cell frame, the projection (`X_pca`) and the placement (under the
+  reference embedding's own key) as reductions, named as every reduction the
+  apply writes (Seurat's `pca`, scater's `PCA`), and the record `ingest` in
+  `misc` / `metadata()`, its two density grids as 64 x 64 matrices, as
+  cellucid-python writes them, held to the shared golden history. A result
+  carried as its recipe alone is not applied, and says how to get its values.
 - **`cellucid_apply_session()` takes off an element by a grouping that an
   earlier apply wrote** (a PAGA, its groups' sizes, a dendrogram) when the
   apply replaces or relabels its grouping column (row status `"remove"`, with
   why), and drops it from the object's record of computed results
   (`cellucid_computed_applied()`), so a dendrogram never stays beside a column
-  of other groups.
+  of other groups. The rule holds every such element the object holds,
+  whether or not the step applied shows its result, and a category any
+  earlier apply renamed counts as itself. `cellucid_computed_applied()`
+  entries hold `follows`: the grouping of each element computed by one
+  (`key`, `groups`, `categories` of a PAGA, its groups' sizes, a dendrogram).
+  The same rule as cellucid-python's and the web app's, held to the shared
+  golden history's `apply.chains`.
+- **A column renamed by `cellucid_apply_session()` is renamed in every record
+  of `cellucid` that names it** (Seurat `misc$cellucid`,
+  `metadata(x)$cellucid`): the launch defaults' `obsKeys`, `totalCounts`,
+  `outlierQuantiles$fields`, `pulled` and the keys of `computed`;
+  `history_applied` keeps each record as written. A computed column renamed
+  by an earlier apply is `"unchanged"` when the step is applied again.
+- **`cellucid_conversations()` gives each conversation's `figures`**: the
+  pictures of its figures the file carries, by figure id, each
+  `list(mime_type, bytes)` (`bytes` a raw vector of a JPEG). A file whose
+  figure picture is not of a conversation it holds, not one of its figures,
+  held twice, not `image/jpeg`, or not a JPEG, is refused as damaged, as the
+  web app refuses it; `cellucid_apply_session()` leaves the pictures out.
 - **`cellucid_pull()` writes every obs column the viewer computed** (origin
   `computed`: Leiden's labels, QC metrics, a score) under its key, with
   `fields`, and loses `scores`: a Gene signature's scores are computed columns.
@@ -766,9 +810,10 @@ panel calculates QC metrics and outlier flags, a gene selection, PCA, a
 neighbor graph, a UMAP in 2 or 3 dimensions, a t-SNE, a ForceAtlas2 layout
 in 2 or 3 dimensions, the density of cells in an embedding, Leiden clusters
 and a trajectory
-(diffusion maps, diffusion pseudotime from a root chosen as a category or
-clicked on the plot, PAGA with its graph drawn over the cells, Palantir's
-pseudotime and fates, and gene trends along a pseudotime) in the
+(diffusion maps, diffusion pseudotime from a root chosen as a category,
+clicked on the plot or named by the cell's name, PAGA with its graph drawn
+over the cells, Palantir's pseudotime and fates, and gene trends along a
+pseudotime) in the
 browser, from the counts or a latent space the object or file stores, with
 scanpy's parameter names and keys and the same result in every browser. An
 object with no reduction opens to an empty view from which Compute makes
@@ -789,7 +834,18 @@ cleanly a labeling keeps together and how well batches mix (scib's LISI); a
 labeling is carried to unlabelled cells (scikit-learn's label spreading) and
 two are compared (ARI, NMI, each category matched); condition enrichment
 tests where one condition's cells gather against another's across samples, as
-miloR runs Milo (edgeR's quasi-likelihood test). A state can be saved into the
+miloR runs Milo (edgeR's quasi-likelihood test). Reference mapping carries
+an annotated reference's labels onto the cells, each with its confidence,
+and places them on the reference's embedding, as scanpy's `tl.ingest` does;
+the reference (a sample, a dataset of My datasets, a link, or a dataset
+`cellucid_serve()` serves) is read beside the dataset shown, its principal
+components computed on it first where it stores none, and PCA's record keeps
+each gene's mean and standard deviation. An agent's pictures, of a view, an
+analysis's plot or a computed result's plot, show in the chat as figure cards
+kept as recipes: drawn again after a reload, exported with the conversation
+as a ZIP and carried by a shared session file; the Claude and ChatGPT view
+card shows every picture. Plots draw at the largest sample's size without
+holding the page. A state can be saved into the
 AnnData or MuData Zarr folder it was opened from (Chrome and Edge), never
 touching the folder's own elements.
 A computation's price counts every part of a run at a measured rate, and its

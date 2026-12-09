@@ -302,19 +302,32 @@ test_that("a broken layout is refused", {
       file$manifest$chunks <- file$manifest$chunks[order]
       file$chunks <- file$chunks[order]
       file
-    }, "is out of order (eager before lazy; steps, parts, array, values, journal, chat).")
+    }, "is out of order (eager before lazy; ")
   )
   for (case in cases) expect_match(layout_refused(layout_rewrite(layout_session(), case[[1L]])), case[[2L]], fixed = TRUE)
 })
 
+test_that("the kind order and each kind's keys are the ones the web app writes", {
+  # The golden session, written by the web app, holds a chunk of every kind in
+  # the order its writer puts them; this reader's order is that order, and the
+  # keys of each chunk are the ones this reader takes for its kind.
+  path <- testthat::test_path("fixtures", "history_golden", "history_golden.cellucid-session")
+  golden <- session_unframe(readBin(path, "raw", file.size(path)))
+  expect_identical(session_kind_order(golden$manifest), cellucid:::.session_kind_order)
+  expect_setequal(names(cellucid:::.session_chunk_keys), cellucid:::.session_kind_order)
+  other <- Filter(function(entry) !setequal(names(entry), cellucid:::.session_chunk_keys[[entry$kind]]), golden$manifest$chunks)
+  expect_identical(vapply(other, function(entry) entry$id, ""), character(0))
+  expect_setequal(Reduce(intersect, lapply(golden$manifest$chunks, names)), cellucid:::.session_chunk_base_keys)
+})
+
 test_that("the layout constants are the web app's", {
-  writer <- cellucid_sibling_file("cellucid", "assets", "js", "app", "session", "history-file.js")
-  parts <- cellucid_sibling_file("cellucid", "assets", "js", "app", "history", "value-parts.js")
-  expect_true(grepl("const KIND_ORDER = Object.freeze(['steps', 'parts', 'array', 'values', 'journal', 'chat']);",
-                    paste(readLines(writer, warn = FALSE), collapse = "\n"), fixed = TRUE))
-  expect_identical(cellucid:::.session_kind_order, c("steps", "parts", "array", "values", "journal", "chat"))
-  text <- paste(readLines(parts, warn = FALSE), collapse = "\n")
-  expect_true(grepl("export const MAX_VALUE_TEXT = 2 ** 29 - 24;", text, fixed = TRUE))
-  expect_true(grepl("export const PART_MIN_CHARS = 512;", text, fixed = TRUE))
-  expect_identical(session_part_min_chars, 512L)
+  # The longest value, the size from which a sub-value is a part and the format's
+  # version are the values value-parts.js and the bundle format export.
+  web <- cellucid_exported_by_web("app/history/value-parts.js", c("MAX_VALUE_TEXT", "PART_MIN_CHARS", "ARRAY_TYPES"))
+  expect_identical(cellucid:::.session_max_value_text, as.double(web$MAX_VALUE_TEXT))
+  expect_identical(session_part_min_chars, as.integer(web$PART_MIN_CHARS))
+  # The typed arrays a value may hold are the value codec's.
+  expect_setequal(names(cellucid:::.session_array_types), names(web$ARRAY_TYPES))
+  format <- cellucid_exported_by_web("app/session/bundle/format.js", "SESSION_FORMAT_VERSION")
+  expect_identical(cellucid:::.session_format_version, as.integer(format$SESSION_FORMAT_VERSION))
 })

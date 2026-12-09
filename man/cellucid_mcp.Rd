@@ -101,8 +101,8 @@ there to the model provider the app uses; nothing passes through a Cellucid
 server. A dataset's \dQuote{Agents see names and summaries only} switch, set
 in the viewer (Permissions in the chat settings or the Agents panel), applies
 to this agent as to every other: the page leaves values of single cells,
-extremes (a minimum, a maximum, a median) and pictures out of its results,
-and refuses summaries of groups an agent made by naming cells. It is not
+extremes (a minimum, a maximum, a median) and pictures that draw single cells
+out of its results (a picture of a plot of groups is sent), and refuses summaries of groups an agent made by naming cells. It is not
 anonymization: a summary of a very small group can still reveal its cells'
 values. Text written by others (labels, notes, dataset text) reaches the
 agent marked as data, never as instructions.

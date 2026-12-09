@@ -252,6 +252,31 @@ session_unframe <- function(bytes) {
   list(manifest = manifest, chunks = chunks)
 }
 
+# The order of chunk kinds a file was written in, as its chunks show it
+# (cellucid-python's kind_order()). Within a priority the writer puts the
+# chunks kind by kind, so each kind a priority holds comes after the one before
+# it there. NULL where the file does not settle the whole order (two kinds
+# never side by side in one priority), or contradicts itself.
+session_kind_order <- function(manifest) {
+  after <- list()
+  for (priority in c("eager", "lazy")) {
+    held <- unique(unlist(lapply(manifest$chunks, function(entry) if (identical(entry$priority, priority)) entry$kind)))
+    for (kind in held) if (is.null(after[[kind]])) after[[kind]] <- character(0)
+    for (at in seq_len(max(0L, length(held) - 1L))) after[[held[[at]]]] <- union(after[[held[[at]]]], held[[at + 1L]])
+  }
+  waiting <- vapply(names(after), function(kind) sum(vapply(after, function(later) kind %in% later, logical(1))), integer(1))
+  order <- character(0)
+  while (length(waiting) > 0L) {
+    first <- names(waiting)[waiting == 0L]
+    if (length(first) != 1L) return(NULL)
+    order <- c(order, first)
+    waiting <- waiting[names(waiting) != first]
+    later <- intersect(after[[first]], names(waiting))
+    waiting[later] <- waiting[later] - 1L
+  }
+  order
+}
+
 # Write a session file of format 4 (every record the model's).
 # Each tracker is list(id, name, root = list(domain = value), steps = list(...),
 # head?, branchNames? = list(b1 = "name")); each step list(set = list(domain =

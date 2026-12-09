@@ -60,6 +60,7 @@ reference:
       - cellucid_analysis_markers_set
       - cellucid_analysis_open
       - cellucid_analysis_pages_set
+      - cellucid_analysis_picture
       - cellucid_analysis_quick_set
       - cellucid_analysis_result
       - cellucid_analysis_run
@@ -114,12 +115,14 @@ reference:
       - cellucid_compute_embedding_density
       - cellucid_compute_gene_trends
       - cellucid_compute_highly_variable_genes
+      - cellucid_compute_ingest
       - cellucid_compute_label_agreement
       - cellucid_compute_label_propagation
       - cellucid_compute_label_purity
       - cellucid_compute_layout_quality
       - cellucid_compute_leiden
       - cellucid_compute_list
+      - cellucid_compute_make
       - cellucid_compute_neighbors
       - cellucid_compute_options
       - cellucid_compute_paga

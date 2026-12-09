@@ -206,6 +206,35 @@ cellucid_rendered_by_web <- function(script, render) {
   text
 }
 
+# The values the web app's `module` (under assets/js) exports as `names`, as
+# the module itself makes them: a value this package must share with the web
+# app is compared with the web app's own, never with the text of its source
+# (cellucid-python's tests/_web_root.py exported_by_web()). Skipped without a
+# web checkout or Node, unless the siblings are required.
+cellucid_exported_by_web <- function(module, names) {
+  path <- cellucid_sibling_file("cellucid", "assets", "js", module)
+  node <- cellucid_node("the web app's module")
+  # The first argument is a word, as in cellucid_rendered_by_web().
+  code <- paste0(
+    "import { pathToFileURL } from 'node:url';",
+    "const [module, ...names] = process.argv.slice(2);",
+    "const loaded = await import(pathToFileURL(module).href);",
+    # A class (a typed array's constructor) is written as its name.
+    "const named = (key, value) => (typeof value === 'function' ? value.name : value);",
+    "process.stdout.write(JSON.stringify(Object.fromEntries(names.map(name => [name, loaded[name]])), named));"
+  )
+  output <- tempfile("cellucid_exports_")
+  on.exit(unlink(output), add = TRUE)
+  status <- system2(node, c("--input-type=module", "-e", shQuote(code), "exports", shQuote(normalizePath(path)), shQuote(names)),
+                    stdout = output, stderr = output)
+  text <- readChar(output, file.size(output), useBytes = TRUE)
+  if (!identical(status, 0L)) testthat::fail(paste0(module, " could not be imported: ", text))
+  exported <- jsonlite::fromJSON(text, simplifyVector = TRUE)
+  missing <- setdiff(names, names(exported))
+  if (length(missing) > 0L) testthat::fail(paste0(module, " exports no ", paste(missing, collapse = ", "), "."))
+  exported
+}
+
 # The obsm elements the web app's reader makes of an R object saved with
 # saveRDS() (data/anndata/transcode, through openDatasetStore, as the page
 # opens a picked .rds): by key, an array's width or a frame's columns, as

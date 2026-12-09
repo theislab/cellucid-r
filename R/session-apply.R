@@ -929,8 +929,6 @@ cellucid_history_applied <- function(data) {
 
 # The renames and deletions of a field-overlays value as rows against the
 # object's cells; `earlier` lists the renames earlier applies recorded.
-# `restored`: by the column the object holds, each label an earlier apply of
-# the session gave a category, named by that label, and the category it was.
 .apply_plan_labels <- function(overlays, data, earlier, modality_columns) {
   entries <- .session_label_entries(overlays)
   table <- .object_cell_table(data)
@@ -938,7 +936,6 @@ cellucid_history_applied <- function(data) {
   rows <- list()
   rename <- stats::setNames(character(), character())
   renamed <- list()
-  restored <- list()
   earlier_columns <- Filter(function(entry) identical(entry$kind, "column"), earlier)
   earlier_categories <- Filter(function(entry) identical(entry$kind, "category"), earlier)
   absent <- function(column) {
@@ -1020,7 +1017,6 @@ cellucid_history_applied <- function(data) {
       identical(item$column, after) && identical(item$from, from) && identical(item$to, name)
     }, TRUE))) {
       rows[[length(rows) + 1L]] <- .apply_row(kind, "field-overlays", name, "unchanged", column = after, from = from)
-      restored[[before]] <- c(restored[[before]], stats::setNames(from, name))
     } else {
       rows[[length(rows) + 1L]] <- .apply_row(kind, "field-overlays", name, "not-applied", column = after, from = from,
                                               note = .apply_no_category_note(after, category))
@@ -1041,7 +1037,62 @@ cellucid_history_applied <- function(data) {
   for (entry in entries$deleted_fields) {
     rows[[length(rows) + 1L]] <- .apply_row("field-deleted", "field-overlays", entry$key, "not-applied", note = .apply_deletion_note)
   }
-  list(rows = rows, rename = rename, replaced = replaced, sources = sources, renamed = renamed, earlier_names = earlier_names, restored = restored)
+  list(rows = rows, rename = rename, replaced = replaced, sources = sources, renamed = renamed, earlier_names = earlier_names)
+}
+
+# The obs columns a field-overlays value renames, each old name naming its new one.
+.apply_renamed_columns <- function(overlays) {
+  renamed <- Filter(function(entry) identical(entry$source, "obs") && !identical(entry$name, entry$key),
+                    .session_label_entries(overlays)$renamed_fields)
+  stats::setNames(vapply(renamed, function(entry) entry$name, ""), vapply(renamed, function(entry) entry$key, ""))
+}
+
+# The object's cellucid record (`record`) with each obs column `rename`
+# renames (old name naming the new one) named by its new name in the records
+# that name obs columns, so they name each column as the object holds it: the
+# launch defaults' obsKeys (each in its place), each totalCounts record's
+# field (an AnnData's one, a MuData's by modality), and the columns
+# outlierQuantiles$fields and pulled keep a record of (each under its new
+# name, its value as it is). The apply writes computed with the new names;
+# history_applied is the log of each apply, what it wrote and what it renamed,
+# kept as written. A record that names no renamed column is left as it is.
+.apply_rename_column_records <- function(record, rename) {
+  if (length(rename) == 0L) return(record)
+  named <- function(name) .is_json_string(name) && name %in% names(rename)
+  new_name <- function(name) if (named(name)) rename[[name]] else name
+  by_column <- function(value) {
+    if (!is.list(value) && !is.atomic(value) || is.null(names(value)) || !any(names(value) %in% names(rename))) return(value)
+    names(value) <- vapply(names(value), new_name, "", USE.NAMES = FALSE)
+    value
+  }
+  with_field <- function(value) {
+    if (!is.list(value) || !named(value[["field"]])) return(value)
+    value[["field"]] <- rename[[value[["field"]]]]
+    value
+  }
+  defaults <- record[["defaults"]]
+  keys <- if (is.list(defaults)) defaults[["obsKeys"]]
+  texts <- unlist(keys)
+  if (is.character(texts) && any(texts %in% names(rename))) {
+    renamed <- vapply(texts, new_name, "", USE.NAMES = FALSE)
+    defaults[["obsKeys"]] <- if (is.list(keys)) as.list(renamed) else renamed
+    record[["defaults"]] <- defaults
+  }
+  quantiles <- record[["outlierQuantiles"]]
+  if (is.list(quantiles) && !is.null(quantiles[["fields"]])) {
+    quantiles[["fields"]] <- by_column(quantiles[["fields"]])
+    record[["outlierQuantiles"]] <- quantiles
+  }
+  if (!is.null(record[["pulled"]])) record[["pulled"]] <- by_column(record[["pulled"]])
+  totals <- record[["totalCounts"]]
+  if (is.list(totals)) {
+    # An AnnData's list(field, over), or a MuData's such record by modality.
+    record[["totalCounts"]] <- if (!is.null(totals[["field"]])) with_field(totals) else {
+      totals[] <- lapply(totals, with_field)
+      totals
+    }
+  }
+  record
 }
 
 # --- User-defined fields and highlights as candidate columns -----------------------------
@@ -1803,19 +1854,28 @@ cellucid_history_applied <- function(data) {
   .apply_require_fields(view, requires, mapping, chosen$step$id)
 
   applied <- cellucid_history_applied(data)
+  # The columns earlier applies wrote, by the name each has now (a later apply's renames followed), and the step of each.
   owners <- list()
-  for (record in applied) for (column in unlist(record$columns)) owners[[column]] <- record$step
+  for (record in applied) {
+    for (entry in record$renamed) {
+      if (identical(entry$kind, "column") && !is.null(owners[[entry$from]])) {
+        owners[[entry$to]] <- owners[[entry$from]]
+        owners[[entry$from]] <- NULL
+      }
+    }
+    for (column in unlist(record$columns)) owners[[column]] <- record$step
+  }
   earlier <- unlist(lapply(applied, function(record) record$renamed), recursive = FALSE)
 
   known <- .session_known_cells(saved_on, state$cells, view, n, chosen$step$id)
-  # The computed elements first: everything after is planned against the object with its computed columns written.
-  decided <- .computed_decide(state$computed, data, session$computed, overwrite)
-  planned <- .object_with_computed(data, .computed_obs_writes(decided))
   overlays <- .session_keys(state[["field-overlays"]], .session_domain_keys$overlays, "field-overlays value")
+  # The computed elements first: everything after is planned against the object with its computed columns written.
+  decided <- .computed_decide(state$computed, data, session$computed, overwrite, .apply_renamed_columns(overlays))
+  planned <- .object_with_computed(data, .computed_obs_writes(decided))
   modality_columns <- setdiff(names(view$obs), .object_column_names(data))
   labels <- .apply_plan_labels(overlays, planned, earlier, modality_columns)
-  # An element by a labeling's categories is held to the column as the labels plan leaves it.
-  computed <- .computed_plan_rows(.computed_follow(decided, planned, labels), data)
+  # An element by a labeling's categories is held to the column as the labels plan leaves it, the object's record's too.
+  computed <- .computed_plan_rows(.computed_follow(decided, planned, labels, earlier), data, labels$rename)
   # The Marker genes results, as scanpy keeps them, under keys past the records the computed elements write.
   step_mapping <- state$mapping %||% mapping
   analyses <- .apply_analyses(
@@ -1966,6 +2026,7 @@ cellucid_history_applied <- function(data) {
   }
   record$history_applied <- c(cellucid_history_applied(data), list(provenance))
   if (!is.null(writes$computed_record)) record$computed <- writes$computed_record
+  record <- .apply_rename_column_records(record, writes$rename)
   if (!is.null(writes$analyses_record)) record$analyses <- writes$analyses_record
   # The computed elements first: the labels of the step rename and relabel their columns as any other.
   data <- .object_with_computed(data, writes$computed)
@@ -1991,7 +2052,7 @@ cellucid_history_applied <- function(data) {
   view <- .session_view(data, extra, .session_obsm_keys(session$dataset_fingerprint, state))
   known <- .session_known_cells(session$cells, state$cells, view, n, plan$step)
   overlays <- .session_keys(state[["field-overlays"]], .session_domain_keys$overlays, "field-overlays value")
-  decided <- .computed_decide(state$computed, data, session$computed, FALSE)
+  decided <- .computed_decide(state$computed, data, session$computed, FALSE, .apply_renamed_columns(overlays))
   context <- list(view = .view_with_computed(view, decided), mapping = session$dataset_fingerprint$dataMapping, n = n, known = known,
                   recolors = .apply_focused_recolors(state[["colors"]], state[["views"]]))
   columns <- c(.apply_highlights(context, state$highlights), .apply_user_fields(context, overlays$userFields))

@@ -200,9 +200,17 @@ cellucid_computed_applied <- function(data) {
   entries
 }
 
-# An entry of the record as the model checks it (its keys a JSON list).
+# An entry of the record as the model checks it (its keys, and each
+# follower's categories, a JSON list).
 .computed_record_json <- function(entry) {
-  if (is.list(entry) && !is.null(entry$keys)) entry$keys <- as.list(entry$keys)
+  if (!is.list(entry)) return(entry)
+  if (!is.null(entry[["keys"]])) entry[["keys"]] <- as.list(entry[["keys"]])
+  if (is.list(entry[["follows"]])) {
+    entry[["follows"]] <- lapply(entry[["follows"]], function(follower) {
+      if (is.list(follower) && !is.null(follower[["categories"]])) follower[["categories"]] <- as.list(follower[["categories"]])
+      follower
+    })
+  }
   entry
 }
 
@@ -345,7 +353,9 @@ cellucid_computed_applied <- function(data) {
     uns = {
       if (identical(kind, "data.frame") && !is.null(modality)) return(list(reason = .computed_no_modality_note(words, modality)))
       place <- list(at = "record", name = suffixed(key), names = .object_uns_keys(data), words = function(held) paste0("uns['", held, "']"))
-      if (identical(.computed_structure(element$structure)$with, "obsm.latent") && !is.null(latent) && is.null(latent$reason)) {
+      # An element the record names (no structure: .computed_follow) is a record.
+      joined <- if (!is.null(element$structure)) .computed_structure(element$structure)$with
+      if (identical(joined, "obsm.latent") && !is.null(latent) && is.null(latent$reason)) {
         place$at <- "decomposition"
         place$reduction <- latent$name
       }
@@ -589,11 +599,20 @@ cellucid_computed_applied <- function(data) {
 # one list(result, entries) a result, each entry list(element, words, name,
 # place, status, note, value). The `follows` rule needs the labels plan, and
 # is decided after it (.computed_follow), and the rows last (.computed_plan_rows).
-.computed_decide <- function(value, data, carried, overwrite) {
+# `renamed`: the obs columns the step renames, each old name naming its new
+# one. A column of the result the step renames, which the object holds under
+# its new name from that result already (an earlier apply renamed it, and its
+# record with it), is there already.
+.computed_decide <- function(value, data, carried, overwrite, renamed = character()) {
   earlier <- cellucid_computed_applied(data)
   owner <- list()
   for (entry in earlier) for (name in unlist(entry$keys)) owner[[name]] <- entry$id
   object_cells <- .object_cells(data)
+  held_renamed <- function(element, place, id) {
+    if (!identical(element$slot, "obs") || !is.null(element$modality) || !element$key %in% names(renamed)) return(FALSE)
+    now <- renamed[[element$key]]
+    identical(owner[[.computed_element_name("obs", now)]], id) && now %in% place$names
+  }
   lapply(value$results, function(result) {
     held_result <- carried[[result$id]]
     has_values <- !is.null(held_result) && !is.null(held_result$elements)
@@ -609,7 +628,9 @@ cellucid_computed_applied <- function(data) {
       by <- owner[[name]]
       status <- "write"
       note <- NA_character_
-      if (!is.null(held) && !held$exact) {
+      if (is.null(held) && is.null(place$reason) && held_renamed(element, place, result$id)) {
+        status <- "unchanged"
+      } else if (!is.null(held) && !held$exact) {
         status <- "not-applied"
         note <- .computed_folded_note(place$words(held$name), words)
       } else if (!is.null(held) && identical(by, result$id)) {
@@ -667,88 +688,149 @@ cellucid_computed_applied <- function(data) {
   writes
 }
 
+# By the obs column the object holds now, each label an earlier apply gave a
+# category, naming the category it was before any apply renamed it: the
+# renames earlier applies recorded (history_applied's renamed, oldest first),
+# each column followed through the applies that renamed it. A category
+# renamed counts as itself (.computed_follow), whatever step renamed it.
+.computed_earlier_labels <- function(earlier) {
+  by_column <- list()
+  for (entry in earlier) {
+    if (identical(entry$kind, "column")) {
+      moved <- by_column[[entry$from]]
+      by_column[[entry$from]] <- NULL
+      if (!is.null(moved)) by_column[[entry$to]] <- moved
+    } else if (identical(entry$kind, "category")) {
+      labels <- by_column[[entry$column]] %||% character()
+      labels[[entry$to]] <- if (entry$from %in% names(labels)) labels[[entry$from]] else entry$from
+      by_column[[entry$column]] <- labels
+    }
+  }
+  by_column
+}
+
+# The element a name stands for (.computed_element_name's slot/key, a
+# modality's <modality>:slot/key) as list(slot, key, modality): a ":" after
+# the first "/" is the key's own. NULL for a name that is no element.
+.computed_element_of_name <- function(name) {
+  slash <- regexpr("/", name, fixed = TRUE)[[1L]]
+  colon <- regexpr(":", name, fixed = TRUE)[[1L]]
+  if (slash < 0L) return(NULL)
+  modality <- if (colon > 0L && colon < slash) substr(name, 1L, colon - 1L)
+  rest <- if (is.null(modality)) name else substr(name, colon + 1L, nchar(name))
+  at <- regexpr("/", rest, fixed = TRUE)[[1L]]
+  slot <- substr(rest, 1L, at - 1L)
+  key <- substr(rest, at + 1L, nchar(rest))
+  if (!nzchar(slot) || !nzchar(key)) return(NULL)
+  list(slot = slot, key = key, modality = modality)
+}
+
 # The `follows` rule: an element by the categories of the labeling its
 # result read (a structure whose follows is "labeling": a graph of groups,
 # each group's size) is written only where that column, as this apply leaves
 # the object, holds exactly the categories the element records (about's
 # groups and categories), in order, a category the session renames counting as
 # itself: in this apply, or in an earlier one, whose label the column holds
-# now (labels$restored). Otherwise it is not applied, with why: the grouping is a computed
-# column this apply does not write, the object has no such column, or its
-# categories are others (merged, added, dropped, reordered, another column
-# under the key). One the object holds from its result already (unchanged) is
+# now (.computed_earlier_labels). Otherwise it is not applied, with why: the
+# grouping is a computed column this apply does not write, the object has no
+# such column, or its categories are others (merged, added, dropped,
+# reordered, another column under the key). One the object holds already is
 # held to the same rule against the column as the apply leaves it (the
-# object's own, where the grouping is not applied): the apply that replaces or
-# relabels that column takes it off the object ("remove"), with the same why.
+# object's own, where the grouping is not applied), whether or not the step
+# mounts its result: one of a result the step mounts (unchanged) by the
+# labeling the result records, and every other the object's record lists
+# (cellucid$computed, each entry's follows: a result the step no longer
+# mounts, or one held under a key another result of the step is not applied
+# to) by the labeling the record keeps. The apply that replaces or relabels
+# that column takes it off the object ("remove"), with the same why.
 # A modality's element is by its modality's column (<key>_<modality>
 # in the object's one cell frame), which an apply never relabels: held to its
 # categories as computed or stored.
 # `planned`: the object with the computed cell columns written; `labels`:
-# the labels plan over it (.apply_plan_labels).
-.computed_follow <- function(decided, planned, labels) {
+# the labels plan over it (.apply_plan_labels); `earlier`: the renames earlier
+# applies recorded, oldest first. Returns `decided` with, when the record
+# lists elements no result of the step decides that no longer follow their
+# grouping, one more list(result = NULL, entries) of them, each to "remove".
+.computed_follow <- function(decided, planned, labels, earlier) {
   entries <- unlist(lapply(decided, function(each) each$entries), recursive = FALSE)
-  grouping_of <- function(key, modality) {
-    Filter(function(entry) identical(entry$element$slot, "obs") && identical(entry$element$key, key) && identical(entry$element$modality, modality), entries)
-  }
   present <- .object_column_names(planned)
   table <- .object_cell_table(planned)
   renamed_to <- stats::setNames(names(labels$rename), unname(labels$rename))
+  restored <- .computed_earlier_labels(earlier)
+  # Why an element by `groups`' `categories` does not follow the column as this apply leaves it, or NULL when it does.
+  # `held_already`: the object holds it (its grouping, where not applied, is the object's own column).
+  unfollowed_note <- function(key, groups, categories, modality, held_already, words) {
+    if (!.is_json_string(groups) || !is.list(categories) && !is.character(categories)) {
+      .abort("This session's ", words, " is by the categories of a labeling, and does not say which (its about's groups and categories).")
+    }
+    recorded <- vapply(categories, .category_label, "", USE.NAMES = FALSE)
+    column_words <- .computed_element_words("obs", groups, modality)
+    grouping <- Filter(function(entry) {
+      identical(entry$element$slot, "obs") && identical(entry$element$key, groups) && identical(entry$element$modality, modality)
+    }, entries)
+    if (!held_already && length(grouping) > 0L && identical(grouping[[1L]]$status, "not-applied")) {
+      return(.computed_grouping_not_applied_note(column_words))
+    }
+    if (!is.null(modality)) {
+      # The modality's column, as this apply writes it or as stored, holds the categories recorded, in order.
+      column <- paste0(groups, "_", modality)
+      if (!column %in% present) return(.computed_grouping_absent_note(column_words))
+      return(.computed_unaligned_note(key, groups, length(recorded), recorded, .computed_category_labels(table[[column]])))
+    }
+    # The column under the key once the apply's renames are made: renamed to it, or kept under it.
+    source <- if (groups %in% names(renamed_to)) {
+      renamed_to[[groups]]
+    } else if (groups %in% names(labels$rename) || !groups %in% present) {
+      NULL
+    } else {
+      groups
+    }
+    if (is.null(source)) return(.computed_grouping_absent_note(column_words))
+    held <- .computed_category_labels(table[[source]])
+    if (is.null(held)) return(.computed_unaligned_note(key, groups, length(recorded), NULL, NULL))
+    # A category an earlier apply renamed is the one it was renamed from.
+    before <- restored[[source]]
+    if (!is.null(before)) held <- ifelse(held %in% names(before), unname(before[held]), held)
+    # A category renamed counts as itself; categories merged by the apply are fewer, and say so.
+    relabeled <- .computed_category_labels(labels$replaced[[source]])
+    if (!is.null(relabeled) && length(relabeled) != length(held)) held <- relabeled
+    .computed_unaligned_note(key, groups, length(recorded), recorded, held)
+  }
+  # The elements a result of the step holds to its labeling here: the record's labeling of them is not asked.
+  examined <- character()
   for (r in seq_along(decided)) for (at in seq_along(decided[[r]]$entries)) {
     entry <- decided[[r]]$entries[[at]]
     element <- entry$element
     if (!identical(.computed_structure(element$structure)$follows, "labeling") || !entry$status %in% .computed_followed_statuses) next
+    examined <- c(examined, entry$name)
     held_already <- identical(entry$status, "unchanged")
-    groups <- element$about$groups
-    recorded <- element$about$categories
-    if (!.is_json_string(groups) || !is.list(recorded) && !is.character(recorded)) {
-      .abort("This session's ", entry$words, " is by the categories of a labeling, and does not say which (its about's groups and categories).")
-    }
-    recorded <- vapply(recorded, .category_label, "", USE.NAMES = FALSE)
-    modality <- element$modality
-    words <- .computed_element_words("obs", groups, modality)
-    grouping <- grouping_of(groups, modality)
-    note <- NULL
-    if (!held_already && length(grouping) > 0L && identical(grouping[[1L]]$status, "not-applied")) {
-      note <- .computed_grouping_not_applied_note(words)
-    } else if (!is.null(modality)) {
-      # The modality's column, as this apply writes it or as stored, holds the categories recorded, in order.
-      column <- paste0(groups, "_", modality)
-      note <- if (!column %in% present) {
-        .computed_grouping_absent_note(words)
-      } else {
-        .computed_unaligned_note(element$key, groups, length(recorded), recorded, .computed_category_labels(table[[column]]))
-      }
-    } else {
-      # The column under the key once the apply's renames are made: renamed to it, or kept under it.
-      source <- if (groups %in% names(renamed_to)) {
-        renamed_to[[groups]]
-      } else if (groups %in% names(labels$rename) || !groups %in% present) {
-        NULL
-      } else {
-        groups
-      }
-      if (is.null(source)) {
-        note <- .computed_grouping_absent_note(words)
-      } else {
-        held <- .computed_category_labels(table[[source]])
-        if (is.null(held)) {
-          note <- .computed_unaligned_note(element$key, groups, length(recorded), NULL, NULL)
-        } else {
-          # A category renamed counts as itself (one an earlier apply of the session renamed is the one it was renamed
-          # from); categories merged by the apply are fewer, and say so.
-          earlier <- labels$restored[[source]]
-          if (!is.null(earlier)) held <- ifelse(held %in% names(earlier), unname(earlier[held]), held)
-          relabeled <- .computed_category_labels(labels$replaced[[source]])
-          if (!is.null(relabeled) && length(relabeled) != length(held)) held <- relabeled
-          note <- .computed_unaligned_note(element$key, groups, length(recorded), recorded, held)
-        }
-      }
-    }
+    note <- unfollowed_note(element$key, element$about$groups, element$about$categories, element$modality, held_already, entry$words)
     if (!is.null(note)) {
       decided[[r]]$entries[[at]]$status <- if (held_already) "remove" else "not-applied"
       decided[[r]]$entries[[at]]$note <- note
     }
   }
+  # Every other element the object's record lists by a labeling, by the labeling the record keeps with it.
+  by_name <- list()
+  for (each in decided) for (entry in each$entries) by_name[[entry$name]] <- entry
+  followers <- list()
+  for (applied in cellucid_computed_applied(planned)) for (follower in applied$follows) {
+    name <- follower$key
+    other <- by_name[[name]]
+    if (name %in% examined || !is.null(other) && !identical(other$status, "not-applied")) next
+    ref <- .computed_element_of_name(name)
+    if (is.null(ref)) next
+    element <- list(slot = ref$slot, key = ref$key, modality = ref$modality)
+    place <- .computed_place(planned, element)
+    held <- if (is.null(place$reason)) .computed_held(planned, place)
+    if (is.null(held) || !held$exact) next
+    words <- .computed_element_words(ref$slot, ref$key, ref$modality)
+    note <- unfollowed_note(ref$key, follower$groups, follower$categories, ref$modality, TRUE, words)
+    if (!is.null(note)) {
+      followers[[length(followers) + 1L]] <- list(element = element, words = words, name = name, place = place, status = "remove", note = note)
+    }
+  }
+  if (length(followers) > 0L) decided[[length(decided) + 1L]] <- list(result = NULL, entries = followers)
   decided
 }
 
@@ -792,8 +874,14 @@ cellucid_computed_applied <- function(data) {
 # on the object's rows; `removes`: each list(element, name, place) the `follows`
 # rule takes off it; `record`: what the object's cellucid$computed becomes
 # (each earlier entry with the keys it still holds, then what this apply
-# wrote), or NULL when it stays as it is.
-.computed_plan_rows <- function(decided, data) {
+# wrote), or NULL when it stays as it is. Each entry's follows keeps the
+# labeling of every element of it the object holds by one (a structure whose
+# follows is "labeling"), as the element's result records it: what a later
+# apply holds the element to, whether or not its step mounts the result
+# (.computed_follow). An obs column the apply renames (`rename`, each old name
+# naming its new one) is named by its new name in the record, as the object
+# holds it.
+.computed_plan_rows <- function(decided, data, rename = character()) {
   earlier <- cellucid_computed_applied(data)
   rows <- list()
   writes <- list()
@@ -804,34 +892,54 @@ cellucid_computed_applied <- function(data) {
     per_row <- result$recipe$scope$n
     for (entry in each$entries) {
       element <- entry$element
-      on_axis <- !is.null(.computed_structure(element$structure)$axis)
+      on_axis <- !is.null(element$structure) && !is.null(.computed_structure(element$structure)$axis)
       rows[[length(rows) + 1L]] <- .apply_row("computed", "computed", entry$name, entry$status,
                                               cells = if (on_axis && is.numeric(per_row)) as.integer(per_row) else NA_integer_,
                                               note = entry$note)
       if (identical(entry$status, "remove")) removes[[length(removes) + 1L]] <- list(element = element, name = entry$name, place = entry$place)
       if (!entry$status %in% c("write", "replace")) next
       writes[[length(writes) + 1L]] <- list(element = element, place = entry$place, value = entry$value, status = entry$status)
-      record <- wrote[[result$id]] %||% list(method = result$method, recipe = result$recipe, keys = character())
+      record <- wrote[[result$id]] %||% list(method = result$method, recipe = result$recipe, keys = character(), follows = list())
       record$keys <- c(record$keys, entry$name)
+      if (identical(.computed_structure(element$structure)$follows, "labeling")) {
+        record$follows[[length(record$follows) + 1L]] <- list(
+          key = entry$name, groups = element$about$groups,
+          categories = vapply(element$about$categories, .category_label, "", USE.NAMES = FALSE)
+        )
+      }
       wrote[[result$id]] <- record
     }
   }
-  if (length(wrote) == 0L && length(removes) == 0L) return(list(rows = rows, writes = writes, removes = removes, record = NULL))
+  # A key as the object holds it once the apply's renames are made.
+  renamed_key <- function(name) {
+    ref <- .computed_element_of_name(name)
+    if (is.null(ref) || !identical(ref$slot, "obs") || !is.null(ref$modality) || !ref$key %in% names(rename)) return(name)
+    .computed_element_name("obs", rename[[ref$key]])
+  }
+  renames <- any(vapply(unlist(lapply(earlier, function(entry) unlist(entry$keys))), function(name) !identical(renamed_key(name), name), TRUE))
+  if (length(wrote) == 0L && length(removes) == 0L && !renames) return(list(rows = rows, writes = writes, removes = removes, record = NULL))
   # The record: each earlier result with the keys it still holds, then what this apply wrote.
   taken <- c(unlist(lapply(wrote, function(entry) entry$keys), use.names = FALSE), vapply(removes, function(remove) remove$name, ""))
   entries <- list()
   for (entry in earlier) {
     kept <- setdiff(unlist(entry$keys), taken)
+    follows <- Filter(function(follower) !follower$key %in% taken, entry$follows)
     again <- wrote[[entry$id]]
     if (!is.null(again)) {
-      entries[[length(entries) + 1L]] <- list(id = entry$id, method = again$method, recipe = again$recipe, keys = c(kept, again$keys))
+      entries[[length(entries) + 1L]] <- list(id = entry$id, method = again$method, recipe = again$recipe, keys = c(kept, again$keys),
+                                              follows = c(follows, again$follows))
       wrote[[entry$id]] <- NULL
     } else if (length(kept) > 0L) {
       entry$keys <- kept
+      entry$follows <- follows
       entries[[length(entries) + 1L]] <- entry
     }
   }
   for (id in names(wrote)) entries[[length(entries) + 1L]] <- c(list(id = id), wrote[[id]])
+  entries <- lapply(entries, function(entry) {
+    entry$keys <- vapply(entry$keys, renamed_key, "", USE.NAMES = FALSE)
+    entry
+  })
   list(rows = rows, writes = writes, removes = removes, record = entries)
 }
 

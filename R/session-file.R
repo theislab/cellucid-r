@@ -41,6 +41,10 @@
 #   steps only (scope.content "steps");
 # - journal (journal/<n>, lazy): one tracker's JournalEntry records;
 # - chat (chat/<n>/<m>, lazy): a conversation.
+# - figure (figure/<n>/<m>/<figure>, lazy; tracker, conversation, figure,
+#   mimeType): the picture of one figure of a conversation the file holds (an
+#   id among its transcript's figures), the encoded image's bytes
+#   (image/jpeg); kept as read, ignored by an apply.
 # steps, parts and values are JSON cut into pieces of about 16 MiB of text;
 # each chunk is stored gzip'd or as it is (codec "none", storedBytes equal to
 # uncompressedBytes). A skeleton is JSON with {"$array": digest},
@@ -380,10 +384,14 @@
   array = c(.session_chunk_base_keys, "digest", "encoding"),
   values = .session_chunk_base_keys,
   journal = c(.session_chunk_base_keys, "tracker"),
-  chat = c(.session_chunk_base_keys, "tracker", "conversation")
+  chat = c(.session_chunk_base_keys, "tracker", "conversation"),
+  figure = c(.session_chunk_base_keys, "tracker", "conversation", "figure", "mimeType")
 )
 # The kinds in the order a file holds them within a priority (history-file.js KIND_ORDER).
-.session_kind_order <- c("steps", "parts", "array", "values", "journal", "chat")
+.session_kind_order <- c("steps", "parts", "array", "values", "journal", "chat", "figure")
+# The image types a figure's picture is carried as, each with the bytes its
+# encoding starts with (history-file.js FIGURE_IMAGE_TYPES).
+.session_figure_image_types <- list("image/jpeg" = as.raw(c(0xff, 0xd8, 0xff)))
 # The longest skeleton text, in UTF-16 code units, one value may expand to
 # (value-parts.js MAX_VALUE_TEXT: V8's longest string).
 .session_max_value_text <- 2^29 - 24
@@ -444,10 +452,16 @@
   if (identical(entry$codec, "none") && entry$storedBytes != entry$uncompressedBytes) {
     .session_damaged(label, " is stored as it is, at another size.")
   }
-  if (kind %in% c("steps", "chat", "journal")) .require_session_text(entry$tracker, paste(label, "tracker"))
+  if (kind %in% c("steps", "chat", "journal", "figure")) .require_session_text(entry$tracker, paste(label, "tracker"))
   if (identical(kind, "steps") && !identical(entry$priority, "eager")) .session_damaged(label, ": steps are read first.")
-  if (kind %in% c("chat", "journal") && !identical(entry$priority, "lazy")) .session_damaged(label, ": a ", kind, " is read last.")
-  if (identical(kind, "chat")) .require_session_text(entry$conversation, paste(label, "conversation"))
+  if (kind %in% c("chat", "journal", "figure") && !identical(entry$priority, "lazy")) .session_damaged(label, ": a ", kind, " is read last.")
+  if (kind %in% c("chat", "figure")) .require_session_text(entry$conversation, paste(label, "conversation"))
+  if (identical(kind, "figure")) {
+    if (!.is_json_string(entry$figure) || !grepl("^f[1-9][0-9]*$", entry$figure)) .session_damaged(label, " figure must be a figure id (f1, f2, \u2026).")
+    if (!.is_json_string(entry$mimeType) || is.null(.session_figure_image_types[[entry$mimeType]])) {
+      .session_damaged(label, " mimeType must be one of ", paste(names(.session_figure_image_types), collapse = ", "), ".")
+    }
+  }
   if (identical(kind, "array")) {
     digest <- .parse_array_digest(entry$digest)
     if (!.is_json_string(entry$encoding) || !entry$encoding %in% c("raw", "cell-set") ||
@@ -589,6 +603,18 @@
   }
   for (id in chunk_ids[kinds %in% c("steps", "chat", "journal")]) {
     if (!id %in% named) .session_damaged("its chunk \"", id, "\" belongs to no tracker.")
+  }
+  # A figure's picture belongs to a conversation the file holds, once.
+  held <- vapply(Filter(function(entry) identical(entry$kind, "chat"), manifest$chunks),
+                 function(entry) paste(entry$tracker, entry$conversation, sep = "\r"), "")
+  pictured <- character()
+  for (entry in Filter(function(entry) identical(entry$kind, "figure"), manifest$chunks)) {
+    if (!paste(entry$tracker, entry$conversation, sep = "\r") %in% held) {
+      .session_damaged("its chunk \"", entry$id, "\" is a figure of a conversation it does not hold.")
+    }
+    key <- paste(entry$tracker, entry$conversation, entry$figure, sep = "\r")
+    if (key %in% pictured) .session_damaged("it holds the picture of figure ", entry$figure, " of a conversation twice.")
+    pictured <- c(pictured, key)
   }
   fingerprint
 }
@@ -875,6 +901,8 @@ cellucid_read_session <- function(path) {
   step_pieces <- stats::setNames(lapply(manifest$trackers, function(tracker) list()), vapply(manifest$trackers, function(tracker) tracker$id, ""))
   journal_of <- list()
   chats <- list()
+  # The figures' pictures, by "<tracker>\r<conversation>": figure id -> list(mime_type, bytes).
+  figures <- list()
   take_map <- function(target, record, label, lazy) {
     if (!.is_json_object(record)) .session_damaged(label, " must map names to skeletons.")
     keys <- names(record)
@@ -910,7 +938,26 @@ cellucid_read_session <- function(path) {
       },
       chat = {
         label <- paste0("the conversation \"", entry$conversation, "\"")
-        chats[[entry$id]] <- list(conversation = entry$conversation, transcript = .require_session_json(.parse_session_json(payload, label), label))
+        chats[[entry$id]] <- list(
+          tracker = entry$tracker, conversation = entry$conversation,
+          transcript = .require_session_json(.parse_session_json(payload, label), label)
+        )
+      },
+      figure = {
+        # Its conversation is read by now: every chat comes before the figures.
+        chat <- Find(function(each) identical(each$tracker, entry$tracker) && identical(each$conversation, entry$conversation), chats)
+        kept <- if (.is_json_object(chat$transcript) && .is_json_array(chat$transcript$figures)) chat$transcript$figures else list()
+        label <- paste0("its chunk \"", entry$id, "\"")
+        if (!any(vapply(kept, function(figure) .is_json_object(figure) && identical(figure$id, entry$figure), TRUE))) {
+          .session_damaged(label, " is of figure ", entry$figure, ", which its conversation does not keep.")
+        }
+        signature <- .session_figure_image_types[[entry$mimeType]]
+        if (length(payload) < length(signature) || !identical(payload[seq_along(signature)], signature)) {
+          .session_damaged(label, " is not an image of type ", entry$mimeType, ".")
+        }
+        key <- paste(entry$tracker, entry$conversation, sep = "\r")
+        if (is.null(figures[[key]])) figures[[key]] <- list()
+        figures[[key]][[entry$figure]] <- list(mime_type = entry$mimeType, bytes = payload)
       }
     )
     payloads[index] <- list(NULL)
@@ -1144,6 +1191,8 @@ cellucid_read_session <- function(path) {
       genes = genes,
       # The computed results its states name, by id, with the values the file carries of them.
       computed = computed,
+      # The figures' pictures the file carries, by "<tracker>\r<conversation>" (cellucid_conversations()).
+      figures = figures,
       active_tracker = manifest$activeTracker,
       trackers = built,
       # Every step stale at its tracker's head (StaleStep): the web app's reading when it wrote the file.
@@ -1214,7 +1263,10 @@ cellucid_read_session <- function(path) {
 
 cellucid_conversations <- function(session, tracker = NULL) {
   found <- if (inherits(tracker, "cellucid_tracker")) tracker else cellucid_tracker(session, tracker)
-  lapply(found$chats, function(pair) list(conversation = pair[[1L]], transcript = pair[[2L]]))
+  lapply(found$chats, function(pair) {
+    pictures <- session$figures[[paste(found$id, pair[[1L]], sep = "\r")]]
+    list(conversation = pair[[1L]], transcript = pair[[2L]], figures = if (is.null(pictures)) structure(list(), names = character()) else pictures)
+  })
 }
 
 print.cellucid_session <- function(x, ...) {

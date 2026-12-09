@@ -5,20 +5,33 @@
 \alias{cellucid_analysis_export}
 \title{Export an analysis result}
 \usage{
-cellucid_analysis_export(viewer, analysis, all = FALSE, in_ = "panel")
+cellucid_analysis_export(
+  viewer,
+  all = FALSE,
+  analysis,
+  diagnostic,
+  format = "csv",
+  in_,
+  pick,
+  result
+)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
-\item{analysis}{An analysis with a Run button. One of \code{"markers"}, \code{"differential"}, \code{"dotplot"}, \code{"signature"}, \code{"composition"}, \code{"correlation"}. Required.}
-\item{all}{Marker genes only: every gene of every group (the All genes CSV) instead of the shown markers. \code{TRUE} or \code{FALSE}. Default \code{FALSE}, the viewer's own.}
-\item{in_}{Either exactly \code{"panel"} (The Analysis panel); or a whole number (at least 1) (A floating analysis window, by its number (1 is the first open)). Default \code{"panel"}, the viewer's own. Sent as the parameter \code{in}.}
+\item{all}{Marker genes as CSV only: every gene of every group (the All genes CSV) instead of the shown markers. \code{TRUE} or \code{FALSE}. Default \code{FALSE}, the viewer's own.}
+\item{analysis}{The analysis: markers (marker genes), differential (differential expression), dotplot, signature (gene signature), composition, quick, detailed, correlation. One of \code{"markers"}, \code{"differential"}, \code{"dotplot"}, \code{"signature"}, \code{"composition"}, \code{"quick"}, \code{"detailed"}, \code{"correlation"}. Left out unless given (the viewer then chooses as its own control does).}
+\item{diagnostic}{With result: the diagnostic, by its id as compute_result lists them; the first when left out. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
+\item{format}{csv: the table; png, svg: the plot, at the size its download buttons write. One of \code{"csv"}, \code{"png"}, \code{"svg"}. Default \code{"csv"}, the viewer's own.}
+\item{in_}{With analysis: where it is, the panel (when left out) or a window by its number. Either exactly \code{"panel"} (The Analysis panel); or a whole number (at least 1) (A floating analysis window, by its number (1 is the first open)). Left out unless given (the viewer then chooses as its own control does). Sent as the parameter \code{in}.}
+\item{pick}{With result: what to choose above the diagnostic's plot (a metric, a group, a lineage), each by the key and value its picks offer; the plot's own choice for any left out. A vector or list of a named list (each once). Left out unless given (the viewer then chooses as its own control does).}
+\item{result}{A computed result whose diagnostic is meant, by an element it wrote as slot/key (as compute_result names it). Text. Left out unless given (the viewer then chooses as its own control does).}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
-\code{\link{cellucid_action_result}(request)} returns its outcome: a list of \code{analysis} (The analysis exported), \code{bytes}, \code{file} (The file written).
+\code{\link{cellucid_action_result}(request)} returns its outcome: a list of \code{analysis} (The analysis exported (null for a diagnostic)), \code{bytes}, \code{file} (The file written), \code{format}, \code{result} (The computed result whose diagnostic was exported (null for an analysis)).
 }
 \description{
-Write an analysis's whole result table as a CSV file, as its expanded view's CSV button does: differential expression every gene with scanpy's columns (scores, logfoldchanges, pvals, pvals_adj, pct_nz_group, pct_nz_reference, auroc, means, cells); marker genes the shown markers of each group, or with all every gene of every group; the dot plot one row per group and gene; gene signature every cell's score per set and page (per set and group with a Group by field); composition the results per cell type with a test, else the counts; correlation each page's statistics. Refused, saying why, when there is no result or it is out of date (run it again first).
+Write a file of an analysis, as its buttons do: its whole result table as CSV (its expanded view's CSV button: differential expression every gene with scanpy's columns, scores, logfoldchanges, pvals, pvals_adj, pct_nz_group, pct_nz_reference, auroc, means, cells; marker genes the shown markers of each group, or with all every gene of every group; the dot plot one row per group and gene; gene signature every cell's score per set and page, per set and group with a Group by field; composition the results per cell type with a test, else the counts; correlation each page's statistics), or its plot as PNG or SVG (its plot's buttons). Or a computed result's diagnostic (result, diagnostic, pick), as its Computed details' buttons write it: its table as CSV, its plot as PNG or SVG. Refused, saying why, when there is no result or it is out of date (run it again first).
 }
 \details{
 The viewer's action \code{analysis.export} (Exports). It acts outside the viewer's state and history (a file the person receives in the browser, a publication, or what the browser keeps for later visits), which Undo does not take back: it makes no step of the history.
@@ -33,7 +46,7 @@ collects its answer.
 if (interactive() && requireNamespace("SeuratObject", quietly = TRUE)) {
   data("pbmc_small", package = "SeuratObject")
   viewer <- cellucid_view(SeuratObject::UpdateSeuratObject(pbmc_small))
-  request <- cellucid_analysis_export(viewer, analysis = "markers")
+  request <- cellucid_analysis_export(viewer, analysis = "differential")
   print(request)
   # cellucid_action_result(request) waits for its outcome.
   cellucid_stop(viewer)

@@ -91,11 +91,15 @@ cellucid_analysis_dotplot_set <- function(viewer, options, in_ = "panel", show =
 }
 
 # analysis.export: Export an analysis result
-cellucid_analysis_export <- function(viewer, analysis, all = FALSE, in_ = "panel") {
-  if (missing(analysis)) .missing_action_param("cellucid_analysis_export", "analysis")
-  params <- list(analysis = analysis)
+cellucid_analysis_export <- function(viewer, all = FALSE, analysis, diagnostic, format = "csv", in_, pick, result) {
+  params <- list()
   if (!missing(all)) params["all"] <- list(all)
+  if (!missing(analysis)) params["analysis"] <- list(analysis)
+  if (!missing(diagnostic)) params["diagnostic"] <- list(diagnostic)
+  if (!missing(format)) params["format"] <- list(format)
   if (!missing(in_)) params["in"] <- list(in_)
+  if (!missing(pick)) params["pick"] <- list(pick)
+  if (!missing(result)) params["result"] <- list(result)
   .act(viewer, "analysis.export", params, "cellucid_analysis_export()")
 }
 
@@ -136,6 +140,19 @@ cellucid_analysis_pages_set <- function(viewer, analysis, pages, in_ = "panel") 
   params <- list(analysis = analysis, pages = pages)
   if (!missing(in_)) params["in"] <- list(in_)
   .act(viewer, "analysis.pages.set", params, "cellucid_analysis_pages_set()")
+}
+
+# analysis.picture: Take a picture of a plot
+cellucid_analysis_picture <- function(viewer, analysis, diagnostic, height = 600, in_, pick, result, width = 800) {
+  params <- list()
+  if (!missing(analysis)) params["analysis"] <- list(analysis)
+  if (!missing(diagnostic)) params["diagnostic"] <- list(diagnostic)
+  if (!missing(height)) params["height"] <- list(height)
+  if (!missing(in_)) params["in"] <- list(in_)
+  if (!missing(pick)) params["pick"] <- list(pick)
+  if (!missing(result)) params["result"] <- list(result)
+  if (!missing(width)) params["width"] <- list(width)
+  .act(viewer, "analysis.picture", params, "cellucid_analysis_picture()")
 }
 
 # analysis.quick.set: Choose the fields of the quick analysis
@@ -661,6 +678,30 @@ cellucid_compute_highly_variable_genes <- function(viewer, batch_key = NULL, cel
   .act(viewer, "compute.highly-variable-genes", params, "cellucid_compute_highly_variable_genes()")
 }
 
+# compute.ingest: Compute reference mapping
+cellucid_compute_ingest <- function(viewer, cells = "all", center = "query", embedding = NULL, if_exists = "replace", key_added = NULL, labels = NULL, matrix = NULL, n_epochs = NULL, n_neighbors = 15, n_pcs = NULL, random_state = 0, reference = NULL, reference_cells = NULL, reference_kind = "any", reference_modality = NULL, reference_pcs = NULL, show = FALSE, weigh = "uniform") {
+  params <- list()
+  if (!missing(cells)) params["cells"] <- list(cells)
+  if (!missing(center)) params["center"] <- list(center)
+  if (!missing(embedding)) params["embedding"] <- list(embedding)
+  if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
+  if (!missing(key_added)) params["key_added"] <- list(key_added)
+  if (!missing(labels)) params["labels"] <- list(labels)
+  if (!missing(matrix)) params["matrix"] <- list(matrix)
+  if (!missing(n_epochs)) params["n_epochs"] <- list(n_epochs)
+  if (!missing(n_neighbors)) params["n_neighbors"] <- list(n_neighbors)
+  if (!missing(n_pcs)) params["n_pcs"] <- list(n_pcs)
+  if (!missing(random_state)) params["random_state"] <- list(random_state)
+  if (!missing(reference)) params["reference"] <- list(reference)
+  if (!missing(reference_cells)) params["reference_cells"] <- list(reference_cells)
+  if (!missing(reference_kind)) params["reference_kind"] <- list(reference_kind)
+  if (!missing(reference_modality)) params["reference_modality"] <- list(reference_modality)
+  if (!missing(reference_pcs)) params["reference_pcs"] <- list(reference_pcs)
+  if (!missing(show)) params["show"] <- list(show)
+  if (!missing(weigh)) params["weigh"] <- list(weigh)
+  .act(viewer, "compute.ingest", params, "cellucid_compute_ingest()")
+}
+
 # compute.label-agreement: Compute agreement
 cellucid_compute_label_agreement <- function(viewer, cells = "all", if_exists = "replace", key_added = NULL, labels = NULL, matching = "one-to-one", reference = NULL, show = FALSE) {
   params <- list()
@@ -738,6 +779,13 @@ cellucid_compute_leiden <- function(viewer, cells = "all", graph = NULL, if_exis
 cellucid_compute_list <- function(viewer) {
   params <- list()
   .act(viewer, "compute.list", params, "cellucid_compute_list()")
+}
+
+# compute.make: Make a computed result's values
+cellucid_compute_make <- function(viewer, result) {
+  if (missing(result)) .missing_action_param("cellucid_compute_make", "result")
+  params <- list(result = result)
+  .act(viewer, "compute.make", params, "cellucid_compute_make()")
 }
 
 # compute.neighbors: Compute neighbors
