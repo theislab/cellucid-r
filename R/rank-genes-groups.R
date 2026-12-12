@@ -85,8 +85,10 @@
 # The record of a Marker genes result (its payload decoded: stats and
 # metadata). `matrix`: the matrix it read ("X", "raw", "layer:<name>"; the
 # mapped one resolved); `id_of`: a gene's var index name from the name the
-# result holds.
-.rank_genes_groups_of <- function(result, matrix, id_of = identity) {
+# result holds; `groupby`: the obs column it grouped by as the object
+# written names it (a column the same apply renames, or an earlier one did:
+# .column_names_after), the result's own groupBy by default.
+.rank_genes_groups_of <- function(result, matrix, id_of = identity, groupby = result$metadata$groupBy) {
   stats <- result$stats
   metadata <- result$metadata
   method <- .scanpy_name("methods", metadata$method)
@@ -97,7 +99,7 @@
   groups <- stats$groups
   reference <- Filter(function(group) isTRUE(group$reference), groups)
   params <- list(
-    groupby = metadata$groupBy,
+    groupby = groupby,
     reference = if (length(reference) == 0L) "rest" else as.character(reference[[1L]]$groupName),
     method = method,
     use_raw = identical(read$slot, "raw")

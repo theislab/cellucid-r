@@ -226,12 +226,19 @@
   if (is.integer(value)) as.character(value) else .js_numbers(value)
 }
 
-# A category label as the viewer shows it: JavaScript's String() of the value.
+# A category label's text, which names it: a rename, a merge or a recolor
+# names the category whose label reads the same, whatever type the column
+# holds it as (the history model's x-categoryLabels): JavaScript's String()
+# of the value.
 .category_label <- function(value) {
   if (is.logical(value)) return(if (value) "true" else "false")
   if (is.numeric(value)) return(.js_numbers(value))
   value
 }
+
+# A category's label text as a name in a list: prefixed, since a label may be
+# the empty text and a list names no item "".
+.category_label_key <- function(value) paste0("label:", .category_label(value))
 
 .session_category_list <- function(value, label) {
   items <- .session_list(value, label)
@@ -359,15 +366,14 @@
 # A categorical column with categories renamed (merged where two read alike,
 # in the place of the first), whether each rename found its category, and
 # for each level after the place (1-based) of the first level before it was
-# made from (its colors follow it). A factor's levels are text, so only a
-# text label names one of them ("1" is not 1).
+# made from (its colors follow it). A factor's levels are text, and a
+# category is named by its label's text: the number 1 names the level "1".
 .renamed_factor <- function(values, renames) {
   levels <- levels(values)
   labels <- levels
   found <- logical(length(renames))
   for (at in seq_along(renames)) {
-    category <- renames[[at]]$category
-    hits <- if (is.character(category)) which(levels == category) else integer()
+    hits <- which(levels == .category_label(renames[[at]]$category))
     labels[hits] <- .category_label(renames[[at]]$name)
     found[[at]] <- length(hits) > 0L
   }
@@ -383,9 +389,8 @@
   out <- if (is.logical(values)) ifelse(values, "true", "false") else values
   found <- logical(length(renames))
   for (at in seq_along(renames)) {
-    category <- renames[[at]]$category
-    named <- is.character(category) || (is.logical(category) && is.logical(values))
-    hits <- if (named) !is.na(values) & values == category else rep(FALSE, length(values))
+    # A category is named by its label's text: the flag TRUE names "true".
+    hits <- !is.na(out) & out == .category_label(renames[[at]]$category)
     found[[at]] <- any(hits)
     out[hits] <- .category_label(renames[[at]]$name)
   }
@@ -964,7 +969,7 @@ cellucid_history_applied <- function(data) {
       targets <- c(targets, name)
       rename[[key]] <- name
       renamed[[length(renamed) + 1L]] <- list(kind = "column", column = NULL, from = key, to = name)
-      rows[[length(rows) + 1L]] <- .apply_row("column-renamed", "field-overlays", name, "write", from = key)
+      rows[[length(rows) + 1L]] <- .apply_row("column-renamed", "field-overlays", name, "write", from = key, note = .renamed_column_note)
     } else if (name %in% present && any(vapply(earlier_columns, function(item) identical(item$from, key) && identical(item$to, name), TRUE))) {
       rows[[length(rows) + 1L]] <- .apply_row("column-renamed", "field-overlays", name, "unchanged", from = key)
     } else {
@@ -974,7 +979,7 @@ cellucid_history_applied <- function(data) {
   earlier_names <- stats::setNames(vapply(earlier_columns, function(item) item$to, ""), vapply(earlier_columns, function(item) item$from, ""))
   targets_of <- list()
   for (entry in entries$renamed_categories) {
-    if (identical(entry$source, "obs")) targets_of[[entry$field]] <- c(targets_of[[entry$field]], .session_category_identity(entry$name))
+    if (identical(entry$source, "obs")) targets_of[[entry$field]] <- c(targets_of[[entry$field]], .category_label(entry$name))
   }
   by_column <- list()
   for (entry in entries$renamed_categories) {
@@ -1001,11 +1006,12 @@ cellucid_history_applied <- function(data) {
                                               note = .apply_numbers_note(after))
       next
     }
-    identities <- vapply(labels, .session_category_identity, "")
-    has_from <- .session_category_identity(category) %in% identities
-    has_to <- .session_category_identity(entry$name) %in% identities
-    shared <- sum(targets_of[[field]] == .session_category_identity(entry$name)) > 1L
-    merged <- shared || (has_from && has_to && !identical(.session_category_identity(category), .session_category_identity(entry$name)))
+    # A category is named by its label's text, whatever type the column holds it as.
+    texts <- vapply(labels, .category_label, "", USE.NAMES = FALSE)
+    has_from <- from %in% texts
+    has_to <- name %in% texts
+    shared <- sum(targets_of[[field]] == name) > 1L
+    merged <- shared || (has_from && has_to && !identical(from, name))
     kind <- if (merged) "categories-merged" else "categories-renamed"
     if (has_from) {
       by_column[[before]] <- c(by_column[[before]], list(entry))
@@ -1108,9 +1114,9 @@ cellucid_history_applied <- function(data) {
 #
 # Each field the view in focus recolors categories of, in the value's order:
 # list(source, key (NULL for a user field), user (its id, NULL for a dataset
-# field), recolored: each category's identity (.session_category_identity) to
-# its "#rrggbb", labels: each identity to the category as the viewer shows
-# it).
+# field), recolored: each category's label text, as a name
+# (.category_label_key), to its "#rrggbb", labels: each such name to the
+# category's label text).
 .apply_focused_entries <- function(colors, views) {
   if (is.null(colors)) return(list())
   record <- .session_record(colors, "colors value")
@@ -1151,7 +1157,7 @@ cellucid_history_applied <- function(data) {
       category <- .session_category_primitive(pair[["category"]], paste0(at, ".category"))
       color <- pair[["color"]]
       if (!.is_json_string(color) || !grepl("^#[0-9a-f]{6}$", color)) .session_refuse(paste0(at, ".color"), "must be one #rrggbb color.")
-      identity <- .session_category_identity(category)
+      identity <- .category_label_key(category)
       recolored[[identity]] <- color
       labels[[identity]] <- .category_label(category)
     }
@@ -1162,7 +1168,7 @@ cellucid_history_applied <- function(data) {
 }
 
 # The categories of user fields recolored in the view in focus, by
-# "<source>\u0001<field id>": each category's identity to its "#rrggbb".
+# "<source>\u0001<field id>": each category's label key to its "#rrggbb".
 .apply_focused_recolors <- function(colors, views) {
   out <- list()
   for (entry in .apply_focused_entries(colors, views)) {
@@ -1190,7 +1196,7 @@ cellucid_history_applied <- function(data) {
 .apply_shown_colors <- function(categories, palette, recolored) {
   opening <- if (is.null(palette)) .default_category_colors(length(categories)) else palette
   vapply(seq_along(categories), function(index) {
-    given <- recolored[[.session_category_identity(categories[[index]])]]
+    given <- recolored[[.category_label_key(categories[[index]])]]
     if (is.null(given)) opening[[index]] else given
   }, "")
 }
@@ -1258,7 +1264,7 @@ cellucid_history_applied <- function(data) {
     sources <- if (is.null(labels$sources[[before]])) seq_len(count) else labels$sources[[before]]
     opening <- .apply_opening_palette(.object_uns(data, .colors_key(before)), count)
     if (is.null(opening)) opening <- .default_category_colors(count)
-    identities <- vapply(categories, .session_category_identity, "", USE.NAMES = FALSE)
+    identities <- vapply(categories, .category_label_key, "", USE.NAMES = FALSE)
     shown <- vapply(seq_along(categories), function(at) {
       color <- given$recolored[[identities[[at]]]]
       if (is.null(color)) opening[[sources[[at]]]] else color
@@ -1690,8 +1696,11 @@ cellucid_history_applied <- function(data) {
 # not-applied: other values without it, a result the session left out or of
 # another layout, a group or gene no file can name. Its cells are the cells
 # it was computed on; its note says so when they are not every cell of the
-# object. `taken`: the uns keys the computed elements write.
-.apply_analyses <- function(value, data, overwrite, matrix, taken, id_of) {
+# object. `taken`: the uns keys the computed elements write; `names_after`:
+# the name each column a record names has once the apply is made
+# (.column_names_after): a record names the column it grouped by so, and one
+# the object holds is compared as the apply leaves it.
+.apply_analyses <- function(value, data, overwrite, matrix, taken, id_of, names_after = character()) {
   earlier <- .apply_analyses_applied(data)
   listed <- vapply(earlier, function(entry) entry$key, "")
   own <- tolower(setdiff(.object_uns_keys(data), listed))
@@ -1724,7 +1733,8 @@ cellucid_history_applied <- function(data) {
       next
     }
     read <- if (identical(result$metadata$matrix, "mapped")) matrix else result$metadata$matrix
-    record <- .rank_genes_groups_of(result, read, id_of(read))
+    grouped <- result$metadata$groupBy
+    record <- .rank_genes_groups_of(result, read, id_of(read), if (grouped %in% names(names_after)) names_after[[grouped]] else grouped)
     computed_on <- .markers_computed_on(result)
     cells <- as.integer(computed_on$cells)
     unwritable <- .rank_genes_groups_unwritable(record)
@@ -1747,7 +1757,7 @@ cellucid_history_applied <- function(data) {
     }
     rows[[length(rows) + 1L]] <- if (!key %in% listed) {
       write("write", note)
-    } else if (identical(.object_uns(data, key), record)) {
+    } else if (identical(.renamed_grouping(.object_uns(data, key), names_after), record)) {
       row(key, "unchanged", note, cells)
     } else if (overwrite) {
       write("replace", .apply_replaced_analysis_note)
@@ -1875,7 +1885,9 @@ cellucid_history_applied <- function(data) {
   modality_columns <- setdiff(names(view$obs), .object_column_names(data))
   labels <- .apply_plan_labels(overlays, planned, earlier, modality_columns)
   # An element by a labeling's categories is held to the column as the labels plan leaves it, the object's record's too.
-  computed <- .computed_plan_rows(.computed_follow(decided, planned, labels, earlier), data, labels$rename)
+  # The name each column a record names has once the apply is made: what scanpy's records are held to.
+  names_after <- .column_names_after(.object_column_names(planned), labels$rename, earlier)
+  computed <- .computed_plan_rows(.computed_follow(decided, planned, labels, earlier), data, names_after)
   # The Marker genes results, as scanpy keeps them, under keys past the records the computed elements write.
   step_mapping <- state$mapping %||% mapping
   analyses <- .apply_analyses(
@@ -1883,7 +1895,8 @@ cellucid_history_applied <- function(data) {
     taken = unlist(lapply(computed$writes, function(write) {
       if (identical(write$element$slot, "uns") && is.null(write$element$modality)) write$place$name
     })),
-    id_of = function(read) .apply_gene_id_of(view, step_mapping, read)
+    id_of = function(read) .apply_gene_id_of(view, step_mapping, read),
+    names_after = names_after
   )
   present_after <- c(setdiff(.object_column_names(planned), names(labels$rename)), unname(labels$rename))
   table <- .object_cell_table(planned)
@@ -1969,7 +1982,7 @@ cellucid_history_applied <- function(data) {
                     feature_frame = feature_frame, var_columns = var_columns$columns, var_notes = var_columns$notes,
                     renamed = labels$renamed, recolor = column_colors$recolor, computed = computed$writes,
                     computed_removes = computed$removes, computed_record = computed$record, analyses = analyses$uns,
-                    analyses_record = analyses$record)
+                    analyses_record = analyses$record, grouping_names = names_after)
     )
   )
 }
@@ -1986,7 +1999,7 @@ cellucid_history_applied <- function(data) {
   rows <- plan$rows
   writing <- rows$status %in% c("write", "replace")
   if (!any(writing | rows$status == "remove")) {
-    attr(data, "cellucid_apply_report") <- list(plan = plan, applied = FALSE, provenance = NULL)
+    attr(data, "cellucid_apply_report") <- .apply_report(plan, FALSE, NULL)
     return(data)
   }
   writes <- context$writes
@@ -2031,14 +2044,25 @@ cellucid_history_applied <- function(data) {
   # The computed elements first: the labels of the step rename and relabel their columns as any other.
   data <- .object_with_computed(data, writes$computed)
   data <- .object_without_computed(data, writes$computed_removes)
+  # scanpy's records that name a column name it as the object holds it after the apply, the object's own among them;
+  # those it keys by the column under the key of its new name. The Marker genes records written next name it so already.
+  data <- .object_with_renamed_groupings(data, writes$grouping_names)
   data <- .object_with_uns(data, writes$analyses)
   data <- .object_with_relabels(data, writes$replaced, writes$rename, writes$sources, writes$recolor)
   data <- .object_with_columns(data, writes$columns)
   data <- .object_with_feature_columns(data, writes$feature_frame, writes$var_columns)
   data <- .object_with_record(data, record)
   for (note in writes$var_notes) .warn(note)
-  attr(data, "cellucid_apply_report") <- list(plan = plan, applied = TRUE, provenance = provenance)
+  attr(data, "cellucid_apply_report") <- .apply_report(plan, TRUE, provenance)
   data
+}
+
+# What an apply leaves on the object it returns: the plan's rows, whether it wrote, and its record. Never the plan's
+# context, which holds the object the plan was made on and the session: kept, each apply's report would hold the
+# object before it, with that object's own report, so an object would grow with every apply it ever took.
+.apply_report <- function(plan, applied, provenance) {
+  attr(plan, "cellucid_context") <- NULL
+  list(plan = plan, applied = applied, provenance = provenance)
 }
 
 # The highlight groups and user-defined fields a session shows (its active
@@ -2113,6 +2137,10 @@ cellucid_apply_session <- function(
 cellucid_apply_plan <- function(plan) {
   if (!inherits(plan, "cellucid_apply_plan")) .abort("plan must be what cellucid_apply_session(..., dry_run = TRUE) returned.")
   context <- attr(plan, "cellucid_context", exact = TRUE)
+  if (is.null(context)) {
+    .abort("This plan is the report of an apply made already (the object's cellucid_apply_report); make a plan with ",
+           "cellucid_apply_session(..., dry_run = TRUE) and apply that.")
+  }
   again <- .apply_plan(context$data, context$session, context$extra, context$tracker, context$branch, context$step,
                        context$overwrite, context$keep_session, context$shown_as)
   if (!identical(again$rows, plan$rows)) {
@@ -2131,6 +2159,7 @@ print.cellucid_apply_plan <- function(x, ...) {
     shown$from <- vapply(shown$from, function(names) paste(names, collapse = ", "), "")
     print(shown[, c("kind", "name", "column", "from", "cells", "status", "note")], row.names = FALSE)
   }
-  cat("Apply it with cellucid_apply_plan(plan).\n")
+  # The plan of an apply's report was applied already: only a plan made by a dry run is applied.
+  if (!is.null(attr(x, "cellucid_context", exact = TRUE))) cat("Apply it with cellucid_apply_plan(plan).\n")
   invisible(x)
 }

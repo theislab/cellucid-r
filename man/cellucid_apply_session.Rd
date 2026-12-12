@@ -94,7 +94,13 @@ session carries the values of (see Details), its labels renamed in place
 (and each column renamed in every record of \code{cellucid} that names it:
 the launch defaults' \code{obsKeys}, \code{totalCounts},
 \code{outlierQuantiles$fields}, \code{pulled}, the keys of
-\code{computed}; \code{history_applied} keeps each record as written),
+\code{computed}; \code{history_applied} keeps each record as written;
+and in scanpy's records that name it, the object's own among them: a
+Marker genes record's \code{params$groupby}, a dendrogram's \code{groupby}
+and its name \code{dendrogram_<column>}, PAGA's \code{groups} and
+\code{<column>_sizes}, an embedding density's \code{covariate}, the
+doublet scores' \code{batched_by}; a record of any other structure is left
+as it is),
 each Marker genes result as scanpy keeps it (see Details), each
 user-defined field and highlight group a column of its cell metadata
 (Seurat \code{meta.data}; \code{colData}), its gene sets in
@@ -103,9 +109,12 @@ feature metadata the data mapping reads (see Details) -- and a record of the
 apply appended to \code{cellucid$history_applied} (Seurat
 \code{misc$cellucid}; \code{metadata(x)$cellucid}). Its attribute
 \code{"cellucid_apply_report"} is \code{list(plan, applied, provenance)}:
-\code{applied} is \code{FALSE} when nothing was written (applying the same
-step again), and \code{provenance} the record. R copies on change: the object
-passed in is not changed. A plan whose object changed since it was made is
+\code{plan} the plan's rows as \code{dry_run = TRUE} gives them (a record of
+what was done: \code{cellucid_apply_plan()} refuses it), \code{applied}
+\code{FALSE} when nothing was written (applying the same step again), and
+\code{provenance} the record. Each apply replaces the report of the one
+before it, so an object weighs what it holds whatever applies it took. R
+copies on change: the object passed in is not changed. A plan whose object changed since it was made is
 refused: make it again.
 
 \code{cellucid_history_applied()}: every apply recorded on the object, oldest
@@ -225,8 +234,7 @@ column a point of the pseudotime grid) as a matrix column of the
 experiment's \code{rowData}, or, in a Seurat object, whose feature metadata
 holds no matrix, as a genes by grid matrix in \code{misc};
 \item a root cell (scanpy's \code{iroot}) as its row among the object's
-cells counted from 0, scanpy's value, which an AnnData written by
-\code{\link{cellucid_prepare}()} keeps as it is; a set of cells
+cells counted from 0, scanpy's value; a set of cells
 (Palantir's \code{palantir_waypoints}) as the object's names of them; both
 where the object keeps what an AnnData keeps in \code{uns};
 \item PCA's loadings as that reduction's \code{feature.loadings} or the
@@ -240,7 +248,7 @@ the reducedDim's \code{"percentVar"} (each component's share, in percent);
 \code{outlier_thresholds}, \code{diffmap_evals}, \code{paga}, \ldots)
 where the object keeps what an AnnData keeps in \code{uns} (Seurat
 \code{misc}; \code{metadata(x)}); a PAGA graph's matrices as
-\code{dgCMatrix}.
+\code{dgRMatrix}.
 }
 A graph of groups and each group's size (\code{uns['paga']},
 \code{uns['<groups>_sizes']}) are by the categories of the column they were

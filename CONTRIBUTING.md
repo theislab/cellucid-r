@@ -133,13 +133,20 @@ Run tests:
 devtools::test()
 ```
 
-Run the core suite after every change (eight files that cover each part of
+Run the core suite after every change (nine files that cover each part of
 the package once, about a minute on an idle machine; the list is in `tools/test-core.R`, and
 `devtools::test()` stays the full run):
 
 ```bash
 Rscript tools/test-core.R
 ```
+
+`test-anndata-round-trip.R` applies sessions to R objects and writes stores,
+then reads each back with Seurat, SingleCellExperiment and anndataR. The core
+suite runs its core cases, the full run all of them;
+`CELLUCID_ROUND_TRIP_TIER` (`core`, `full` or `heavy`) chooses. Its cases skip
+where Seurat or anndataR is not installed, and without a checkout of the web
+repository, which holds their input files.
 
 Run a full check (recommended before PRs):
 

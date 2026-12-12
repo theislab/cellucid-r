@@ -81,8 +81,8 @@ defaults (\code{embedding_defaults}, \code{latent_key}, \code{obs_keys},
 and \code{expression_source}, the matrix genes are read from: \code{"X"},
 \code{"raw"} or \code{"layer:<name>"}, as cellucid-python's
 \code{serve_anndata()} takes them), which the browser checks against the
-file. (An object's graph and matrix are the ones passed or found:
-\code{connectivities}, \code{gene_expression}.) Without
+file. (An object's graph, its record and matrix are the ones passed or found:
+\code{connectivities}, \code{neighbors}, \code{gene_expression}.) Without
 \code{dataset_id} and \code{dataset_name} (and no record of them in the object,
 \code{misc$cellucid} or \code{metadata(x)$cellucid}), the dataset is named after
 the expression passed as \code{data}, or the file. Of a file, only a Zarr

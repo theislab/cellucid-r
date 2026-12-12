@@ -9,6 +9,7 @@
 # | Seurat                              | SingleCellExperiment / SE          | becomes                       |
 # | ----------------------------------- | ---------------------------------- | ----------------------------- |
 # | meta.data, active.ident             | colData, sizeFactors               | obs (active_ident, size_factor) |
+# | meta.data <key>_<assay>             | colData <key>_<experiment>         | that modality's obs['<key>'], when several are written (.modality_columns) |
 # | reductions$<r>@cell.embeddings      | reducedDims (scater's names)       | obsm['X_<name>']              |
 # | each assay, the active one first    | the main experiment, then altExps  | one modality each             |
 # | assay data (else counts)            | logcounts (else counts, else first) | X                            |
@@ -147,6 +148,18 @@
     where, " is ", .describe_class(matrix), ", which Cellucid does not read. ",
     "Convert it to a dgCMatrix first: as(x, \"dgCMatrix\")."
   )
+}
+
+# A reducedDim's values as a matrix. A LinearEmbeddingMatrix (the class
+# SingleCellExperiment keeps a factor analysis in, and anndataR makes of
+# obsm['X_pca'] with varm['PCs']) is its sample factors, its feature
+# loadings the matrix's "rotation", as scater keeps a PCA's.
+.reduced_dim_matrix <- function(value) {
+  if (!methods::is(value, "LinearEmbeddingMatrix")) return(value)
+  matrix <- SingleCellExperiment::sampleFactors(value)
+  loadings <- SingleCellExperiment::featureLoadings(value)
+  if (length(loadings) > 0L) attr(matrix, "rotation") <- loadings
+  matrix
 }
 
 # The reducedDim name scater gives each obsm key it names its own way
@@ -523,9 +536,16 @@
   }
   components$embeddings <- placed$embeddings
   components$obs <- obs
+  # Seurat's own counts of each assay (nCount_RNA) stay the dataset's (.modality_columns).
+  components$object_level <- function(column) grepl("^n(Count|Feature)_.", column)
   # Scanpy's colors of its columns, kept in misc as uns['<column>_colors'].
   components$obs_colors <- .held_obs_colors(function(key) misc[[key]], names(obs))
   components$connectivities <- chosen$graph
+  # Scanpy's record of the graph, kept in misc as uns['neighbors'] (the
+  # session apply writes it there).
+  record <- .held_neighbors(misc, chosen$name, "misc")
+  notes <- c(notes, record$note)
+  components$neighbors <- record$component
   components$modalities <- modalities
   components$notes <- if (length(notes) > 0L) paste0("From the Seurat object: ", notes)
   components$kind <- "Seurat"
@@ -677,6 +697,7 @@
       obs$size_factor <- as.double(factors)
     }
     embeddings <- lapply(as.list(SingleCellExperiment::reducedDims(object)), function(matrix) {
+      matrix <- .reduced_dim_matrix(matrix)
       if (is.matrix(matrix)) .reduction_embedding(matrix, colnames(matrix)) else matrix
     })
   }
@@ -719,10 +740,16 @@
   components <- declared$components
   components$embeddings <- placed$embeddings
   components$obs <- obs
+  components$object_level <- function(column) FALSE
   # Scanpy's colors of its columns, kept in metadata(x) as uns['<column>_colors']
   # (zellkonverter carries uns there).
   components$obs_colors <- .held_obs_colors(function(key) S4Vectors::metadata(object)[[key]], names(obs))
   components$connectivities <- graph$graph
+  # Scanpy's record of the graph, kept in metadata(x) as uns['neighbors']
+  # (zellkonverter carries uns there, and the session apply writes it there).
+  record <- .held_neighbors(S4Vectors::metadata(object), graph$name, "metadata(x)")
+  notes <- c(notes, record$note)
+  components$neighbors <- record$component
   components$modalities <- modalities
   components$notes <- if (length(notes) > 0L) paste0("From the ", kind, ": ", notes)
   components$kind <- kind
@@ -779,4 +806,33 @@
     ),
     notes = stored$note
   )
+}
+
+# An object of several modalities keeps a modality's own cell columns as
+# <key>_<modality> (the session apply's naming, .computed_place): each is that
+# modality's obs['<key>'] (the longest modality name a column ends with), as
+# the web app reads the object (transcode/r-homes.js modalityColumns). An
+# object of one modality keeps every column the dataset's; `object_level`
+# names columns kept the dataset's whatever their name. Returns the dataset's
+# columns and, by modality, a frame of its columns over every cell.
+.modality_columns <- function(obs, modalities, object_level = function(column) FALSE) {
+  by_modality <- list()
+  if (length(modalities) < 2L || ncol(obs) == 0L) return(list(obs = obs, by_modality = by_modality))
+  longest_first <- modalities[order(-nchar(modalities))]
+  keep <- rep(TRUE, ncol(obs))
+  for (index in seq_along(obs)) {
+    column <- names(obs)[[index]]
+    if (object_level(column)) next
+    suffixes <- paste0("_", longest_first)
+    owner <- which(nchar(column) > nchar(suffixes) & endsWith(column, suffixes))
+    if (length(owner) == 0L) next
+    modality <- longest_first[[owner[[1L]]]]
+    key <- substr(column, 1L, nchar(column) - nchar(modality) - 1L)
+    frame <- by_modality[[modality]]
+    if (is.null(frame)) frame <- data.frame(row.names = rownames(obs))
+    frame[[key]] <- obs[[index]]
+    by_modality[[modality]] <- frame
+    keep[[index]] <- FALSE
+  }
+  list(obs = obs[, keep, drop = FALSE], by_modality = by_modality)
 }

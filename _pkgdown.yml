@@ -124,6 +124,7 @@ reference:
       - cellucid_compute_list
       - cellucid_compute_make
       - cellucid_compute_neighbors
+      - cellucid_compute_normalize_total
       - cellucid_compute_options
       - cellucid_compute_paga
       - cellucid_compute_palantir

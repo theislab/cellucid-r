@@ -95,7 +95,11 @@
 }
 
 # What cellucid keeps on the object: misc$cellucid (Seurat),
-# metadata(x)$cellucid, or the "cellucid" attribute of a data frame.
+# metadata(x)$cellucid, or the "cellucid" attribute of a data frame. An
+# object made from an AnnData (anndataR, zellkonverter) holds the records an
+# AnnData keeps as JSON text (uns['cellucid'] history_applied, computed,
+# analyses, in_place: the Cellucid-ready AnnData specification, section 2):
+# each is read as the list it says.
 .object_record <- function(data) {
   record <- switch(.object_kind(data),
     # [[ ]], never $: $ matches a partial name (a column's colors,
@@ -104,8 +108,19 @@
     se = S4Vectors::metadata(data)[["cellucid"]],
     data.frame = attr(data, "cellucid", exact = TRUE)
   )
-  if (is.null(record)) list() else if (is.list(record)) record else .abort("The object's cellucid record must be a list.")
+  if (is.null(record)) return(list())
+  if (!is.list(record)) .abort("The object's cellucid record must be a list.")
+  for (key in intersect(.object_record_text_keys, names(record))) {
+    text <- record[[key]]
+    if (is.character(text) && length(text) == 1L && !is.na(text)) {
+      record[[key]] <- tryCatch(jsonlite::parse_json(text, simplifyVector = FALSE), error = function(error) {
+        .abort("The object's cellucid$", key, " is text that is not JSON: ", conditionMessage(error))
+      })
+    }
+  }
+  record
 }
+.object_record_text_keys <- c("history_applied", "computed", "analyses", "in_place")
 
 .object_with_record <- function(data, record) {
   switch(.object_kind(data),

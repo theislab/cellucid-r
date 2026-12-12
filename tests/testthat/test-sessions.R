@@ -49,47 +49,12 @@ golden_counts <- function(x, genes, cells) {
 
 golden_umap <- function(dataset) do.call(rbind, lapply(dataset$obsm$X_umap, function(row) as.double(unlist(row))))
 
-# A plan's rows as the shared expected plans write them.
-plan_rows <- function(plan) {
-  rows <- plan$rows
-  lapply(seq_len(nrow(rows)), function(at) list(
-    kind = rows$kind[[at]], domain = rows$domain[[at]], name = rows$name[[at]],
-    column = if (is.na(rows$column[[at]])) NULL else rows$column[[at]], from = as.list(rows$from[[at]]),
-    cells = if (is.na(rows$cells[[at]])) NULL else rows$cells[[at]], status = rows$status[[at]],
-    note = if (is.na(rows$note[[at]])) NULL else rows$note[[at]]
-  ))
-}
-
-# A uns['rank_genes_groups'] record of expected.json (record arrays, data
-# frames) as R holds one: a data frame a record array, one column a group;
-# pts by gene.
-expected_rank_genes_groups <- function(record) {
-  frame <- function(columns, names, row_names = NULL) {
-    out <- data.frame(stats::setNames(lapply(columns, function(column) unlist(column$values)), names), check.names = FALSE)
-    if (!is.null(row_names)) rownames(out) <- row_names
-    out
-  }
-  out <- list(params = record$params)
-  for (field in c("names", "scores", "logfoldchanges", "pvals", "pvals_adj")) {
-    fields <- record[[field]][["$records"]]$fields
-    out[[field]] <- frame(fields, vapply(fields, function(item) item$name, ""))
-  }
-  for (field in intersect(c("pts", "pts_rest"), names(record))) {
-    columns <- record[[field]][["$frame"]]$columns
-    out[[field]] <- frame(columns, vapply(columns, function(item) item$name, ""), unlist(record[[field]][["$frame"]]$index))
-  }
-  out
-}
-
 # The object holds each Marker genes result of the golden's applies as scanpy keeps it (`record(key)` reads one).
 expect_golden_analyses <- function(record) {
   for (key in names(golden_expected()$apply$analyses)) {
     expect_equal(record(key), expected_rank_genes_groups(golden_expected()$apply$analyses[[key]]), tolerance = 0, info = key)
   }
 }
-
-as_json_value <- function(value) jsonlite::parse_json(jsonlite::toJSON(value, auto_unbox = TRUE, null = "null", digits = NA),
-                                                       simplifyVector = FALSE)
 
 # =============================================================================
 # The golden fixture, read
@@ -439,30 +404,24 @@ test_that("steps carry every field of the model", {
 # Applying the golden fixture: the shared plans
 # =============================================================================
 
-test_that("the apply sequence gives the shared plans", {
+test_that("the golden apply sequence leaves the object as the golden says", {
   skip_without_sce()
   session <- golden()
   expected <- golden_expected()
   object <- golden_sce()
   expect_identical(cellucid:::.apply_cell_order_digest(SingleCellExperiment::reducedDim(object, "umap")),
                    expected$dataset$cell_order_digest)
+  # Each entry's plan (its step, rows, requirements, var columns, whether it wrote) against the golden's is the
+  # round-trip driver's (test-anndata-round-trip.R); here, what the applies leave on a SingleCellExperiment.
   first <- NULL
   for (entry in expected$apply$sequence) {
     plan <- cellucid_apply_session(object, session, tracker = entry$tracker, branch = entry$branch, step = entry$step, overwrite = entry$overwrite)
     expect_s3_class(plan, "cellucid_apply_plan")
-    expect_identical(list(plan$tracker, plan$branch, plan$step), unname(entry$expect))
-    expect_identical(plan$session_sha256, golden_sha256())
-    expect_identical(as_json_value(lapply(plan$requires, as.list)), entry$requires)
-    expect_identical(as_json_value(plan_rows(plan)), entry$rows, info = entry$name)
     expect_identical(names(plan$rows), c("kind", "domain", "name", "column", "from", "cells", "status", "note"))
     object <- cellucid_apply_plan(plan)
     report <- attr(object, "cellucid_apply_report")
-    expect_identical(report$applied, entry$applied, info = entry$name)
     expect_identical(is.null(report$provenance), !entry$applied)
     # The gene sets' columns of the var the mapping reads (rowData), the web app's and cellucid-python's.
-    written <- attr(report$plan, "cellucid_context")$writes$var_columns
-    expect_identical(lapply(written, function(column) list(name = column$name, values = as.list(column$values))),
-                     entry$var_columns, info = entry$name)
     for (column in entry$var_columns) {
       expect_identical(SummarizedExperiment::rowData(object)[[column$name]], unlist(column$values), info = entry$name)
     }
@@ -502,15 +461,20 @@ test_that("the apply sequence gives the shared plans", {
 test_that("the golden chains give the shared rows and records", {
   # apply$chains: tips applied one after another to a fresh object. "held": a step that no longer mounts PAGA's result
   # and merges two of its groups takes its elements off the object, by the labeling the record keeps with them.
-  # "renamed": every record of the object's cellucid record that names a column names it by its new name, and the
-  # computed column renamed is there already the second time. The rows and records are the web app's and Python's.
+  # "renamed": every record of the object's cellucid record that names a column names it by its new name, so do
+  # scanpy's records of the object's own (one keyed by the column under the key of its new name, one of no structure
+  # scanpy has as it was), and the computed column renamed is there already the second time. "followed": PAGA and its
+  # sizes follow the clustering renamed. The rows and records are the web app's and Python's.
   skip_without_sce()
   session <- golden()
   chains <- golden_expected()$apply$chains
-  expect_identical(vapply(chains, function(chain) chain$name, ""), c("held", "renamed"))
+  expect_identical(vapply(chains, function(chain) chain$name, ""), c("held", "renamed", "followed"))
+  # A plain uns value as zellkonverter reads it into metadata(x): a list of values a vector, a mapping a named list.
+  as_read <- function(value) if (is.list(value) && is.null(names(value))) unlist(value) else if (is.list(value)) lapply(value, as_read) else value
   for (chain in chains) {
     object <- golden_sce()
     if (!is.null(chain$seed)) S4Vectors::metadata(object)$cellucid <- chain$seed
+    for (key in names(chain$seed_uns)) S4Vectors::metadata(object)[[key]] <- as_read(chain$seed_uns[[key]])
     for (entry in chain$steps) {
       where <- paste0(chain$name, ", ", entry$name)
       plan <- cellucid_apply_session(object, session, tracker = entry$tracker, branch = entry$branch, step = entry$step)
@@ -522,6 +486,18 @@ test_that("the golden chains give the shared rows and records", {
     }
     # Compared as values: a recipe's numbers are JavaScript's shortest round-trip text, which JSON text from R is not.
     expect_identical(lapply(cellucid_computed_applied(object), cellucid:::.computed_record_json), chain$computed, info = chain$name)
+    # One text is a character of length one in R, whether scanpy kept it as text or as a list of one.
+    held <- S4Vectors::metadata(object)
+    for (key in names(chain$uns)) {
+      expect_true(key %in% names(held), info = paste(chain$name, key))
+      members <- chain$uns[[key]]
+      for (at in seq_along(members)) {
+        path <- names(members)[[at]]
+        value <- if (identical(path, "")) held[[key]] else held[[key]][[strsplit(path, "/", fixed = TRUE)[[1L]]]]
+        expect_equal(unlist(as_json_value(value)), unlist(members[[at]]), info = paste(chain$name, key, path))
+      }
+    }
+    for (key in unlist(chain$uns_absent)) expect_false(key %in% names(held), info = paste(chain$name, key))
     removed <- Filter(function(row) identical(row$status, "remove"), chain$steps[[length(chain$steps)]]$rows)
     for (row in removed) expect_false(sub("^uns/", "", row$name) %in% names(S4Vectors::metadata(object)), info = row$name)
     if (is.null(chain$cellucid)) next
@@ -558,6 +534,50 @@ test_that("applying again changes nothing, and dry_run = FALSE applies at once",
   expect_setequal(unique(report$plan$rows$status), c("unchanged", "not-applied"))
   expect_length(cellucid_history_applied(again), 1L)
   expect_output(print(report$plan), "Cellucid apply plan")
+  # The report replaces the one before it and holds no object: applying again leaves the object as heavy as it was.
+  third <- cellucid_apply_session(again, golden(), dry_run = FALSE)
+  expect_identical(length(serialize(third, NULL)), length(serialize(again, NULL)))
+  # A report's plan was applied already: it is never applied again.
+  expect_error(cellucid_apply_plan(report$plan), "report of an apply made already")
+})
+
+test_that("an object made from an AnnData applies: a LinearEmbeddingMatrix's sample factors, an obsm data frame, the records as JSON text", {
+  # As anndataR makes a SingleCellExperiment of an AnnData: obsm['X_pca'] with varm['PCs'] a LinearEmbeddingMatrix,
+  # an obsm data frame a data.frame reducedDim, uns['cellucid']'s records the JSON text the AnnData keeps them as.
+  skip_without_sce()
+  applied <- cellucid_apply_session(golden_sce(), golden(), branch = "Prepare", dry_run = FALSE)
+  record <- S4Vectors::metadata(applied)$cellucid
+  object <- applied
+  for (key in c("history_applied", "computed")) {
+    S4Vectors::metadata(object)$cellucid[[key]] <- as.character(jsonlite::toJSON(record[[key]], auto_unbox = TRUE, null = "null", digits = NA))
+  }
+  pca <- SingleCellExperiment::reducedDim(applied, "PCA")
+  SingleCellExperiment::reducedDim(object, "PCA") <- SingleCellExperiment::LinearEmbeddingMatrix(
+    sampleFactors = unname(pca[, , drop = FALSE]), featureLoadings = attr(pca, "rotation")
+  )
+  expect_identical(as_json_value(cellucid_history_applied(object)), as_json_value(cellucid_history_applied(applied)))
+  expect_identical(as_json_value(cellucid_computed_applied(object)), as_json_value(cellucid_computed_applied(applied)))
+  fates <- data.frame(Alpha = seq_len(ncol(object)) / ncol(object), Beta = rev(seq_len(ncol(object))) / ncol(object),
+                      row.names = colnames(object))
+  SingleCellExperiment::reducedDim(object, "fates") <- fates
+  expect_equal(unname(cellucid:::.dataset_from(object)$embeddings$X_pca), unname(pca[, , drop = FALSE]), tolerance = 0, ignore_attr = TRUE)
+  # The web app's reader of the object saved with saveRDS() reads the same keys, widths and columns as cellucid-r.
+  obsm <- cellucid:::.session_view(object, list())$obsm
+  expect_identical(names(obsm$X_fates), c("Alpha", "Beta"))
+  saved <- tempfile(fileext = ".rds")
+  saveRDS(object, saved)
+  by_key <- function(entries) {
+    entries <- lapply(entries, function(entry) {
+      if (identical(entry$kind, "frame")) entry$columns <- as.character(unlist(entry$columns)) else entry$width <- as.integer(entry$width)
+      entry
+    })
+    entries[order(vapply(entries, function(entry) entry$key, ""))]
+  }
+  expect_identical(by_key(cellucid_web_obsm_of_rds(saved)), by_key(cellucid:::.obsm_entries_of(obsm)))
+  unlink(saved)
+  # The same step again finds every element there already.
+  again <- cellucid_apply_session(object, golden(), branch = "Prepare")
+  expect_false(any(again$rows$status %in% c("write", "replace")))
 })
 
 test_that("keep_session keeps the file to rebuild the history", {
@@ -917,21 +937,22 @@ test_that("labels rename columns and categories in place", {
     lapply(seq_len(nrow(rows)), function(at) c(rows$kind[[at]], rows$name[[at]], rows$column[[at]], paste(rows$from[[at]], collapse = ","),
                                                 rows$status[[at]], rows$note[[at]])),
     list(
-      c("column-renamed", "cluster", NA, "leiden", "write", NA),
+      c("column-renamed", "cluster", NA, "leiden", "write", cellucid:::.renamed_column_note),
       c("column-renamed", "x", NA, "absent", "not-applied", 'The object has no obs column "absent".'),
       c("column-renamed", "Gene one", NA, "G1", "not-applied", "A gene's display name is recorded, never applied to the object."),
       c("categories-renamed", "B cell", "cell_type", "B", "write", NA),
       c("categories-merged", "T", "cell_type", "NK", "write", NA),
       c("categories-renamed", "y", "label", "x1", "write", NA),
       c("categories-renamed", "one", "count", "1", "not-applied", 'The obs column "count" holds numbers, not categories.'),
-      # leiden holds "1" (text), not the number 1: labels told apart as JavaScript tells them.
-      c("categories-renamed", "One", "cluster", "1", "not-applied", 'The obs column "cluster" has no category "1".'),
+      # leiden holds "1" (text): the session's number 1 names it, a category being named by its label's text.
+      c("categories-renamed", "One", "cluster", "1", "write", NA),
       c("field-deleted", "label", NA, "", "not-applied", "A deletion is recorded, never applied to the object: the column stays.")
     )
   )
-  expect_identical(rows$cells[startsWith(rows$kind, "categories-") & rows$status == "write"], c(2L, 1L, 3L))
+  expect_identical(rows$cells[startsWith(rows$kind, "categories-") & rows$status == "write"], c(2L, 1L, 3L, 2L))
   out <- cellucid_apply_plan(plan)
   expect_identical(names(SummarizedExperiment::colData(out)), c("cell_type", "cluster", "label", "count"))
+  expect_identical(as.character(out$cluster), c("0", "One", "2", "0", "One", "2"))
   expect_identical(levels(out$cell_type), c("B cell", "T"))
   expect_identical(as.character(out$cell_type), c("B cell", "T", "T", "T", "B cell", "T"))
   expect_identical(out$label, c("x0", "y", "x0", "y", "x0", "y"))
@@ -1500,7 +1521,7 @@ test_that("the golden step that reads the raw matrix keeps its gene set in the r
   report <- attr(out$value, "cellucid_apply_report")
   expect_identical(report$applied, entry$applied)
   # The shared plan's rows; the gene set's column, which the AnnData takes in raw.var, has no frame here.
-  expect_identical(attr(report$plan, "cellucid_context")$writes$var_columns, list())
+  expect_identical(attr(plan, "cellucid_context")$writes$var_columns, list())
   expect_identical(out$warnings, cellucid:::.apply_gene_sets_no_raw)
   expect_false(any(startsWith(names(SummarizedExperiment::rowData(out$value)), "cellucid_gene_set__")))
   expect_identical(S4Vectors::metadata(out$value)$cellucid$gene_sets[["Raw markers"]]$genes, c("NKG7", "NEAT1"))
@@ -2214,157 +2235,6 @@ computed_rows <- function(plan) {
   stats::setNames(rows$status, rows$name)
 }
 
-# A value of expected.json as R holds it: an array ({shape, values}) a vector
-# or a matrix, a list of numbers a vector.
-expected_value <- function(value) {
-  if (!is.list(value)) return(value)
-  if (!is.null(value$shape) && !is.null(value$values)) {
-    shape <- as.integer(unlist(value$shape))
-    # A float array's NaN is null in JSON (PCA's mean and std outside the selection): NaN again here, as written.
-    values <- unlist(lapply(value$values, function(entry) if (is.null(entry)) NaN else entry))
-    return(if (length(shape) == 2L) matrix(values, nrow = shape[[1L]], ncol = shape[[2L]], byrow = TRUE) else values)
-  }
-  lapply(value, expected_value)
-}
-
-# A sparse matrix of expected.json ({$sparse: "csr", shape, indptr, indices, data}) as a dense matrix.
-expected_sparse <- function(value) {
-  shape <- as.integer(unlist(value$shape))
-  indptr <- as.integer(unlist(value$indptr))
-  dense <- matrix(0, shape[[1L]], shape[[2L]])
-  rows <- rep(seq_len(shape[[1L]]), diff(indptr))
-  dense[cbind(rows, as.integer(unlist(value$indices)) + 1L)] <- as.double(unlist(value$data))
-  dense
-}
-
-# A column of expected.json (its values, null where a row holds none) as R
-# writes it: NA there, the values by their dtype.
-expected_column <- function(element) {
-  values <- element$values
-  missing <- vapply(values, is.null, logical(1L))
-  kind <- element$encoding %||% element$dtype
-  out <- switch(kind,
-    bool = , `nullable-boolean` = rep(NA, length(values)),
-    int32 = , `nullable-integer` = rep(NA_integer_, length(values)),
-    rep(NA_real_, length(values))
-  )
-  out[!missing] <- unlist(values[!missing])
-  out
-}
-
-# The object holds each computed element the golden file carries, as the
-# shared expected values say. `object` reads the object: obs(), var(key),
-# embedding(key), graph(key), record(key), loadings(), variance().
-expect_golden_elements <- function(object, relabeled) {
-  expected <- computed_expected()
-  elements <- expected$elements
-  n <- golden_expected()$dataset$n_obs
-  outside <- rep(TRUE, n)
-  outside[unlist(expected$scope$cells) + 1L] <- FALSE
-  table <- object$obs()
-  # Each clustering, the phase: a factor, NA outside the cells it was computed on. The session renames clusters 0
-  # (on "Computed") and 7 (on "Trajectory") of the first.
-  expect_identical(is.na(table[["leiden_2"]]), outside)
-  for (name in names(Filter(function(element) identical(element$structure, "obs.labels"), elements))) {
-    expect_golden_labels(table, name, elements[[name]], if (relabeled && name == "obs/leiden_2") c(`0` = "T-like", `7` = "Late") else NULL)
-  }
-  # QC's columns: numbers (NA outside), whole numbers and flags (a nullable column's mask as NA).
-  for (name in grep("^obs/", names(elements), value = TRUE)) {
-    element <- elements[[name]]
-    if (!element$structure %in% c("obs.numbers", "obs.counts", "obs.flags")) next
-    values <- table[[sub("^obs/", "", name)]]
-    want <- expected_column(element)
-    expect_identical(typeof(values), typeof(want), info = name)
-    expect_equal(values, want, tolerance = 0, info = name)
-  }
-  # The gene columns: every gene of the var, by their dtype.
-  for (name in grep("^var/", names(elements), value = TRUE)) {
-    want <- expected_column(elements[[name]])
-    values <- object$var(sub("^var/", "", name))
-    expect_identical(typeof(values), typeof(want), info = name)
-    expect_equal(unname(values), want, tolerance = 0, info = name)
-  }
-  # Each array and table of the cells (an embedding, a latent space, diffusion components, Palantir's multiscale
-  # space, the fates by their names): one row a cell, NaN outside.
-  of_cells <- c("obsm.embedding", "obsm.latent", "obsm.components", "obsm.space", "obsm.table")
-  for (name in names(Filter(function(element) element$structure %in% of_cells, elements))) {
-    key <- sub("^obsm/", "", name)
-    want <- elements[[name]]
-    values <- object$embedding(key)
-    expect_identical(dim(values), as.integer(unlist(want$shape)), info = key)
-    expect_true(all(is.nan(values[outside, ])) && !anyNA(values[!outside, ]), info = key)
-    wanted <- do.call(rbind, lapply(want$rows[!outside], function(row) as.double(unlist(row))))
-    expect_equal(unname(values[!outside, ]), wanted, tolerance = 0, info = key)
-    if (!is.null(want$columns)) expect_identical(object$columns(key), unlist(want$columns), info = key)
-  }
-  # Each table of the genes (a gene trend): one row a gene of var, its columns the grid as Python prints it.
-  for (name in names(Filter(function(element) identical(element$structure, "varm.table"), elements))) {
-    key <- sub("^varm/", "", name)
-    want <- elements[[name]]
-    values <- object$trends(key)
-    expect_identical(dim(values), as.integer(unlist(want$shape)), info = key)
-    expect_identical(colnames(values), unlist(want$columns), info = key)
-    wanted <- do.call(rbind, lapply(want$rows, function(row) vapply(row, function(value) if (is.null(value)) NaN else as.double(value), 0)))
-    expect_equal(unname(values), wanted, tolerance = 0, info = key)
-  }
-  # PCA's loadings: the rows of the genes it used (a gene it did not use holds zeros), by gene.
-  want <- do.call(rbind, lapply(elements[["varm/PCs"]]$rows, function(row) as.double(unlist(row))))
-  used <- rowSums(want != 0) > 0
-  genes <- unlist(golden_expected()$dataset$var_names)
-  loadings <- object$loadings()
-  expect_identical(rownames(loadings), genes[used])
-  expect_equal(unname(loadings), want[used, ], tolerance = 0)
-  expect_identical(sum(used), sum(unlist(elements[["var/highly_variable"]]$values)))
-  # Its variance on the reduction: Seurat's stdev, a reducedDim's percentVar.
-  variance <- expected_value(elements[["uns/pca"]]$value)
-  expect_equal(object$variance(), if (object$seurat) sqrt(variance$variance) else 100 * variance$variance_ratio, tolerance = 0)
-  # Each graph (t-SNE's own neighbors' too): cells by cells, no edge of a cell outside.
-  for (key in sub("^obsp/", "", grep("^obsp/", names(elements), value = TRUE))) {
-    matrix <- methods::as(methods::as(object$graph(key), "CsparseMatrix"), "RsparseMatrix")
-    want <- elements[[paste0("obsp/", key)]]
-    expect_identical(dim(matrix), as.integer(unlist(want$shape)), info = key)
-    expect_identical(length(matrix@x), want$nnz, info = key)
-    expect_identical(matrix@p, as.integer(unlist(want$indptr)), info = key)
-    expect_identical(sum(as.numeric(matrix@j)), as.numeric(want$index_sum), info = key)
-    expect_equal(sum(matrix@x), want$data_sum, tolerance = 1e-6, info = key)
-    expect_identical(sum(diff(matrix@p)[outside]), 0L, info = key)
-    expect_false(any(outside[matrix@j + 1L]), info = key)
-    for (cell in names(want$rows)) {
-      at <- as.integer(cell) + 1L
-      entries <- seq.int(matrix@p[[at]] + 1L, length.out = matrix@p[[at + 1L]] - matrix@p[[at]])
-      # A row is its entries, whatever order a sparse matrix class keeps them in.
-      order <- order(matrix@j[entries])
-      wanted <- order(as.integer(unlist(want$rows[[cell]]$indices)))
-      expect_identical(matrix@j[entries][order], as.integer(unlist(want$rows[[cell]]$indices))[wanted], info = paste(key, cell))
-      expect_equal(matrix@x[entries][order], as.double(unlist(want$rows[[cell]]$data))[wanted], tolerance = 0, info = paste(key, cell))
-    }
-  }
-  # Each record, as scanpy keeps it; cells as the object's names of them; a graph of groups with its matrices sparse.
-  for (name in grep("^uns/", names(elements), value = TRUE)) {
-    key <- sub("^uns/", "", name)
-    want <- elements[[name]]
-    if (identical(want$structure, "uns.cells")) {
-      expect_identical(object$record(key), unlist(want$value), info = key)
-    } else if (identical(want$structure, "uns.abstraction")) {
-      record <- object$record(key)
-      expect_setequal(names(record), names(want$value))
-      for (part in names(want$value)) {
-        value <- want$value[[part]]
-        if (is.list(value) && !is.null(value$`$sparse`)) {
-          expect_s4_class(record[[part]], "sparseMatrix")
-          expect_equal(as.matrix(record[[part]]), expected_sparse(value), tolerance = 0, info = paste(key, part))
-        } else {
-          expect_equal(record[[part]], expected_value(value), tolerance = 0, info = paste(key, part))
-        }
-      }
-    } else {
-      expect_equal(object$record(key), expected_value(want$value), tolerance = 0, info = key)
-    }
-  }
-  expect_false("leiden_r0.5" %in% names(table))
-  expect_null(object$record("leiden_r0.5"))
-}
-
 # A categorical column of the object as expected.json says (`relabel`: the categories the session renames).
 expect_golden_labels <- function(table, name, want, relabel = NULL) {
   column <- table[[sub("^obs/", "", name)]]
@@ -2379,31 +2249,16 @@ expect_golden_labels <- function(table, name, want, relabel = NULL) {
 # How the golden checks read a SingleCellExperiment and a Seurat object.
 sce_reader <- function(applied) {
   list(
-    seurat = FALSE,
     obs = function() SummarizedExperiment::colData(applied),
-    var = function(key) SummarizedExperiment::rowData(applied)[[key]],
     embedding = function(key) SingleCellExperiment::reducedDim(applied, cellucid:::.computed_reduction_name(key, "sce")),
-    columns = function(key) colnames(SingleCellExperiment::reducedDim(applied, cellucid:::.computed_reduction_name(key, "sce"))),
-    trends = function(key) SummarizedExperiment::rowData(applied)[[key]],
-    graph = function(key) SingleCellExperiment::colPair(applied, key, asSparse = TRUE),
-    record = function(key) S4Vectors::metadata(applied)[[key]],
-    loadings = function() attr(SingleCellExperiment::reducedDim(applied, "PCA"), "rotation"),
-    variance = function() attr(SingleCellExperiment::reducedDim(applied, "PCA"), "percentVar")
+    record = function(key) S4Vectors::metadata(applied)[[key]]
   )
 }
 seurat_reader <- function(applied) {
-  reduction <- function(name) methods::slot(applied, "reductions")[[name]]
   list(
-    seurat = TRUE,
     obs = function() methods::slot(applied, "meta.data"),
-    var = function(key) applied[["RNA"]][[]][[key]],
-    embedding = function(key) unname(methods::slot(reduction(sub("^X_", "", key)), "cell.embeddings")),
-    columns = function(key) methods::slot(reduction(sub("^X_", "", key)), "misc")$columns,
-    trends = function(key) methods::slot(applied, "misc")[[key]],
-    graph = function(key) methods::as(methods::slot(applied, "graphs")[[key]], "CsparseMatrix"),
-    record = function(key) methods::slot(applied, "misc")[[key]],
-    loadings = function() methods::slot(reduction("pca"), "feature.loadings"),
-    variance = function() methods::slot(reduction("pca"), "stdev")
+    embedding = function(key) unname(methods::slot(methods::slot(applied, "reductions")[[sub("^X_", "", key)]], "cell.embeddings")),
+    record = function(key) methods::slot(applied, "misc")[[key]]
   )
 }
 
@@ -2505,7 +2360,9 @@ test_that("the computed results are written by structure on a SingleCellExperime
   expect_setequal(names(tips$rows)[tips$rows == "remove"], removed)
   expect_setequal(names(tips$rows)[tips$rows == "not-applied"], c(recipe_only, removed))
   applied <- tips$object
-  expect_golden_elements(sce_reader(applied), relabeled = TRUE)
+  # Each element's values in its home: the round-trip driver's rds-sce case (test-anndata-round-trip.R). A recipe-only
+  # result has no values to write.
+  expect_false("leiden_r0.5" %in% names(SummarizedExperiment::colData(applied)))
   # PCA and t-SNE are scater's reducedDims PCA and TSNE, any other embedding (ForceAtlas2's in 2D and 3D among them:
   # scater names none) its key without X_, and the selection is rowData's only (a SingleCellExperiment keeps no
   # variable features).
@@ -2539,7 +2396,8 @@ test_that("the computed results are written into a Seurat object: meta.data, fea
   expect_setequal(names(tips$rows)[tips$rows == "write"], c(names(computed_expected()$elements), removed))
   expect_setequal(names(tips$rows)[tips$rows == "remove"], removed)
   applied <- tips$object
-  expect_golden_elements(seurat_reader(applied), relabeled = TRUE)
+  # Each element's values in its home, and Seurat's calls on them: the round-trip driver's rds-seurat case.
+  expect_false("leiden_r0.5" %in% names(methods::slot(applied, "meta.data")))
   expect_s4_class(methods::slot(applied, "graphs")[["connectivities"]], "Graph")
   # The layouts are the reductions tsne, draw_graph_fa and draw_graph_fa_3d, each density a meta.data column, their
   # records in misc.
@@ -3355,7 +3213,8 @@ test_that("a graph of groups is written only where its grouping, as the apply le
   expect_identical(unname(rows), c("write NA", "write NA"))
   paga <- S4Vectors::metadata(written)$paga
   expect_identical(paga$groups, "clusters")
-  expect_s4_class(paga$connectivities, "dgCMatrix")
+  # The session holds it as csr: it is kept by row.
+  expect_s4_class(paga$connectivities, "dgRMatrix")
   expect_identical(S4Vectors::metadata(written)$clusters_sizes, c(1L, 1L))
   # A category renamed counts as itself.
   renamed <- session_overlays(renamed_categories = list(list(source = "obs", field = "clusters", category = "1", name = "one")))
@@ -3473,7 +3332,7 @@ test_that("the structure table is the web app's byte for byte", {
 
 test_that("every structure a method writes has a writer", {
   document <- cellucid:::.computed_structures()
-  expect_identical(document$schema, 3L)
+  expect_identical(document$schema, 4L)
   for (name in names(document$structures)) {
     structure <- document$structures[[name]]
     expect_true(paste0(structure$form, "/", structure$axis %||% "") %in% names(cellucid:::.computed_writers),

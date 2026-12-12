@@ -15,7 +15,7 @@ cellucid_compute_ingest(
   labels = NULL,
   matrix = NULL,
   n_epochs = NULL,
-  n_neighbors = 15,
+  n_neighbors = NULL,
   n_pcs = NULL,
   random_state = 0,
   reference = NULL,
@@ -34,10 +34,10 @@ cellucid_compute_ingest(
 \item{embedding}{An obsm key of the reference of 2 or 3 columns (null: its UMAP by name, else its first; false: not placed). Either exactly \code{FALSE}; or text or \code{NULL} (at least 1 character). Default \code{NULL}, the viewer's own.}
 \item{if_exists}{What happens when an earlier computed result has the name. Replace it: the earlier one leaves with this step, and Undo brings it back. Keep both: this one gets the next free number (leiden_2). One of \code{"replace"}, \code{"keep"}. Default \code{"replace"}, the viewer's own.}
 \item{key_added}{The name the result is written under. For a method scanpy names with key_added (neighbors, Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics, QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the file stores is never replaced: the usual name then gets a number, every key of the result together (leiden_2, total_counts_2), and a name you typed is refused with one that is free. Text or \code{NULL} (at least 1 character). Default \code{NULL}, the viewer's own.}
-\item{labels}{A categorical obs key of the reference (null: its cell types or clusters by name; false: none carried). Either exactly \code{FALSE}; or text or \code{NULL} (at least 1 character). Default \code{NULL}, the viewer's own.}
+\item{labels}{Categorical obs keys of the reference (null: its cell types or clusters by name; false: none carried). Either exactly \code{FALSE}; or a vector or list of text (at least 1 character) or \code{NULL} (at least 1 item, each once). Default \code{NULL}, the viewer's own.}
 \item{matrix}{X, raw or layer:<name> (null: the counts, else the mapped matrix). Text or \code{NULL}. Default \code{NULL}, the viewer's own.}
 \item{n_epochs}{The placement's epochs (null: 100). A whole number or \code{NULL} (at least 1). Default \code{NULL}, the viewer's own.}
-\item{n_neighbors}{How many of its nearest reference cells each cell's label is voted by and its place is taken among: scanpy's 15, the size of the reference's own neighbor graph, by default. A whole number (at least 1). Default \code{15}, the viewer's own.}
+\item{n_neighbors}{Reference cells a cell is mapped by (null: the n_neighbors the reference's graph records, else 15). A whole number or \code{NULL} (at least 1). Default \code{NULL}, the viewer's own.}
 \item{n_pcs}{The first components of the reference's basis used (null: every one). A whole number or \code{NULL} (at least 1). Default \code{NULL}, the viewer's own.}
 \item{random_state}{The seed of the placement's draws and of the approximate search of a large dataset's nearest reference cells. A smaller dataset is searched exactly, which draws nothing. A whole number (at least 0, at most 4294967295). Default \code{0}, the viewer's own.}
 \item{reference}{the dataset read beside the one open, by the name Open takes: a sample, a dataset of My datasets, or a link. Text or \code{NULL} (at least 1 character). Default \code{NULL}, the viewer's own.}

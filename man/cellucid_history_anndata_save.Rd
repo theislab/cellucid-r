@@ -5,12 +5,13 @@
 \alias{cellucid_history_anndata_save}
 \title{Save AnnData with this state}
 \usage{
-cellucid_history_anndata_save(viewer, file, in_place)
+cellucid_history_anndata_save(viewer, file, in_place, overwrite)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
 \item{file}{The new file's name (.zarr.zip is added when it does not end so); "<dataset> with this state.zarr.zip" when left out. Not with in_place. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
 \item{in_place}{Add to the Zarr folder the dataset was opened from on this computer instead of writing a new file: the folder's own elements are never touched (a rename, relabel or recolor of them is left to a copy); only what earlier saves into it wrote is replaced or removed. Refused, saying why, where that is not possible (another browser than Chrome or Edge, a file or a link, a folder not opened with Open\ldots). False when left out. \code{TRUE} or \code{FALSE}. Left out unless given (the viewer then chooses as its own control does).}
+\item{overwrite}{In a new file, replace what an earlier apply or copy wrote with other values (a computed element of another result, a field, a gene set or a Marker genes result), as Python's and R's apply take overwrite; such a change is left out, saying so, without it. A save into the folder replaces what earlier saves into it wrote whatever this says. Left out: true for a person's own Save (what is shown is what is saved), else false. \code{TRUE} or \code{FALSE}. Left out unless given (the viewer then chooses as its own control does).}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.

@@ -6,6 +6,7 @@ core <- c(
   "viewer-protocol",           # the viewer channel's messages
   "viewer-widget",             # the served store and the channel, end to end without a port
   "sessions",                  # sessions and the apply
+  "anndata-round-trip",        # the round-trip cases of the core tier: the golden applied to an SCE and a Seurat object
   "data-mapping-conformance",  # the data-mapping rules against the shared fixture
   "subsample-conformance",     # the subsampling rules against the shared fixture
   "actions",                   # the generated actions
@@ -13,4 +14,5 @@ core <- c(
 )
 files <- sub("^test-(.*)\\.R$", "\\1", list.files("tests/testthat", "^test-.*\\.R$"))
 stopifnot(all(core %in% files))  # a renamed file fails here; it does not drop out
+Sys.setenv(CELLUCID_ROUND_TRIP_TIER = "core")
 testthat::test_local(filter = paste0("^(", paste(core, collapse = "|"), ")$"))

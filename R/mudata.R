@@ -19,7 +19,7 @@
 #   /varmap/<m>  uint32, one per root var row: its 1-based row in <m>, else 0
 #   /mod         attribute mod-order: the modality names, in order
 #   /mod/<m>     a Cellucid-ready AnnData minus uns['cellucid']: X gene-major,
-#                obs (the modality's cells; their total counts when X holds
+#                obs (the modality's cells: its own columns, <key>_<m> of an R object; their total counts when X holds
 #                counts and no column names them; in priority order, by their
 #                cells' priority, with each row's original row), var, empty
 #                layers,
@@ -87,7 +87,7 @@
     # In priority order, each row's original row in the modality.
     # The column is set into the frame, not given to data.frame(): before R
     # 4.3, data.frame() refuses a classed vector it has no method for.
-    obs <- no_columns(length(space$obs_index))
+    obs <- if (is.null(space[["obs"]])) no_columns(length(space$obs_index)) else space[["obs"]]
     # Its cells' totals over its genes stored (R/total-counts.R), before the original rows.
     if (!is.null(space$totals)) obs[[.total_counts_column]] <- space$totals
     if (!is.null(space$original)) obs[[.original_position_column]] <- .uint32_column(space$original)

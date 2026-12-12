@@ -20,9 +20,15 @@
 # "Save AnnData with this state..." (app/history/exports/anndata-copy.js),
 # compared with the shared golden history's expected plans.
 #
-# Where an element goes in an R object (.computed_place) is where
-# R/dataset-from.R reads that slot from, so the object shows again as the
-# session showed it. An R object has one cell frame: a modality's per-cell
+# Where an element goes in an R object (.computed_place) is its home in the
+# shared structure table (inst/computed_structures.json, each structure's
+# `r`), which the web app's readers of an .rds read every element back from
+# (transcode/r-homes.js), so the object opened there shows as the session
+# showed it. R/dataset-from.R reads back the slots a Cellucid-ready AnnData
+# holds (obs, var, obsm, the neighbor graph, its uns['neighbors'] and the
+# colors): cellucid_prepare() and cellucid_view() write that store, as
+# cellucid-python's prepare() does, and leave the other uns records and gene
+# tables in the object. An R object has one cell frame: a modality's per-cell
 # element is a column of it named <key>_<modality> (Seurat's own nCount_RNA
 # convention), and a modality's reduction or record other than the default
 # modality's (the active assay, the main experiment) is <name>_<modality>.
@@ -54,8 +60,8 @@
 # where R/dataset-from.R and the web app read them back as a frame's.
 #
 # A cell (uns.cell, scanpy's iroot) is written as its row among the object's
-# cells counted from 0, scanpy's value, which travels back into an AnnData
-# through cellucid_prepare() unchanged (its rows are the object's); cells
+# cells counted from 0, scanpy's value (cellucid_prepare() leaves it in the
+# object, as it does the other uns records); cells
 # (uns.cells, Palantir's waypoints) as the object's names of them. A session
 # names cells by original position, and the object holds them in that order
 # (an object in a stored order is refused first), so the row is the position.
@@ -112,8 +118,9 @@
 .computed_state <- new.env(parent = emptyenv())
 
 # The version of inst/computed_structures.json this package reads: each
-# structure with its own form (a slot takes several) and follows.
-.computed_structures_schema <- 3L
+# structure with its own form (a slot takes several) and follows, and
+# scanpy's records that name an obs column (groupings, R/groupings.R).
+.computed_structures_schema <- 4L
 
 # What each kind of computed element is (inst/computed_structures.json, the
 # web app's STRUCTURES): for each structure its slot, the form it takes
@@ -390,7 +397,7 @@ cellucid_computed_applied <- function(data) {
   if (identical(.object_kind(data), "seurat")) {
     return(nrow(methods::slot(methods::slot(data, "reductions")[[name]], "feature.loadings")) > 0L)
   }
-  !is.null(attr(SingleCellExperiment::reducedDim(data, name), "rotation", exact = TRUE))
+  !is.null(attr(.reduced_dim_matrix(SingleCellExperiment::reducedDim(data, name)), "rotation", exact = TRUE))
 }
 
 # --- The values -----------------------------------------------------------------------
@@ -535,13 +542,17 @@ cellucid_computed_applied <- function(data) {
 
 # An uns record as an R list: its JSON, an array inside it ({$part, shape})
 # as a vector or a matrix, a sparse matrix ({$sparse, format, shape}) as a
-# dgCMatrix.
+# dgRMatrix (csr) or a dgCMatrix (csc). R holds no scalar apart from a
+# vector of one, so an array of one value keeps its dim (array(x, 1)): a
+# reader tells it from a scalar, as reticulate and the web app's reader of
+# an R object (transcode/r-uns.js) do.
 .computed_record <- function(value, parts) {
   if (!is.list(value)) return(value)
   if (.is_json_string(value[["$part"]])) {
     shape <- as.integer(unlist(value$shape))
     values <- as.vector(parts[[value[["$part"]]]])
-    return(if (length(shape) == 2L) matrix(values, nrow = shape[[1L]], ncol = shape[[2L]], byrow = TRUE) else values)
+    if (length(shape) == 2L) return(matrix(values, nrow = shape[[1L]], ncol = shape[[2L]], byrow = TRUE))
+    return(if (identical(shape, 1L)) array(values, dim = 1L) else values)
   }
   if (.is_json_string(value[["$sparse"]])) {
     .computed_need_matrix("record")
@@ -552,7 +563,8 @@ cellucid_computed_applied <- function(data) {
     other <- as.vector(parts[[paste0(prefix, "indices")]]) + 1L
     by_row <- identical(value$format, "csr")
     return(Matrix::sparseMatrix(i = if (by_row) line else other, j = if (by_row) other else line,
-                                x = as.double(as.vector(parts[[paste0(prefix, "data")]])), dims = shape))
+                                x = as.double(as.vector(parts[[paste0(prefix, "data")]])), dims = shape,
+                                repr = if (by_row) "R" else "C"))
   }
   lapply(value, .computed_record, parts = parts)
 }
@@ -756,6 +768,8 @@ cellucid_computed_applied <- function(data) {
   present <- .object_column_names(planned)
   table <- .object_cell_table(planned)
   renamed_to <- stats::setNames(names(labels$rename), unname(labels$rename))
+  # A name an earlier apply renamed, to the column the object holds by it now.
+  held_as <- .column_names_after(present, character(), earlier)
   restored <- .computed_earlier_labels(earlier)
   # Why an element by `groups`' `categories` does not follow the column as this apply leaves it, or NULL when it does.
   # `held_already`: the object holds it (its grouping, where not applied, is the object's own column).
@@ -777,13 +791,14 @@ cellucid_computed_applied <- function(data) {
       if (!column %in% present) return(.computed_grouping_absent_note(column_words))
       return(.computed_unaligned_note(key, groups, length(recorded), recorded, .computed_category_labels(table[[column]])))
     }
-    # The column under the key once the apply's renames are made: renamed to it, or kept under it.
-    source <- if (groups %in% names(renamed_to)) {
-      renamed_to[[groups]]
-    } else if (groups %in% names(labels$rename) || !groups %in% present) {
-      NULL
-    } else {
+    # The column the key names in the object before the apply: held under it, renamed to it by this apply, or
+    # renamed from it by an earlier one. A rename takes the element along with it.
+    source <- if (groups %in% present) {
       groups
+    } else if (groups %in% names(renamed_to)) {
+      renamed_to[[groups]]
+    } else if (groups %in% names(held_as)) {
+      held_as[[groups]]
     }
     if (is.null(source)) return(.computed_grouping_absent_note(column_words))
     held <- .computed_category_labels(table[[source]])
@@ -878,10 +893,13 @@ cellucid_computed_applied <- function(data) {
 # labeling of every element of it the object holds by one (a structure whose
 # follows is "labeling"), as the element's result records it: what a later
 # apply holds the element to, whether or not its step mounts the result
-# (.computed_follow). An obs column the apply renames (`rename`, each old name
-# naming its new one) is named by its new name in the record, as the object
-# holds it.
-.computed_plan_rows <- function(decided, data, rename = character()) {
+# (.computed_follow). A column renamed is named by its name in the object
+# once the apply is made (`names_after`, each old name naming its new one:
+# .column_names_after), as the object holds it: an obs column's key, the
+# labeling an element follows (groups), and the key scanpy names a record by
+# its column (dendrogram_<column>, <column>_sizes), which the apply moves
+# (one moved onto a key another entry lists takes that key off it).
+.computed_plan_rows <- function(decided, data, names_after = character()) {
   earlier <- cellucid_computed_applied(data)
   rows <- list()
   writes <- list()
@@ -913,10 +931,24 @@ cellucid_computed_applied <- function(data) {
   # A key as the object holds it once the apply's renames are made.
   renamed_key <- function(name) {
     ref <- .computed_element_of_name(name)
-    if (is.null(ref) || !identical(ref$slot, "obs") || !is.null(ref$modality) || !ref$key %in% names(rename)) return(name)
-    .computed_element_name("obs", rename[[ref$key]])
+    if (is.null(ref) || !is.null(ref$modality)) return(name)
+    to <- if (identical(ref$slot, "obs") && ref$key %in% names(names_after)) {
+      names_after[[ref$key]]
+    } else if (identical(ref$slot, "uns")) {
+      .moved_grouping_key(ref$key, names_after)
+    }
+    if (is.null(to)) name else .computed_element_name(ref$slot, to)
   }
-  renames <- any(vapply(unlist(lapply(earlier, function(entry) unlist(entry$keys))), function(name) !identical(renamed_key(name), name), TRUE))
+  # A labeling an element follows, as the object names it once the apply is made (a modality's never).
+  renamed_follower <- function(follower) {
+    ref <- .computed_element_of_name(follower$key)
+    if (!is.null(ref) && is.null(ref$modality) && follower$groups %in% names(names_after)) follower$groups <- names_after[[follower$groups]]
+    follower
+  }
+  renames <- any(vapply(earlier, function(entry) {
+    any(vapply(unlist(entry$keys), function(name) !identical(renamed_key(name), name), TRUE)) ||
+      any(vapply(entry$follows, function(follower) !identical(renamed_follower(follower), follower), TRUE))
+  }, TRUE))
   if (length(wrote) == 0L && length(removes) == 0L && !renames) return(list(rows = rows, writes = writes, removes = removes, record = NULL))
   # The record: each earlier result with the keys it still holds, then what this apply wrote.
   taken <- c(unlist(lapply(wrote, function(entry) entry$keys), use.names = FALSE), vapply(removes, function(remove) remove$name, ""))
@@ -936,10 +968,20 @@ cellucid_computed_applied <- function(data) {
     }
   }
   for (id in names(wrote)) entries[[length(entries) + 1L]] <- c(list(id = id), wrote[[id]])
+  # A key moved onto another the record lists replaces it there, as the apply writes it.
+  all_keys <- unlist(lapply(entries, function(entry) unlist(entry$keys)), use.names = FALSE)
+  moved_onto <- unique(vapply(Filter(function(name) !identical(renamed_key(name), name), all_keys), renamed_key, "", USE.NAMES = FALSE))
   entries <- lapply(entries, function(entry) {
-    entry$keys <- vapply(entry$keys, renamed_key, "", USE.NAMES = FALSE)
+    kept <- Filter(function(name) !identical(renamed_key(name), name) || !name %in% moved_onto, unlist(entry$keys))
+    entry$follows <- lapply(Filter(function(follower) follower$key %in% kept, entry$follows), function(follower) {
+      follower <- renamed_follower(follower)
+      follower$key <- renamed_key(follower$key)
+      follower
+    })
+    entry$keys <- vapply(kept, renamed_key, "", USE.NAMES = FALSE)
     entry
   })
+  entries <- Filter(function(entry) length(entry$keys) > 0L, entries)
   list(rows = rows, writes = writes, removes = removes, record = entries)
 }
 

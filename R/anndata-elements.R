@@ -260,6 +260,8 @@
 .uns_boolean <- function(value) .uns_leaf("boolean", value)
 .uns_strings <- function(value) .uns_leaf("strings", value)
 .uns_integers <- function(value) .uns_leaf("integers", value)
+.uns_number <- function(value) .uns_leaf("number", value)
+.uns_numbers <- function(value) .uns_leaf("numbers", value)
 # One float32 per cell (the stored outlier quantiles), chunked as obs is.
 .uns_cell_floats32 <- function(value) .uns_leaf("cellFloats32", value)
 
@@ -275,9 +277,11 @@
   switch(kind,
     string = .zarr_scalar(store, path, value$value, "|O", .encoding("string", "0.2.0")),
     integer = .zarr_scalar(store, path, value$value, "<i8", .encoding("numeric-scalar", "0.2.0")),
+    number = .zarr_scalar(store, path, value$value, "<f8", .encoding("numeric-scalar", "0.2.0")),
     boolean = .zarr_scalar(store, path, value$value, "|b1", .encoding("numeric-scalar", "0.2.0")),
     strings = .ad_string_array(store, path, value$value),
     integers = .ad_numeric_array(store, path, value$value, "<i8"),
+    numbers = .ad_numeric_array(store, path, value$value, "<f8"),
     cellFloats32 = .ad_numeric_array(store, path, value$value, "<f4", .chunk_elements_cell)
   )
   invisible(NULL)

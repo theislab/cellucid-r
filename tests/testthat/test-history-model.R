@@ -85,6 +85,37 @@ test_that("names are compared as the web app compares them", {
   expect_identical(sprintf("U+%04X", cellucid:::.history_name_white_space), unlist(history_schema()$`x-names`$whiteSpace))
 })
 
+test_that("a category is named by its label's text, as the schema writes it", {
+  # The schema's examples are the web app's labels and their text: each reads the same here.
+  examples <- history_schema()$`x-categoryLabels`$examples
+  expect_true(length(examples) > 0L)
+  for (example in examples) expect_identical(cellucid:::.category_label(example[[1L]]), example[[2L]])
+  # A factor's levels are text, and R's integers and doubles name a category alike.
+  expect_identical(cellucid:::.category_label(2L), cellucid:::.category_label(2))
+})
+
+test_that("two lists of numbers are the same as the schema's examples say", {
+  # An R object holds floats as doubles and integers at 32 bits: each example whose values R holds so is the same,
+  # or not, here as the schema says.
+  r_values <- function(side) {
+    values <- vapply(side$values, function(value) if (identical(value, "NaN")) NaN else as.numeric(value), numeric(1))
+    if (startsWith(side$dtype, "float")) return(values)
+    if (all(abs(values) <= .Machine$integer.max)) as.integer(values) else NULL
+  }
+  examples <- history_schema()$`x-sameNumbers`$examples
+  expect_true(length(examples) > 0L)
+  compared <- 0L
+  for (example in examples) {
+    a <- r_values(example[[1L]])
+    b <- r_values(example[[2L]])
+    if (is.null(a) || is.null(b)) next
+    expect_identical(cellucid:::.apply_same_column(a, b), example[[3L]])
+    expect_identical(cellucid:::.apply_same_column(b, a), example[[3L]])
+    compared <- compared + 1L
+  }
+  expect_gt(compared, 0L)
+})
+
 test_that("the constants are the schema's", {
   schema <- history_schema()
   constants <- schema$`x-constants`

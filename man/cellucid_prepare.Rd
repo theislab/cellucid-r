@@ -18,6 +18,7 @@ cellucid_prepare(
   var = NULL,
   gene_expression = NULL,
   connectivities = NULL,
+  neighbors = NULL,
   vector_fields = NULL,
   modalities = NULL,
   gene_identifiers = NULL,
@@ -136,6 +137,20 @@ symmetric, with finite, non-negative weights; a stored zero is not an edge and
 is dropped, and so is the diagonal (a self-loop is no edge: Seurat's
 \code{RNA_snn} has 1 there). A directed graph (Seurat's \code{RNA_nn}) is
 refused.}
+\item{neighbors}{Optional Scanpy record of how \code{connectivities} was made,
+a named list as \code{sc.pp.neighbors} writes \code{uns['neighbors']}:
+\code{list(connectivities_key = , distances_key = , params = list(use_rep = ,
+n_neighbors = , method = , metric = , ...))}. Written as
+\code{uns['neighbors']}, the record Scanpy's \code{tl.umap},
+\code{tl.diffmap}, \code{tl.paga}, \code{tl.draw_graph} and \code{Neighbors}
+read the graph through, and the viewer reads \code{use_rep} as the latent
+space the graph was made from. \code{connectivities_key} names
+\code{obsp['connectivities']}; \code{params} are written as given, none
+added (a vector of length one as a single value); \code{distances_key} is
+left out with the distances. An entry no AnnData stores (\code{NA},
+\code{NULL}, a factor) or a part of no Scanpy record is refused. Needs
+\code{connectivities}; a \code{connectivities} given without it is written
+with no record.}
 \item{vector_fields}{Optional per-cell vectors drawn over an embedding, keyed by
 field and then by the embedding each array belongs to:
 \code{list(velocity = list(X_umap = v2, X_umap_3d = v3, X_branches = vb))}. Each
@@ -293,6 +308,8 @@ The store is an AnnData Zarr group (Zarr format 2 unless \code{zarr_format = 3})
   dataset with no embedding, which the viewer opens with nothing drawn and
   computes one for on request;
   \item \code{obsp/connectivities}: the neighbor graph, float32 \code{csr_matrix};
+  \item \code{uns/neighbors}: Scanpy's record of the graph, when one is given
+  or the object holds one (\code{neighbors});
   \item \code{uns/title} and \code{uns/cellucid}: \code{schema} (1),
   \code{id}, \code{name}, and, when supplied, \code{description},
   \code{citation} (\code{text}, \code{url}), \code{source} (\code{name},
@@ -430,6 +447,12 @@ applies to the other:
   any case; a \code{colPair} the same), in code-point order; a graph passed
   over (not symmetric, or not over every cell) or left out (\code{RNA_nn}) is
   named;
+  \item \code{uns/neighbors}: Scanpy's record of that graph, \code{misc} or
+  \code{metadata(x)}'s entry whose \code{connectivities_key} names it
+  (\code{neighbors} first; one named \code{neighbors} with no key names
+  \code{connectivities}); none when no entry names it, as nothing then says
+  how the graph was made. An entry no AnnData stores is left out, and records
+  of other graphs are named;
   \item identity and launch defaults: the object's own record,
   \code{misc$cellucid} or \code{metadata(x)$cellucid}, shaped as
   \code{uns['cellucid']}: \code{list(id = , name = , description = ,

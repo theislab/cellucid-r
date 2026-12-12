@@ -42,7 +42,8 @@ become a **Cellucid-ready MuData**.
   onto the object with `cellucid_apply_session()` (a plan first, then `cellucid_apply_plan()`; each apply recorded; what Compute made in
   the viewer -- clusterings, embeddings, graphs, QC columns, gene selections (also `VariableFeatures()`), PCA, a
   trajectory -- is written
-  too, where `cellucid_view()` reads it, and the Marker genes results as scanpy's `rank_genes_groups`);
+  too, where R keeps that kind of data, and the Marker genes results as scanpy's `rank_genes_groups`; saved with
+  `saveRDS()`, the object opens in the web app with each of them in its place);
   group R's actions into one turn of the history with `cellucid_turn()`, hear every change with
   `cellucid_on("history_changed", ...)` and push a session file into the viewer with `cellucid_load_session()`;
   write everything made in it (highlights, labels, scores, gene sets) back onto the
@@ -52,7 +53,9 @@ become a **Cellucid-ready MuData**.
   `cellucid_gene_set_save()`); `cellucid_serve()` for a cluster behind an SSH tunnel; in a
   Jupyter notebook (IRkernel) the viewer is the cell's output, the widget cellucid-python shows, with no port
 - **Objects in, directly**: `cellucid_prepare(data = seu)` reads Seurat (v3–v5), SingleCellExperiment and
-  SummarizedExperiment objects as the web app reads them; any argument given replaces that component
+  SummarizedExperiment objects as the web app reads them, those anndataR makes from an AnnData among them; any
+  argument given replaces that component. The neighbor graph is written with scanpy's record of it
+  (`uns['neighbors']`) when the object holds one
 - **One standard format**: an AnnData Zarr store (format 2, or 3 with `zarr_format = 3`) with consolidated
   metadata — a `.zarr` folder for GitHub (`format = "zarr"`), or one `.zarr.zip` file (`format = "zarr.zip"`) for
   everywhere else: single-file hosts (Zenodo, Figshare, Hugging Face, S3, a lab server), local files,
@@ -161,7 +164,8 @@ Open a `.zarr.zip` file from your computer in the web app at
 a web address with the **Link or server** address bar; read either in Python with
 `anndata.read_zarr()` (its cells in priority order: `cellucid.restore_original_order()` in Python, or
 `cellucid_restore_original_order()` on what anndataR or zellkonverter read, gives them back in the order you
-passed them).
+passed them). For anndataR, write the store with `zarr_format = 3`: it leaves out the byte-shuffled arrays of
+Zarr format 2.
 
 The store is written beside `out_path` under a temporary name and moved into
 place only when it is complete; `force = TRUE` replaces an existing store.

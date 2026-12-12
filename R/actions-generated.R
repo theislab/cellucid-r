@@ -679,7 +679,7 @@ cellucid_compute_highly_variable_genes <- function(viewer, batch_key = NULL, cel
 }
 
 # compute.ingest: Compute reference mapping
-cellucid_compute_ingest <- function(viewer, cells = "all", center = "query", embedding = NULL, if_exists = "replace", key_added = NULL, labels = NULL, matrix = NULL, n_epochs = NULL, n_neighbors = 15, n_pcs = NULL, random_state = 0, reference = NULL, reference_cells = NULL, reference_kind = "any", reference_modality = NULL, reference_pcs = NULL, show = FALSE, weigh = "uniform") {
+cellucid_compute_ingest <- function(viewer, cells = "all", center = "query", embedding = NULL, if_exists = "replace", key_added = NULL, labels = NULL, matrix = NULL, n_epochs = NULL, n_neighbors = NULL, n_pcs = NULL, random_state = 0, reference = NULL, reference_cells = NULL, reference_kind = "any", reference_modality = NULL, reference_pcs = NULL, show = FALSE, weigh = "uniform") {
   params <- list()
   if (!missing(cells)) params["cells"] <- list(cells)
   if (!missing(center)) params["center"] <- list(center)
@@ -800,6 +800,19 @@ cellucid_compute_neighbors <- function(viewer, cells = "all", if_exists = "repla
   if (!missing(show)) params["show"] <- list(show)
   if (!missing(use_rep)) params["use_rep"] <- list(use_rep)
   .act(viewer, "compute.neighbors", params, "cellucid_compute_neighbors()")
+}
+
+# compute.normalize-total: Compute size factors
+cellucid_compute_normalize_total <- function(viewer, cells = "all", exclude_highly_expressed = FALSE, if_exists = "replace", key_added = NULL, matrix = NULL, max_fraction = 0.05, show = FALSE) {
+  params <- list()
+  if (!missing(cells)) params["cells"] <- list(cells)
+  if (!missing(exclude_highly_expressed)) params["exclude_highly_expressed"] <- list(exclude_highly_expressed)
+  if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
+  if (!missing(key_added)) params["key_added"] <- list(key_added)
+  if (!missing(matrix)) params["matrix"] <- list(matrix)
+  if (!missing(max_fraction)) params["max_fraction"] <- list(max_fraction)
+  if (!missing(show)) params["show"] <- list(show)
+  .act(viewer, "compute.normalize-total", params, "cellucid_compute_normalize_total()")
 }
 
 # compute.options: List a method's options
@@ -1475,10 +1488,11 @@ cellucid_highlight_range <- function(viewer, field, min, max, color, page) {
 }
 
 # history.anndata.save: Save AnnData with this state
-cellucid_history_anndata_save <- function(viewer, file, in_place) {
+cellucid_history_anndata_save <- function(viewer, file, in_place, overwrite) {
   params <- list()
   if (!missing(file)) params["file"] <- list(file)
   if (!missing(in_place)) params["in_place"] <- list(in_place)
+  if (!missing(overwrite)) params["overwrite"] <- list(overwrite)
   .act(viewer, "history.anndata.save", params, "cellucid_history_anndata_save()")
 }
 

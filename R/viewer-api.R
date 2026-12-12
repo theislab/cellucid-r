@@ -8,7 +8,7 @@
 # The arguments cellucid_view() passes on to the dataset plan for an object.
 .view_plan_arguments <- c(
   "embeddings", "dataset_id", "dataset_name", "obs", "obs_colors", "var", "gene_expression",
-  "connectivities", "vector_fields", "modalities", "gene_identifiers", "total_counts", "total_counts_over", "dataset_description",
+  "connectivities", "neighbors", "vector_fields", "modalities", "gene_identifiers", "total_counts", "total_counts_over", "dataset_description",
   "citation_text", "citation_url", "source_name", "source_url", "embedding_defaults",
   "latent_key", "obs_keys", "var_gene_id_column", "vector_field_default", "modality",
   "normalize_embeddings", "centroid_min_points"

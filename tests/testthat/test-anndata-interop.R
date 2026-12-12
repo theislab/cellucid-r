@@ -115,6 +115,36 @@ test_that("Python's anndata reads the folder and the .zarr.zip, Zarr format 2 an
   }
 })
 
+test_that("Scanpy's graph tools read the graph through its record, which prepare() in Python writes the same", {
+  skip_without_sce()
+  python <- require_python("import scanpy, cellucid", c("CELLUCID_SCANPY_PYTHON", "CELLUCID_PYTHON"), "scanpy and cellucid")
+  set.seed(4)
+  n_cells <- 60L
+  object <- SingleCellExperiment::SingleCellExperiment(
+    list(counts = Matrix::rsparsematrix(20L, n_cells, 0.3, rand.x = function(n) as.double(rpois(n, 3) + 1))),
+    reducedDims = list(X_scvi = matrix(rnorm(n_cells * 6L), n_cells, 6L))
+  )
+  colnames(object) <- paste0("cell", seq_len(n_cells))
+  rownames(object) <- paste0("gene", seq_len(20L))
+  # The exact 8 nearest cells of the latent space, made undirected: the graph and its record as zellkonverter carries them.
+  nearest <- t(apply(as.matrix(stats::dist(SingleCellExperiment::reducedDim(object, "X_scvi"))), 1L, function(row) order(row)[2:9]))
+  graph <- Matrix::sparseMatrix(i = rep(seq_len(n_cells), 8L), j = as.vector(nearest), x = 1, dims = c(n_cells, n_cells))
+  SingleCellExperiment::colPair(object, "connectivities") <- methods::as(graph | Matrix::t(graph), "dMatrix")
+  record <- list(
+    connectivities_key = "connectivities", distances_key = "distances",
+    params = list(n_neighbors = 8L, method = "umap", random_state = 0L, metric = "minkowski", use_rep = "X_scvi", metric_kwds = list(p = 2.5))
+  )
+  object@metadata$neighbors <- record
+  store <- suppressMessages(cellucid_prepare(file.path(tempfile("cellucid_graph_"), "graph.zarr"), "zarr", data = object, dataset_id = "graph", dataset_name = "Graph"))
+  record_path <- tempfile(fileext = ".json")
+  jsonlite::write_json(record, record_path, auto_unbox = TRUE, digits = I(17))
+  output <- suppressWarnings(system2(
+    python, c(shQuote(testthat::test_path("python", "scanpy_graph_tools.py")), shQuote(store), shQuote(record_path)),
+    stdout = TRUE, stderr = TRUE
+  ))
+  expect_identical(output[length(output)], "ok", info = paste(output, collapse = "\n"))
+})
+
 test_that("Python's anndata reads integer counts above 2^24 back exactly, as float64", {
   skip_if_not_installed("Matrix")
   python <- anndata_python()

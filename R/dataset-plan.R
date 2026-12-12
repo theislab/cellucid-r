@@ -20,6 +20,7 @@
 # (dataset-from.R).
 .dataset_components <- function(data, given, keys = character()) {
   if (!is.null(given$obs_colors)) given$obs_colors <- .require_obs_colors(given$obs_colors)
+  if (!is.null(given$neighbors)) given$neighbors <- .require_neighbors(given$neighbors)
   if (is.null(data)) {
     if (!is.null(given$modalities)) {
       .abort("modalities chooses among the modalities of data, and no data was supplied.")
@@ -40,6 +41,9 @@
   # A column named here replaces the data's, and what the data said its
   # column covers goes with that column.
   if (!is.null(given$total_counts) && is.null(given$total_counts_over)) components$total_counts_over <- NULL
+  # A graph given here replaces the data's, and the data's record of how its
+  # own graph was made does not describe it.
+  if (!is.null(given$connectivities) && is.null(given$neighbors)) components$neighbors <- NULL
   for (name in setdiff(names(given), c("gene_expression", "var", "modalities"))) {
     if (!is.null(given[[name]])) components[[name]] <- given[[name]]
   }
@@ -82,6 +86,13 @@
       modalities[[1L]]$cells <- NULL
     }
   }
+  # Of several modalities of an R object written, each takes its own columns of the object's obs.
+  if (length(modalities) > 1L && is.null(given[["obs"]]) && is.function(components$object_level)) {
+    split <- .modality_columns(components$obs, names(modalities), components$object_level)
+    components$obs <- split$obs
+    components[["obs_by_modality"]] <- split$by_modality
+  }
+  components$object_level <- NULL
   if (length(modalities) == 1L) {
     # One feature space is an AnnData, whatever the object called it; the
     # name is kept to say which one a message is about.
@@ -229,6 +240,142 @@
   out
 }
 
+# --- Scanpy's record of the neighbor graph (uns['neighbors']) --------------
+# The neighbors component, one rule with cellucid-python's prepare()
+# (prepare_data/_data.py graph_record, neighbors_record): the record of the
+# graph written goes with it as uns['neighbors'], which Scanpy's graph tools
+# (tl.umap, tl.diffmap, Neighbors) and the viewer read the graph through.
+# `explicit`: given as neighbors = (an entry that cannot be written is
+# refused) rather than held by `data` (left out, saying why).
+.neighbors_component <- function(record, explicit) {
+  structure(list(record = record, explicit = explicit), class = "cellucid_neighbors")
+}
+
+# A named list (a dict of uns), or an empty one.
+.is_uns_dict <- function(value) {
+  is.list(value) && !is.data.frame(value) && !is.object(value) &&
+    (length(value) == 0L || (!is.null(names(value)) && all(nzchar(names(value)))))
+}
+
+# The obsp key of the graph the entry `key` of an object's uns-like records
+# is Scanpy's neighbors record of: its connectivities_key; 'connectivities'
+# for a 'neighbors' entry naming none (Scanpy's rule); NA for no record.
+.recorded_graph <- function(key, record) {
+  if (!.is_uns_dict(record)) return(NA_character_)
+  named <- record[["connectivities_key"]]
+  if (is.character(named) && length(named) == 1L && !is.na(named)) return(named)
+  if (identical(key, "neighbors") && !"connectivities_key" %in% names(record)) return("connectivities")
+  NA_character_
+}
+
+# The record of the graph `graph` (its key in the object) among `records`,
+# where the object keeps uns (Seurat misc, metadata(x); `where` names it):
+# the entry whose connectivities_key names the graph, 'neighbors' first;
+# none when no entry names it (nothing then says how the graph was made, and
+# no record is written). Returns the component (NULL for none) and a note
+# naming the records of graphs not written.
+.held_neighbors <- function(records, graph, where) {
+  keys <- names(records)
+  if (is.null(keys)) keys <- character()
+  named <- vapply(keys, function(key) .recorded_graph(key, records[[key]]), character(1L), USE.NAMES = FALSE)
+  keys <- keys[!is.na(named)]
+  named <- named[!is.na(named)]
+  chosen <- NULL
+  if (!is.null(graph)) {
+    naming <- keys[named == graph]
+    chosen <- if ("neighbors" %in% naming) "neighbors" else if (length(naming) > 0L) naming[[1L]]
+  }
+  others <- keys != if (is.null(chosen)) "" else chosen
+  note <- if (any(others)) {
+    paste0(
+      paste0(where, "$", keys[others], " (of obsp['", named[others], "'])", collapse = ", "),
+      " not written: the neighbors record of a graph cellucid_prepare() does not write (it writes one graph, and its record)."
+    )
+  }
+  list(
+    component = if (!is.null(chosen)) .neighbors_component(records[[chosen]], explicit = FALSE),
+    note = note
+  )
+}
+
+# neighbors = as given: Scanpy's record, a named list.
+.require_neighbors <- function(value) .neighbors_component(value, explicit = TRUE)
+
+# An uns value as the store writes it (.ad_uns_value): a named list is a
+# dict; a character, integer or double vector of length one is a scalar and
+# a longer one, or one with a dim of one extent (array(x, 1), how an array of
+# one value is kept: R holds no scalar apart from a vector of one), an array;
+# a single TRUE or FALSE a boolean. What no encoding the store writes holds
+# (NA, NULL, a factor, a function, a longer logical) is left out and its
+# label returned in `unwritable`.
+.uns_values <- function(value, label) {
+  if (inherits(value, "cellucid_uns_leaf")) return(list(value = value, unwritable = character()))
+  if (.is_uns_dict(value)) {
+    out <- structure(list(), names = character())
+    unwritable <- character()
+    for (name in names(value)) {
+      converted <- .uns_values(value[[name]], paste0(label, "$", name))
+      unwritable <- c(unwritable, converted$unwritable)
+      if (!is.null(converted$value)) out[[name]] <- converted$value
+    }
+    return(list(value = out, unwritable = unwritable))
+  }
+  scalar <- length(value) == 1L && is.null(dim(value))
+  leaf <- if (is.object(value) || length(dim(value)) > 1L) {
+    NULL
+  } else if (is.character(value) && !anyNA(value)) {
+    if (scalar) .uns_string(value) else .uns_strings(as.vector(value))
+  } else if (is.integer(value) && !anyNA(value)) {
+    if (scalar) .uns_integer(value) else .uns_integers(as.vector(value))
+  } else if (is.double(value) && all(!is.na(value) | is.nan(value))) {
+    if (scalar) .uns_number(value) else .uns_numbers(as.vector(value))
+  } else if (is.logical(value) && length(value) == 1L && !is.na(value)) {
+    .uns_boolean(value)
+  }
+  list(value = leaf, unwritable = if (is.null(leaf)) label else character())
+}
+
+# uns['neighbors'] as written for the graph written: connectivities_key names
+# obsp['connectivities']; params (use_rep, n_neighbors, method, metric, ...)
+# as the source has them, none added (a record without params is written
+# without them); distances_key left out with the distances (one graph is
+# written). An entry the store cannot write and parts of no Scanpy record
+# are left out, saying so, or refused when given as neighbors = .
+.written_neighbors <- function(component, has_graph) {
+  if (is.null(component)) return(list())
+  explicit <- isTRUE(component$explicit)
+  label <- if (explicit) "neighbors" else "uns['neighbors']"
+  if (!has_graph) {
+    .abort("neighbors is the record of how connectivities was made, and no connectivities was supplied.")
+  }
+  record <- component$record
+  if (!.is_uns_dict(record)) {
+    .abort(label, " must be a named list, Scanpy's neighbors record (uns['neighbors']); got ", .describe_class(record), ".")
+  }
+  written <- list(connectivities_key = .uns_string("connectivities"))
+  unwritable <- character()
+  if ("params" %in% names(record)) {
+    if (!.is_uns_dict(record[["params"]])) {
+      .abort(label, "$params must be a named list, got ", .describe_class(record[["params"]]), ".")
+    }
+    converted <- .uns_values(record[["params"]], paste0(label, "$params"))
+    written$params <- converted$value
+    unwritable <- converted$unwritable
+  }
+  other <- setdiff(names(record), c("connectivities_key", "distances_key", "params"))
+  left <- c(unwritable, if (length(other) > 0L) paste0(label, "$", other))
+  if (length(left) > 0L) {
+    if (explicit) {
+      .abort(
+        left[[1L]], " cannot be written: a neighbors record holds connectivities_key, distances_key and params, ",
+        "and params hold texts, numbers, single booleans, vectors of texts or numbers and named lists."
+      )
+    }
+    .inform(paste(left, collapse = ", "), " not written: no part of Scanpy's neighbors record the file holds, or no value an AnnData stores.")
+  }
+  list(neighbors = written)
+}
+
 # --- The plan ----------------------------------------------------------------
 
 .plan_dataset <- function(components) {
@@ -373,6 +520,7 @@
   if (!is.null(components$connectivities)) {
     graph <- .resolve_connectivities(components$connectivities, n_cells)
   }
+  neighbors <- .written_neighbors(components$neighbors, has_graph = !is.null(graph))
 
   # --- Priority order (R/priority.R) ---------------------------------------
   # Every per-cell element in priority order before anything is derived from
@@ -390,6 +538,19 @@
     obs_index <- obs_index[rows]
     if (!is.null(graph)) graph <- .graph_in_priority(graph, priority)
     for (index in seq_along(spaces)) spaces[[index]] <- .space_in_priority(spaces[[index]], priority)
+  }
+
+  # A modality's own cell columns (dataset-from.R .modality_columns), over its
+  # cells in their written order.
+  if (multimodal) {
+    for (index in seq_along(spaces)) {
+      frame <- components[["obs_by_modality"]][[names[[index]]]]
+      if (is.null(frame) || is.null(spaces[[index]]$obs_index)) next
+      rows <- match(spaces[[index]]$obs_index, rownames(frame))
+      frame <- frame[rows, , drop = FALSE]
+      rownames(frame) <- NULL
+      spaces[[index]][["obs"]] <- frame
+    }
   }
 
   # --- uns['cellucid'] ------------------------------------------------------
@@ -420,7 +581,7 @@
   }
   if (!is.null(total_counts)) cellucid$totalCounts <- total_counts
   if (!is.null(priority)) cellucid$priority <- .priority_record(priority)
-  uns <- c(list(title = .uns_string(dataset_name), cellucid = cellucid), .written_obs_colors(components$obs_colors, obs))
+  uns <- c(list(title = .uns_string(dataset_name), cellucid = cellucid), neighbors, .written_obs_colors(components$obs_colors, obs))
 
   shared <- list(
     obs = obs, obs_index = obs_index, matrices = matrices, tables = tables, vectors = vectors,

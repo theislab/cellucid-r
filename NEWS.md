@@ -7,6 +7,20 @@ the same version. Stores written by `cellucid_prepare()` and sessions saved
 (format 4) with 0.9.7 are read as before. The viewer protocol is still schema
 5: use this release with the web app of this release.
 
+## Highlights
+
+- The viewer computes: from raw counts to clusters, trajectories, gene scores,
+  doublets, quality checks, a comparison of conditions and mapping onto a
+  reference, in the browser. `cellucid_compute_<method>()` asks it from R.
+- `cellucid_apply_session()` writes what was computed onto a Seurat object or
+  a SingleCellExperiment, where R keeps that kind of data. Saved with
+  `saveRDS()`, the object opens in the web app with every result in its place.
+- A column renamed in the viewer is renamed in scanpy's records too, and an
+  object no longer grows with each session applied to it.
+- An object with no reduction can be viewed, served and written.
+- An object anndataR made from an AnnData can be viewed, written and given a
+  session.
+
 ## The R package
 
 - **`cellucid_prepare()`, `cellucid_view()` and `cellucid_serve()` take an
@@ -36,8 +50,53 @@ the same version. Stores written by `cellucid_prepare()` and sessions saved
   file's `StaleStep` records. The package's own whole-value comparison is
   removed. `cellucid_read_session()` checks the stale steps against the
   trackers; a file in which no step is stale names none.
+- **An object no longer grows with each apply.** The report
+  `cellucid_apply_session()` leaves on the object
+  (`attr(, "cellucid_apply_report")`) keeps the plan's rows, whether it wrote
+  and its record, not the object and session the plan was made on. Each report
+  held the object before it, with that object's own report: a 263 KB object
+  weighed 125 MB after six applies. After seventeen it now weighs 1.8 MB, and
+  one more apply of the same step adds nothing. `cellucid_apply_plan()` refuses a report's
+  plan and says to make one with `dry_run = TRUE`.
+- **scanpy's records follow a column `cellucid_apply_session()` renames**, the
+  object's own among them: a Marker genes record's `params$groupby`, a
+  dendrogram's `groupby` and its name `dendrogram_<column>`, PAGA's `groups`
+  and `<column>_sizes`, an embedding density's `covariate` and the doublet
+  scores' `batched_by`. A Marker genes result grouped by a column an earlier
+  apply renamed names the column as the object holds it. A record of any other
+  structure is left as it is.
+- **`cellucid_apply_session()` names a category by its label, as the viewer
+  shows it**: a session's `"2"` renames a factor level `2`, its `"true"` a
+  logical column's `TRUE`, and a recolor of the number 2 colors the level `"2"`.
+- **An object anndataR made from an AnnData is read** by
+  `cellucid_apply_session()`, `cellucid_prepare()` and `cellucid_view()`, which
+  refused it: a `LinearEmbeddingMatrix` reduced dimension (`obsm['X_pca']` with
+  `varm['PCs']`) as its sample factors, its feature loadings as the loadings,
+  and the records an AnnData keeps as JSON text in `uns['cellucid']` as the
+  lists they say.
+- **`cellucid_prepare()` keeps scanpy's record of the neighbor graph it
+  writes**, as `prepare()` does in Python, so scanpy's `tl.umap`, `tl.diffmap`
+  and `Neighbors` read the graph of a store written in R. It is the record a
+  SingleCellExperiment holds in `metadata(x)` or a Seurat object in `misc`,
+  under `neighbors` or the name whose `connectivities_key` names the graph
+  written, its `params` as the object holds them. The new `neighbors` argument
+  gives the record of a `connectivities` given. With no record, none is
+  written. (`tl.umap` also needs the record to name its `method`, as scanpy's
+  own does.)
+- **A modality's own cell columns are written as that modality's.**
+  `cellucid_prepare()`, `cellucid_view()` and `cellucid_serve()` of an object
+  of several modalities write a column `<key>_<modality>` (as
+  `cellucid_apply_session()` names a modality's result) as `obs['<key>']` of
+  that modality; Seurat's `nCount_<assay>` and `nFeature_<assay>` stay the
+  cells'.
+- Tests: `test-anndata-round-trip.R` runs this package's cases of the
+  round-trip table the three repositories share: sessions applied to a
+  SingleCellExperiment and a Seurat object, with Seurat's own calls on the
+  result, and prepared stores read back by anndataR. Suggests gains anndataR,
+  rhdf5, Seurat, ggplot2 and reticulate for it.
 - **The viewer computes the Prepare methods**:
   `cellucid_compute_qc_metrics()`, `cellucid_compute_qc_flags()`,
+  `cellucid_compute_normalize_total()` (size factors),
   `cellucid_compute_highly_variable_genes()` (five flavors, binomial deviance
   by default) and `cellucid_compute_pca()` (generated).
   `cellucid_compute_remove()` and `cellucid_compute_result()` accept a result
@@ -54,10 +113,6 @@ the same version. Stores written by `cellucid_prepare()` and sessions saved
   `cell` beside them for one cell: a 1-based position or a cell name, sent as
   the cell's original position; the help says so. Terminal states are
   `list(field =, categories =)`.
-- In the web app: a UMAP or ForceAtlas2 of a neighbor graph the file (or the
-  object) stores with no neighbors record starts from the latent space the
-  data mapping names, else the best one by its name, not from `X_pca`; a
-  neighbors record still decides where there is one.
 - **`cellucid_apply_session()` writes the embeddings**: t-SNE as scater's
   reducedDim `TSNE` (Seurat's reduction `tsne`), ForceAtlas2 as
   `draw_graph_fa` and `draw_graph_fa_3d` (no scater name: the key without
@@ -79,13 +134,15 @@ the same version. Stores written by `cellucid_prepare()` and sessions saved
   with their eigenvectors, the root cell as scanpy's `iroot` (its row from 0;
   in R the root is `colnames(x)[metadata(x)$iroot + 1]`), Palantir's
   waypoints as cell names, and a PAGA graph and its groups' sizes, the
-  graph's matrices as `dgCMatrix`. A PAGA graph and its sizes are written only
+  graph's matrices as `dgRMatrix` (an array of one value inside a record keeps
+  its dimension, `array(x, 1)`). A PAGA graph and its sizes are written only
   where their grouping column, as the apply leaves the object, has the
   categories they were computed by (a category the session renamed counts as
   itself, also on an object an earlier apply of the same session relabeled);
-  otherwise the row says why. `inst/computed_structures.json` is schema 3: a
+  otherwise the row says why. `inst/computed_structures.json` is schema 4: a
   structure says the form it takes in its slot (a data frame, one cell,
-  cells) and whether it follows a grouping; this version reads schema 3 only.
+  cells), whether it follows a grouping, and where a Seurat, SingleCellExperiment
+  or SummarizedExperiment object keeps it; this version reads schema 4 only.
   The history model's computed element `literals` name a data frame, one
   cell and cells.
 - **A reduction is read back under its own key.** A reduction the apply wrote
@@ -119,29 +176,22 @@ the same version. Stores written by `cellucid_prepare()` and sessions saved
   by its row pointing at another cell.** It moves `iroot`, and each `uns.cell`
   element its `cellucid$computed` record names (also as the JSON text an
   importer carries), with the cells.
-- **Fixed: `cellucid_apply_session()` and `cellucid_pull()` refused a
-  person's copy of a computed column or obsm column**; they apply it from the
-  computed values.
 - **Fixed: a copy of any continuous column of the cells but the first
   refused the apply.** A copy is found by its name alone (its `sourceIndex` is
   not compared with its position in the cell metadata).
 - A copy of a field is written as the viewer holds it: an integer column
   exactly, every other number and a gene rounded to float32.
-- **Fixed: `cellucid_apply_session()` held a modality's graph of groups (PAGA
-  by a modality's own grouping) to its column's presence alone.** It is
-  applied only where the object's `<groups>_<modality>` column has the
-  categories it was computed by, in order, as the web app's copy and
-  cellucid-python apply it.
-- An R object a session was applied to, saved with `saveRDS()`, opens in the
-  browser (its records of applies and computed results are carried as the
-  JSON text an AnnData keeps).
+- **An R object a session was applied to, saved with `saveRDS()`, opens in the
+  browser with every result where the session showed it**: the web app reads
+  `misc` / `metadata(x)`, loadings and gene tables back from where the apply
+  wrote them.
 - **`cellucid_expression_transform_set()` gains `target`** (`"fixed"` or
   `"median"`). `cellucid_apply_session()` and `cellucid_history_applied()`
   read and record the step's expression target (`list(rule, sum, cells)`)
   beside `normalize` and `log1p`; a session's expression value without it is
   refused.
 - **`cellucid_apply_session()` writes every result Compute's Prepare makes**,
-  reading the shared structure table's schema 3 (each element written by the
+  reading the shared structure table (each element written by the
   form and axis of its slot): QC metrics and flags as cell columns (numbers as
   doubles, whole numbers as integers, flags as logicals, `NA` outside the
   cells they were computed on), QC's per-gene numbers and a gene selection as
@@ -193,7 +243,7 @@ the same version. Stores written by `cellucid_prepare()` and sessions saved
 - A computed element whose key the object holds in another letter case is
   never written over; PCA's loadings and record are not applied when its
   scores are not.
-- The agents' tool list (`cellucid mcp`) has the four Prepare methods, and its
+- The agents' tool list (`cellucid mcp`) has the five Prepare methods, and its
   instructions say that a dataset with no embedding opens and how
   `compute_umap` makes one.
 - The shared golden history the package is tested against
@@ -742,7 +792,7 @@ the same version. Stores written by `cellucid_prepare()` and sessions saved
   Zarr folder wrote) from the object it writes; the history model's apply row
   status gains `remove` (below).
 - **`cellucid_apply_session()` writes reference mapping's results as
-  values**: the carried label (a factor of the reference's categories, under
+  values**: each label carried (a factor of the reference's categories, under
   the reference's own key) and its confidence (`<label>_confidence`, doubles)
   in the cell frame, the projection (`X_pca`) and the placement (under the
   reference embedding's own key) as reductions, named as every reduction the
@@ -806,8 +856,8 @@ the same version. Stores written by `cellucid_prepare()` and sessions saved
   loads there, its dataset opened with it.
 
 The viewer of this release computes: a new Compute section of its Analysis
-panel calculates QC metrics and outlier flags, a gene selection, PCA, a
-neighbor graph, a UMAP in 2 or 3 dimensions, a t-SNE, a ForceAtlas2 layout
+panel calculates QC metrics and outlier flags, size factors, a gene selection,
+PCA, a neighbor graph, a UMAP in 2 or 3 dimensions, a t-SNE, a ForceAtlas2 layout
 in 2 or 3 dimensions, the density of cells in an embedding, Leiden clusters
 and a trajectory
 (diffusion maps, diffusion pseudotime from a root chosen as a category,
@@ -835,8 +885,8 @@ labeling is carried to unlabelled cells (scikit-learn's label spreading) and
 two are compared (ARI, NMI, each category matched); condition enrichment
 tests where one condition's cells gather against another's across samples, as
 miloR runs Milo (edgeR's quasi-likelihood test). Reference mapping carries
-an annotated reference's labels onto the cells, each with its confidence,
-and places them on the reference's embedding, as scanpy's `tl.ingest` does;
+an annotated reference's labels onto the cells, one labeling or several in one
+run, each label with its confidence, and places them on the reference's embedding, as scanpy's `tl.ingest` does;
 the reference (a sample, a dataset of My datasets, a link, or a dataset
 `cellucid_serve()` serves) is read beside the dataset shown, its principal
 components computed on it first where it stores none, and PCA's record keeps
@@ -845,7 +895,8 @@ analysis's plot or a computed result's plot, show in the chat as figure cards
 kept as recipes: drawn again after a reload, exported with the conversation
 as a ZIP and carried by a shared session file; the Claude and ChatGPT view
 card shows every picture. Plots draw at the largest sample's size without
-holding the page. A state can be saved into the
+holding the page. Density ink, a new look for crowded maps, adds overlapping
+cells up like ink instead of drawing one over another. A state can be saved into the
 AnnData or MuData Zarr folder it was opened from (Chrome and Edge), never
 touching the folder's own elements.
 A computation's price counts every part of a run at a measured rate, and its

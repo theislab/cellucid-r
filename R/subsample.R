@@ -68,7 +68,7 @@
   }
   if (methods::is(x, "SingleCellExperiment")) {
     if (!name %in% SingleCellExperiment::reducedDimNames(x)) .abort("The object has no reducedDim '", name, "'.")
-    return(SingleCellExperiment::reducedDim(x, name))
+    return(.reduced_dim_matrix(SingleCellExperiment::reducedDim(x, name)))
   }
   .abort("basis names an embedding, so x must be a Seurat object or a SingleCellExperiment.")
 }

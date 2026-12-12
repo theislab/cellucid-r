@@ -139,7 +139,12 @@ test_that("Seurat v5 split layers are joined, on a copy", {
 test_that("several assays are written as a Cellucid-ready MuData, the active one first", {
   skip_without_seurat()
   object <- pbmc_multimodal()
+  # A column <key>_<assay> is that modality's obs['<key>'], as the web app reads the object; Seurat's own counts stay.
+  object$score_RNA <- seq_len(ncol(object)) / 10
   store <- suppressMessages(cellucid_prepare(store_path(), "zarr", data = object, dataset_id = "a", dataset_name = "A", priority_seed = NULL))
+  expect_identical(store_array(store, "mod/RNA/obs/score"), seq_len(ncol(object)) / 10)
+  expect_false("score_RNA" %in% unlist(attrs_of(store, "obs")$`column-order`))
+  expect_true("nCount_RNA" %in% unlist(attrs_of(store, "obs")$`column-order`))
   root <- attrs_of(store, "")
   expect_identical(root$`encoding-type`, "MuData")
   expect_identical(root$axis, 0L)
@@ -166,6 +171,7 @@ test_that("several assays are written as a Cellucid-ready MuData, the active one
   store <- suppressMessages(cellucid_prepare(store_path(), "zarr", data = object, dataset_id = "a", dataset_name = "A", modalities = "ADT", priority_seed = NULL))
   expect_identical(attrs_of(store, "")$`encoding-type`, "anndata")
   expect_identical(store_array(store, "var/_index"), paste0("prot", 1:5))
+  expect_true("score_RNA" %in% unlist(attrs_of(store, "obs")$`column-order`))
   expect_error(
     cellucid_prepare(store_path(), "zarr", data = object, dataset_id = "a", dataset_name = "A", modalities = "ATAC", priority_seed = NULL),
     "modalities names c\\(\"ATAC\"\\), which data does not hold"
@@ -223,6 +229,106 @@ test_that("a SingleCellExperiment is written with its assays, reducedDims, altEx
   expect_false(dir.exists(file.path(store, "mod/main/layers/counts")))
   expect_identical(store_array(store, "mod/main/var/symbol"), paste0("S", 1:30))
   expect_true(dir.exists(file.path(store, "obsp/connectivities")))
+})
+
+# Scanpy's record of a graph (sc.pp.neighbors(use_rep = "X_pca")), as zellkonverter carries it into metadata(x).
+scanpy_record <- function(graph = "connectivities") {
+  list(
+    connectivities_key = graph, distances_key = "distances",
+    params = list(n_neighbors = 15L, method = "umap", random_state = 0L, metric = "minkowski", use_rep = "X_pca",
+                  metric_kwds = list(p = 2.5))
+  )
+}
+
+# uns['neighbors'] of a store, as plain values, its members by name (NULL without one).
+stored_record <- function(store) {
+  if (!dir.exists(file.path(store, "uns", "neighbors"))) return(NULL)
+  is_array <- function(key) {
+    file.exists(file.path(store, key, ".zarray")) ||
+      (file.exists(file.path(store, key, "zarr.json")) && identical(store_json(store, file.path(key, "zarr.json"))$node_type, "array"))
+  }
+  read <- function(key) {
+    if (is_array(key)) return(store_array(store, key))
+    children <- setdiff(list.files(file.path(store, key), all.files = TRUE, no.. = TRUE), c(".zattrs", ".zgroup", "zarr.json"))
+    stats::setNames(lapply(children, function(child) read(file.path(key, child))), children)
+  }
+  by_name(read("uns/neighbors"))
+}
+
+# A record with its members by name at every level (a Zarr group lists its members by name).
+by_name <- function(record) if (is.list(record)) lapply(record[order(names(record))], by_name) else record
+
+test_that("the graph's own record goes with it as uns['neighbors'], its params as the object holds them", {
+  skip_without_sce()
+  object <- small_sce(alt = FALSE)
+  object@metadata$cellucid <- list(id = "sce", name = "SCE")
+  # zellkonverter's names: the graph colPair 'connectivities', its record metadata(x)$neighbors.
+  SingleCellExperiment::colPair(object, "connectivities") <- SingleCellExperiment::colPair(object, "snn")
+  SingleCellExperiment::colPair(object, "snn") <- NULL
+  object@metadata$neighbors <- scanpy_record()
+  # A keyed record (sc.pp.neighbors(key_added = "small")) of a graph not written is named, not written.
+  object@metadata$small <- list(connectivities_key = "small_connectivities", params = list(n_neighbors = 5L))
+  written <- list(connectivities_key = "connectivities", params = scanpy_record()$params)
+  expect_message(
+    store <- cellucid_prepare(store_path(), "zarr", data = object, priority_seed = NULL),
+    "metadata(x)$small (of obsp['small_connectivities']) not written", fixed = TRUE
+  )
+  expect_equal(stored_record(store), by_name(written))
+  expect_identical(array_meta(store, "uns/neighbors/params/metric_kwds/p")$dtype, "<f8")
+  expect_identical(array_meta(store, "uns/neighbors/params/n_neighbors")$dtype, "<i8")
+  # The record of the graph under another key is its record.
+  keyed <- object
+  keyed@metadata$pca15 <- keyed@metadata$neighbors
+  keyed@metadata$neighbors <- NULL
+  store <- suppressMessages(cellucid_prepare(store_path(), "zarr", data = keyed, priority_seed = NULL))
+  expect_equal(stored_record(store), by_name(written))
+  # Without a record none is written: nothing says how the graph was made.
+  bare <- object
+  bare@metadata$neighbors <- NULL
+  expect_null(stored_record(suppressMessages(cellucid_prepare(store_path(), "zarr", data = bare, priority_seed = NULL))))
+  # A graph given in place of the object's goes without the object's record, or with its own.
+  graph <- SingleCellExperiment::colPair(object, "connectivities", asSparse = TRUE)
+  expect_null(stored_record(suppressMessages(cellucid_prepare(store_path(), "zarr", data = object, connectivities = graph, priority_seed = NULL))))
+  given <- list(params = list(use_rep = "X_umap", n_neighbors = 3L))
+  store <- suppressMessages(cellucid_prepare(store_path(), "zarr", data = object, connectivities = graph, neighbors = given, priority_seed = NULL))
+  expect_equal(stored_record(store), by_name(list(connectivities_key = "connectivities", params = given$params)))
+  # What no AnnData stores, and parts of no Scanpy record, are left out and named; given, they are refused.
+  odd <- object
+  odd@metadata$neighbors$params$seen <- NA
+  odd@metadata$neighbors$rp_forest <- list(x = 1)
+  expect_message(
+    store <- cellucid_prepare(store_path(), "zarr", data = odd, priority_seed = NULL),
+    "uns['neighbors']$params$seen, uns['neighbors']$rp_forest not written", fixed = TRUE
+  )
+  expect_equal(stored_record(store), by_name(written))
+  for (case in list(
+    list(arguments = list(neighbors = scanpy_record()), message = "neighbors is the record of how connectivities was made, and no connectivities"),
+    list(arguments = list(neighbors = "umap", connectivities = graph), message = "neighbors must be a named list"),
+    list(arguments = list(neighbors = list(params = 15L), connectivities = graph), message = "neighbors$params must be a named list"),
+    list(arguments = list(neighbors = list(params = list(random_state = NA)), connectivities = graph), message = "neighbors$params$random_state cannot be written"),
+    list(arguments = list(neighbors = list(rp_forest = list()), connectivities = graph), message = "neighbors$rp_forest cannot be written")
+  )) {
+    expect_error(
+      do.call(cellucid_prepare, c(list(store_path(), "zarr", dataset_id = "t", dataset_name = "T",
+                                       embeddings = list(X_umap = matrix(as.double(seq_len(24)), 12L, 2L))), case$arguments)),
+      case$message, fixed = TRUE
+    )
+  }
+})
+
+test_that("a Seurat object's graph keeps the record misc holds of it", {
+  skip_without_seurat()
+  object <- pbmc_seurat()
+  object@misc$neighbors <- scanpy_record("RNA_snn")
+  store <- suppressMessages(cellucid_prepare(store_path(), "zarr", data = object, dataset_id = "pbmc", dataset_name = "PBMC", priority_seed = NULL))
+  expect_equal(stored_record(store), by_name(list(connectivities_key = "connectivities", params = scanpy_record()$params)))
+  # A record of another graph is no record of this one.
+  object@misc$neighbors <- scanpy_record()
+  expect_message(
+    store <- cellucid_prepare(store_path(), "zarr", data = object, dataset_id = "pbmc", dataset_name = "PBMC", priority_seed = NULL),
+    "misc$neighbors (of obsp['connectivities']) not written", fixed = TRUE
+  )
+  expect_null(stored_record(store))
 })
 
 test_that("a reducedDim scater names is read as scanpy's key, and written back under scater's name", {
