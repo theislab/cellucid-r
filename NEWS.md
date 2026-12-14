@@ -224,7 +224,7 @@ the same version. Stores written by `cellucid_prepare()` and sessions saved
 - The methods text and pseudocode `cellucid_methods()` and
   `cellucid_pseudocode()` write from a session cite each computation's own
   references, apart by semicolons, and name the median an Expression values
-  step froze (the session's step labels, made by the web app).
+  step froze (the session's step sentences, made by the web app).
 - `cellucid_compute_price()`'s answer holds `passed_over`: stored latent spaces
   of no recognized name the run could read instead of computing PCA.
 - **Several modalities.** A session of a dataset with several modalities
@@ -845,6 +845,46 @@ the same version. Stores written by `cellucid_prepare()` and sessions saved
   zellkonverter names an AnnData's obsm) is now that key, not `X_X_<name>`, in
   `cellucid_view()`, `cellucid_prepare()` and the web app's reader alike
   (`reduced_dim_names.json` gains the `keys` cases both run).
+- **`cellucid_prepare()`'s notes are records.** Each thing it says of `data`
+  (a column it cannot store, an assay, layer or graph it does not read, a
+  record entry it leaves out, colors that cannot color their column, names
+  made unique, a matrix read block by block, a dataset with no embedding) is
+  a message of class `cellucid_note` carrying `component`, `reason` (a code,
+  the same as cellucid-python's `prepare()` gives the same case), `elements`
+  (where each part is in `data`) and `text`. `cellucid_view()` and
+  `cellucid_serve()` say them the same way. Read them with
+  `withCallingHandlers(..., cellucid_note = )`; `suppressMessages()` silences
+  them as before.
+- A note about a part of `data` an argument replaces (an `embeddings =`, an
+  `obs =`, a `connectivities =`) is no longer said, as cellucid-python's
+  `prepare()` leaves it out.
+- The neighbors record's note says what no AnnData stores and what is no part
+  of Scanpy's record on a line each, as cellucid-python's does.
+- A SingleCellExperiment's assays other than the one written (`counts`
+  beside `logcounts`) are named, as a Seurat assay's layers are; so is every
+  graph or `colPair` not read, a second shared-nearest-neighbor graph
+  included.
+- `inst/prepare_note_reasons.json` lists every reason code a `cellucid_note`
+  carries, its meaning and which package gives it. It is cellucid-python's
+  file, byte for byte: the two packages give the same code for the same case.
+- **A highlight group's column has one name in every writer**:
+  `cellucid_highlight__<page>__<group>`, from its page's name and its label.
+  `cellucid_pull()` from a viewer or a `.cellucid-session` file writes that
+  name (it wrote `cellucid_highlight__<group id>`), as
+  `cellucid_apply_session()`, the web app's copy and its cell exports do;
+  `highlight_prefix` still replaces `cellucid_highlight__`. The history model
+  holds the rule and its examples (`x-highlightColumns`).
+- The renamed column's note is made from `inst/computed_structures.json`'s
+  `groupings` (each kind's `title`).
+- **A history step has two texts**: its `label`, one line of the narrowest
+  history row ("Leiden at 0.5", "Min %: 10"), and its `sentence`, what was
+  done, on which cells and fields, with which inputs and results.
+  `cellucid_methods()` writes each step's sentence; `cellucid_steps()` gains
+  a `sentence` column. The history model is version 5 (`sentence`, `views`);
+  the domains the methods paragraph lists are read from it. The golden
+  histories follow the short labels.
+- The default name of a page `cellucid_highlight_page_combine()` makes is
+  "A and B" or "A or B" (shared action catalog).
 
 ## In the web app
 

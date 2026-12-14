@@ -1603,7 +1603,7 @@ cellucid_history_diff <- function(viewer, a, b) {
 }
 
 # history.get: Read the history
-cellucid_history_get <- function(viewer, all_branches = FALSE, branch, cursor, fields, limit = 200, since, tracker) {
+cellucid_history_get <- function(viewer, all_branches = FALSE, branch, cursor, fields, limit = 150, since, tracker) {
   params <- list()
   if (!missing(all_branches)) params["all_branches"] <- list(all_branches)
   if (!missing(branch)) params["branch"] <- list(branch)

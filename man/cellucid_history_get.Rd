@@ -11,7 +11,7 @@ cellucid_history_get(
   branch,
   cursor,
   fields,
-  limit = 200,
+  limit = 150,
   since,
   tracker
 )
@@ -22,7 +22,7 @@ cellucid_history_get(
 \item{branch}{The path to this branch's tip (by its name or id) instead of the path to the step shown; not with all_branches. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
 \item{cursor}{Where the page starts: the next of the last page (its last step's id); the first page when left out. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
 \item{fields}{What to add to each step: params (each parameter in words), notes, bookmark. A vector or list of one of \code{"params"}, \code{"notes"}, \code{"bookmark"} (each once). Left out unless given (the viewer then chooses as its own control does).}
-\item{limit}{The steps of one page (200 when left out: well under what a tool result carries). A whole number (at least 1). Default \code{200}, the viewer's own.}
+\item{limit}{The steps of one page (150 when left out: well under what a tool result carries). A whole number (at least 1). Default \code{150}, the viewer's own.}
 \item{since}{Only the steps recorded at or after this time (milliseconds since 1970: a step's "at"), so a second read lists what came since. A number. Left out unless given (the viewer then chooses as its own control does).}
 \item{tracker}{A tracker by its name or its id (history_summary lists them); the tracker in use when left out. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
 }

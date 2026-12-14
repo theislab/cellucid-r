@@ -46,6 +46,16 @@
   condition
 }
 
+# A message of its own class carrying fields (`fields`), its text made as
+# .inform() makes it: raised with message(.classed_message(...)), so a caller
+# reads its fields from it, or muffles it with suppressMessages().
+.classed_message <- function(class, fields, ...) {
+  condition <- simpleMessage(paste0(.condition_text(...), "\n"))
+  for (name in names(fields)) condition[name] <- list(fields[[name]])
+  class(condition) <- c(class, class(condition))
+  condition
+}
+
 # stop(..., call. = FALSE).
 .abort <- function(...) {
   stop(simpleError(.condition_text(...)))

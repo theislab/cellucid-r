@@ -132,6 +132,8 @@ render_history_model <- function(root = ".") {
     paste0(".history_name_white_space <- ", r_literal(as.integer(white))),
     "# The state domains, in the order a full restore applies them.",
     paste0(".history_domains <- ", r_literal(unlist(schema$`x-domains`))),
+    "# The domains whose change a methods section reports: a step that changes one is listed in the methods text.",
+    paste0(".history_method_domains <- ", r_literal(unlist(schema$`x-methodDomains`))),
     paste0(".history_read_inputs <- ", r_literal(unlist(schema$`x-readInputs`))),
     paste0(".history_journal_ops <- ", r_literal(unlist(schema$`x-journalOps`))),
     paste0(".history_tracker_patch_fields <- ", r_literal(unlist(schema$`x-trackerPatchFields`))),

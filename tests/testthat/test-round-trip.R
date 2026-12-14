@@ -66,7 +66,7 @@ test_that("one pull writes every highlight, label and score onto a Seurat object
   send_snapshot(viewer, client, viewer_results(n), n)
   pulled <- cellucid_pull(object, viewer, return_summary = TRUE)
   meta <- pulled$data@meta.data
-  expect_identical(meta$cellucid_highlight__highlight_1[1:4], c(TRUE, FALSE, TRUE, FALSE))
+  expect_identical(meta$cellucid_highlight__Page_1__Lasso_selection[1:4], c(TRUE, FALSE, TRUE, FALSE))
   expect_identical(levels(meta$annotation), c("B", "T"))
   expect_identical(as.character(meta$annotation[1:3]), c("B", "T", NA))
   # The colors the viewer shows it in go with it, where the object keeps uns.
@@ -87,7 +87,7 @@ test_that("one pull writes every highlight, label and score onto a Seurat object
                    list(kind = "continuous", id = "obs/total_counts", pulled_from = "viewer", key = "total_counts",
                         origin = "computed"))
   expect_setequal(names(pulled$data@misc$cellucid$pulled),
-                  c("cellucid_highlight__highlight_1", "annotation", "T_cells", "leiden", "total_counts"))
+                  c("cellucid_highlight__Page_1__Lasso_selection", "annotation", "T_cells", "leiden", "total_counts"))
   # They are fields: fields = FALSE leaves them out, as it leaves the person's own, a Gene signature's score too.
   no_fields <- cellucid_pull(object, viewer, fields = FALSE)
   expect_false(any(c("leiden", "total_counts", "annotation", "T_cells") %in% names(no_fields@meta.data)))
@@ -97,8 +97,8 @@ test_that("one pull writes every highlight, label and score onto a Seurat object
                             id = "highlight_1"))
   run_loop_until(function() is.null(viewer$results[["highlight:highlight_1"]]))
   again <- cellucid_pull(pulled$data, viewer, return_summary = TRUE)
-  expect_false("cellucid_highlight__highlight_1" %in% names(again$data@meta.data))
-  expect_identical(again$summary$removed, "cellucid_highlight__highlight_1")
+  expect_false("cellucid_highlight__Page_1__Lasso_selection" %in% names(again$data@meta.data))
+  expect_identical(again$summary$removed, "cellucid_highlight__Page_1__Lasso_selection")
 
   # A column Cellucid did not write is a conflict.
   object$annotation <- "mine"
@@ -131,7 +131,7 @@ test_that("prune removes only what the viewer no longer holds", {
   # Results left out of a pull keep their columns.
   again <- cellucid_pull(pulled, viewer, highlights = FALSE, return_summary = TRUE)
   expect_identical(again$summary$removed, character())
-  expect_true(all(c("cellucid_highlight__highlight_1", "pushed", "cellucid_visible") %in% names(again$data@meta.data)))
+  expect_true(all(c("cellucid_highlight__Page_1__Lasso_selection", "pushed", "cellucid_visible") %in% names(again$data@meta.data)))
   # A file's columns are not the viewer's to remove; a gene set gone from the
   # viewer goes from the record too.
   folder <- tempfile("exports_")
@@ -326,7 +326,7 @@ test_that("a subsampled viewer leaves its unopened cells NA", {
   options <- cellucid:::.pull_options(TRUE, TRUE, FALSE, TRUE, FALSE, "cellucid_highlight__", "", "error", TRUE)
   planned <- cellucid:::.result_candidates(frame, results, options)
   columns <- stats::setNames(lapply(planned$candidates, `[[`, "values"), vapply(planned$candidates, `[[`, "", "wanted"))
-  expect_identical(columns$cellucid_highlight__highlight_1, c(TRUE, NA, TRUE, FALSE, FALSE, NA))
+  expect_identical(columns$cellucid_highlight__Page_1__Lasso_selection, c(TRUE, NA, TRUE, FALSE, FALSE, NA))
   expect_identical(as.character(columns$annotation), c("B", NA, "T", NA, "T", NA))
 })
 
@@ -349,11 +349,11 @@ test_that("a session file pulls the state it shows, its columns named with every
   path <- testthat::test_path("fixtures", "history_golden", "history_golden.cellucid-session")
   out <- cellucid_pull(object, path, highlight_prefix = "hl_", return_summary = TRUE)
   added <- SummarizedExperiment::colData(out$data)
-  expect_true(all(c("hl_highlight_1", "cell_type (merged)", "score") %in% names(added)))
+  expect_true(all(c("hl_QC__Doublets", "cell_type (merged)", "score") %in% names(added)))
   # A pull writes columns; the labels a session renames are cellucid_apply_session()'s.
   expect_identical(levels(added$cell_type), c("B cell", "T cell", "NK cell"))
   record <- S4Vectors::metadata(out$data)$cellucid
-  expect_identical(record$pulled$hl_highlight_1$pulled_from, "history_golden.cellucid-session")
+  expect_identical(record$pulled$hl_QC__Doublets$pulled_from, "history_golden.cellucid-session")
   expect_identical(record$gene_sets[["T cell markers"]]$genes, c("CD3E", "NKG7"))
   expect_identical(record$gene_sets[["T cell markers"]]$origin, "notebook")
   # Pulled again: the same columns, replaced; only the fields asked for.
@@ -366,7 +366,7 @@ test_that("a session file pulls the state it shows, its columns named with every
 test_that("the web app's exports pull onto a data frame in one call", {
   folder <- tempfile("exports_")
   dir.create(folder)
-  writeLines(c("obs_name,cellucid_highlight__highlight_1", "kind,highlight", "categories,",
+  writeLines(c("obs_name,cellucid_highlight__QC__Doublets", "kind,highlight", "categories,",
                paste0("cell-", 1:6, ",", c("true", "false", "true", "false", "false", "false"))),
              file.path(folder, "highlight.csv"))
   writeLines(c("obs_name,annotation", "kind,categorical", 'categories,"[""B"",""T""]"', "cell-1,T", "cell-2,B", "cell-6,T"),
@@ -376,7 +376,7 @@ test_that("the web app's exports pull onto a data frame in one call", {
   cells <- data.frame(n = 1:6, row.names = paste0("cell-", 1:6))
   pulled <- cellucid_pull(cells, folder, return_summary = TRUE)
   out <- pulled$data
-  expect_identical(out$cellucid_highlight__highlight_1, c(TRUE, FALSE, TRUE, FALSE, FALSE, FALSE))
+  expect_identical(out$cellucid_highlight__QC__Doublets, c(TRUE, FALSE, TRUE, FALSE, FALSE, FALSE))
   expect_identical(as.character(out$annotation), c("T", "B", NA, NA, NA, "T"))
   expect_identical(levels(out$annotation), c("B", "T"))
   expect_equal(out[["T score"]], c(NA, NA, NA, 1.5, NA, NA))
@@ -441,7 +441,7 @@ test_that("the shared obs-column CSV fixture keeps every declared kind", {
   cells <- data.frame(n = 1:6, row.names = c("c0", "c,1", "c2", "c3", "c4", "c5"))
   pulled <- cellucid_pull(cells, path, return_summary = TRUE)
   out <- pulled$data
-  expect_identical(out$cellucid_highlight__highlight_1, c(TRUE, FALSE, TRUE, NA, FALSE, NA))
+  expect_identical(out$cellucid_highlight__QC__Doublets, c(TRUE, FALSE, TRUE, NA, FALSE, NA))
   # Labels that read as numbers, or as True/False, stay labels; the levels
   # are the categories row's, in its order (not the rows'), one no cell
   # holds among them.

@@ -24,8 +24,8 @@
 
 # The columns of a tracker's step table and note table, in order (the same in Python).
 .history_step_columns <- c(
-  "id", "branch", "parent", "kind", "type", "v", "label", "code", "origin", "agent", "model", "host", "turn", "at",
-  "status", "stale", "bookmark", "group", "n_notes"
+  "id", "branch", "parent", "kind", "type", "v", "label", "sentence", "code", "origin", "agent", "model", "host", "turn",
+  "at", "status", "stale", "bookmark", "group", "n_notes"
 )
 .history_note_columns <- c("id", "on", "target", "text", "origin", "agent", "at", "edited_at", "from_reply")
 
@@ -264,6 +264,7 @@ cellucid_stale <- function(tracker) {
     type = vapply(steps, function(step) .history_text(step$type), ""),
     v = vapply(steps, function(step) if (is.null(step$v)) NA_integer_ else as.integer(step$v), 0L),
     label = vapply(steps, function(step) step$label, ""),
+    sentence = vapply(steps, function(step) .history_text(step$sentence), ""),
     code = vapply(steps, function(step) .history_text(step$code), ""),
     origin = vapply(steps, function(step) step$by$origin, ""),
     agent = vapply(steps, function(step) .history_text(step$by$agent), ""),
@@ -545,7 +546,6 @@ cellucid_step_diff <- function(tracker, a, b, other = NULL) {
 
 # --- Who took a step, the methods paragraph, the pseudocode ---------------------------
 
-.history_method_domains <- c("computed", "mapping", "expression", "field-overlays", "gene-sets", "active-field", "filters", "visibility", "highlights", "analysis")
 
 # Who acted (a By record: step$by, note$by): a key for its look and a short name (originOf).
 .history_origin_of <- function(by) {
@@ -685,7 +685,7 @@ cellucid_step_diff <- function(tracker, a, b, other = NULL) {
                   if (length(touches) > 0L) paste0(" (", .history_lower_domains(touches), ")") else ""))
   }
   cite <- .history_citation_of(step)
-  paste0(.history_in_sentence(.history_trim_end(step$label)), if (is.null(cite)) "" else paste0(" [", .history_trim_end(cite), "]"))
+  paste0(.history_in_sentence(.history_trim_end(step$sentence)), if (is.null(cite)) "" else paste0(" [", .history_trim_end(cite), "]"))
 }
 
 # What a step's result is cited by, as its action answered it (the outcome's

@@ -969,7 +969,7 @@ cellucid_history_applied <- function(data) {
       targets <- c(targets, name)
       rename[[key]] <- name
       renamed[[length(renamed) + 1L]] <- list(kind = "column", column = NULL, from = key, to = name)
-      rows[[length(rows) + 1L]] <- .apply_row("column-renamed", "field-overlays", name, "write", from = key, note = .renamed_column_note)
+      rows[[length(rows) + 1L]] <- .apply_row("column-renamed", "field-overlays", name, "write", from = key, note = .renamed_column_note())
     } else if (name %in% present && any(vapply(earlier_columns, function(item) identical(item$from, key) && identical(item$to, name), TRUE))) {
       rows[[length(rows) + 1L]] <- .apply_row("column-renamed", "field-overlays", name, "unchanged", from = key)
     } else {
@@ -1394,6 +1394,14 @@ cellucid_history_applied <- function(data) {
   if (nzchar(part)) part else id
 }
 
+# A highlight group's column: cellucid_highlight__<page>__<group>, the one
+# name every writer gives it (the history model's x-highlightColumns, the web
+# app's highlightColumn); a pull may start it with another prefix
+# (highlight_prefix).
+.highlight_column <- function(page_name, page_id, label, group_id, prefix = "cellucid_highlight__") {
+  paste0(prefix, .apply_column_part(page_name, page_id), "__", .apply_column_part(label, group_id))
+}
+
 .apply_unique_column <- function(name, taken) {
   candidate <- name
   number <- 2L
@@ -1433,8 +1441,7 @@ cellucid_history_applied <- function(data) {
       if (group_id %in% group_ids) .abort("This session's highlights value holds the group '", group_id, "' twice.")
       group_ids <- c(group_ids, group_id)
       cells <- .session_cell_list(group$cells, context$n, paste0(group_label, ".cells"))
-      name <- .apply_unique_column(paste0("cellucid_highlight__", .apply_column_part(page_name, page_id), "__",
-                                          .apply_column_part(metadata$label, group_id)), taken)
+      name <- .apply_unique_column(.highlight_column(page_name, page_id, metadata$label, group_id), taken)
       taken <- c(taken, name)
       values <- .membership_column(cells, context$known, context$n)
       out[[length(out) + 1L]] <- list(

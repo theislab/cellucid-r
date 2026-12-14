@@ -545,10 +545,9 @@ test_that("repeated cell and gene names are made unique the anndata way", {
   rownames(args$var) <- NULL
   rownames(args$gene_expression)[[3L]] <- "cell_1"
   args$obs <- NULL
-  expect_message(
-    expect_message(store <- do.call(cellucid_prepare, args), "Cell names: 1 duplicate"),
-    "Gene names: 1 duplicate name was made unique, e.g. 'A' → 'A-1'."
-  )
+  said <- notes_of(do.call(cellucid_prepare, args))
+  store <- said$value
+  expect_setequal(noted(said$notes), c("names-made-unique: cell_1", "names-made-unique: A"))
   expect_identical(store_array(store, "var/_index"), c("A", "B", "A-1", "C"))
   expect_identical(store_array(store, "obs/_index")[[3L]], "cell_1-1")
 })
@@ -817,11 +816,9 @@ test_that("the gene-name column is stored as it is, with a note on what the view
   skip_if_not_installed("Matrix")
   args <- prepare_fixture(store_path())
   args$var_gene_id_column <- "symbol"
-  expect_message(
-    store <- do.call(cellucid_prepare, args),
-    "Gene names from var column 'symbol': 1 duplicate name was made unique, e.g. 'CD3E' → 'CD3E-1'.",
-    fixed = TRUE
-  )
+  said <- notes_of(do.call(cellucid_prepare, args))
+  store <- said$value
+  expect_identical(noted(said$notes), "names-changed-when-read: var$symbol")
   expect_identical(store_array(store, "var/symbol/categories"), c("CD3E", "CD8A", "MS4A1"))
   expect_identical(store_array(store, "var/symbol/codes"), c(0L, 1L, 2L, 0L))
 })

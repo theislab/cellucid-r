@@ -554,7 +554,7 @@
   }
   unique_names <- .make_unique_names(as.character(reference))
   if (length(unique_names$renamed) > 0L) {
-    .inform("Cell names: ", .unique_names_note(0, unique_names$renamed, NULL))
+    .say_note(.names_made_unique_note("obs", unique_names$renamed, "Cell names"))
   }
   unique_names$names
 }

@@ -35,7 +35,7 @@ A \code{cellucid_action_request}, at once and invisibly: the action is sent now,
 \code{\link{cellucid_action_result}(request)} returns what it read: a list of \code{steps} (The matching steps, in step order), \code{total} (Steps in the tracker), \code{tracker}. Cells in it are original positions (0-based rows of the dataset's obs).
 }
 \description{
-The steps whose label, parameters, notes or bookmark match, filtered by who took them, their kind, the part of the state they changed, notes, bookmarks and flags.
+The steps whose label, sentence, parameters, notes or bookmark match, filtered by who took them, their kind, the part of the state they changed, notes, bookmarks and flags.
 }
 \details{
 The viewer's action \code{history.search} (History). It reads, and changes nothing: it makes no step of the history.

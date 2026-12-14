@@ -280,7 +280,7 @@ session_kind_order <- function(manifest) {
 # Write a session file of format 4 (every record the model's).
 # Each tracker is list(id, name, root = list(domain = value), steps = list(...),
 # head?, branchNames? = list(b1 = "name")); each step list(set = list(domain =
-# value), parent?, branch?, type?, label?, status?, turn?, agent?, host?,
+# value), parent?, branch?, type?, label?, sentence?, status?, turn?, agent?, host?,
 # group?, squashed?): its `after` the values it sets that differ from its
 # parent's, its `before` its parent's; a step with `squashed` (list(cause,
 # count, by)) is a squashed step, with no action. A tracker's `groups` are
@@ -359,6 +359,11 @@ session_file <- function(path, fingerprint, trackers, active = NULL, requires = 
         status = status, reason = step$reason, outcome = NULL, coalesceKey = NULL, replayOf = NULL, squashed = squashed,
         notes = list(), bookmark = step$bookmark, group = step$group
       )
+      if (is.null(squashed)) {
+        # An action's sentence, what the methods paragraph says of it (its label unless given), and its views.
+        record$sentence <- step$sentence %||% record$label
+        record$views <- list()
+      }
       steps[[parent]]$children <- c(steps[[parent]]$children, list(id))
       steps[[id]] <- record
       hashes_at[[id]] <- utils::modifyList(hashes_at[[parent]], after)

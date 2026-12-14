@@ -14,10 +14,10 @@ cellucid_history_step(viewer, step, tracker)
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
-\code{\link{cellucid_action_result}(request)} returns what it read: a list of \code{at}, \code{bookmark}, \code{branch}, \code{by} (Who acted), \code{children}, \code{code}, \code{group}, \code{id}, \code{kind}, \code{label}, \code{merged} (Changes merged into it (a drag, a gesture)), \code{ms} (How long its action took), \code{notes}, \code{params} (Its parameters as the details show them (cells as counts)), \code{parent}, \code{reads} (The inputs its result depends on), \code{reason}, \code{replay_of}, \code{shown} (On the path to the step shown now), \code{squashed}, \code{stale}, \code{status}, \code{touches}, \code{tracker}, \code{type}, \code{until}, \code{v}. Cells in it are original positions (0-based rows of the dataset's obs).
+\code{\link{cellucid_action_result}(request)} returns what it read: a list of \code{at}, \code{bookmark}, \code{branch}, \code{by} (Who acted), \code{children}, \code{code}, \code{group}, \code{id}, \code{kind}, \code{label}, \code{merged} (Changes merged into it (a drag, a gesture)), \code{ms} (How long its action took), \code{notes}, \code{params} (Its parameters as the details show them (cells as counts)), \code{parent}, \code{reads} (The inputs its result depends on), \code{reason}, \code{replay_of}, \code{sentence} (What it did in full, as the methods text says it: on which cells and fields, with which inputs and results (null but for an action)), \code{shown} (On the path to the step shown now), \code{squashed}, \code{stale}, \code{status}, \code{touches}, \code{tracker}, \code{type}, \code{until}, \code{v}, \code{views} (The views it changed, when several were open and it changed some of them, not all). Cells in it are original positions (0-based rows of the dataset's obs).
 }
 \description{
-One step in full: its parameters, pseudocode, who took it and when, what it changed and read, its notes and bookmark, and why it is stale.
+One step in full: its sentence, parameters, pseudocode, who took it and when, what it changed and read, its notes and bookmark, and why it is stale.
 }
 \details{
 The viewer's action \code{history.step} (History). It reads, and changes nothing: it makes no step of the history.

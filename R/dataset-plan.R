@@ -32,7 +32,7 @@
       var = given$var,
       cells = NULL
     ))
-    components$notes <- character()
+    components$notes <- list()
     return(components)
   }
   components <- .dataset_from(data, keys)
@@ -47,6 +47,12 @@
   for (name in setdiff(names(given), c("gene_expression", "var", "modalities"))) {
     if (!is.null(given[[name]])) components[[name]] <- given[[name]]
   }
+  # What the data does not write of a component an argument replaces is not
+  # said: the argument's value is written in its place (the graph's record
+  # goes with the graph).
+  replaced <- names(Filter(Negate(is.null), given))
+  if ("connectivities" %in% replaced) replaced <- c(replaced, "neighbors")
+  components$notes <- .notes_kept(components$notes, replaced)
   modalities <- components$modalities
   if (!is.null(given$modalities)) {
     .validate_character_vector(given$modalities, "modalities")
@@ -210,29 +216,31 @@
     }
     colors <- .text_colors(component$colors[[key]])
     count <- .written_category_count(obs[[key]])
-    reason <- if (is.null(colors)) {
-      "the colors are not text (Scanpy's form)."
+    # Why they cannot be written: its code and its sentence.
+    why <- if (is.null(colors)) {
+      list("colors-not-text", "the colors are not text (Scanpy's form).")
     } else if (is.null(count)) {
-      paste0("'", key, "' is not written as a categorical, and colors go with categories.")
+      list("colors-not-categorical", paste0("'", key, "' is not written as a categorical, and colors go with categories."))
     } else if (length(colors) < count) {
-      paste0(
+      list("too-few-colors", paste0(
         length(colors), " ", .plural(length(colors), "color", "colors"), " for the ", count, " ",
         .plural(count, "category", "categories"), " of '", key,
         "'; Scanpy's form is one a category, in category order."
-      )
+      ))
     } else if (!all(grepl(.hex_file_color, colors[seq_len(count)]))) {
       # The viewer opens a column in its colors only when each category's is
       # hex (palettes.js scanpyCategoryPalette), as Scanpy writes them.
       unread <- colors[seq_len(count)][!grepl(.hex_file_color, colors[seq_len(count)])][[1L]]
-      paste0(
+      list("color-not-hex", paste0(
         "\"", unread, "\" is not a hex color (#rrggbb, #rgb or #rrggbbaa), and the viewer opens a column in ",
         "its colors only when each category's is one, as Scanpy writes them (grDevices::col2rgb() reads a ",
         "named color, grDevices::rgb() writes it as hex)."
-      )
+      ))
     }
-    if (!is.null(reason)) {
-      if (isTRUE(component$explicit)) .abort("obs_colors$", key, ": ", reason)
-      .inform(paste0("uns['", key, "_colors'] not written: ", reason))
+    if (!is.null(why)) {
+      if (isTRUE(component$explicit)) .abort("obs_colors$", key, ": ", why[[2L]])
+      element <- paste0("uns['", .colors_key(key), "']")
+      .say_note(.note("obs_colors", why[[1L]], element, element, " not written: ", why[[2L]]))
       next
     }
     out[[.colors_key(key)]] <- .uns_strings(colors)
@@ -272,7 +280,7 @@
 # where the object keeps uns (Seurat misc, metadata(x); `where` names it):
 # the entry whose connectivities_key names the graph, 'neighbors' first;
 # none when no entry names it (nothing then says how the graph was made, and
-# no record is written). Returns the component (NULL for none) and a note
+# no record is written). Returns the component (NULL for none) and the notes
 # naming the records of graphs not written.
 .held_neighbors <- function(records, graph, where) {
   keys <- names(records)
@@ -286,15 +294,16 @@
     chosen <- if ("neighbors" %in% naming) "neighbors" else if (length(naming) > 0L) naming[[1L]]
   }
   others <- keys != if (is.null(chosen)) "" else chosen
-  note <- if (any(others)) {
-    paste0(
+  notes <- if (any(others)) {
+    list(.note(
+      "neighbors", "record-of-unwritten-graph", paste0(where, "$", keys[others]),
       paste0(where, "$", keys[others], " (of obsp['", named[others], "'])", collapse = ", "),
       " not written: the neighbors record of a graph cellucid_prepare() does not write (it writes one graph, and its record)."
-    )
+    ))
   }
   list(
     component = if (!is.null(chosen)) .neighbors_component(records[[chosen]], explicit = FALSE),
-    note = note
+    notes = notes
   )
 }
 
@@ -340,7 +349,8 @@
 # as the source has them, none added (a record without params is written
 # without them); distances_key left out with the distances (one graph is
 # written). An entry the store cannot write and parts of no Scanpy record
-# are left out, saying so, or refused when given as neighbors = .
+# are left out, a note saying so for each of the two, or refused when given
+# as neighbors = .
 .written_neighbors <- function(component, has_graph) {
   if (is.null(component)) return(list())
   explicit <- isTRUE(component$explicit)
@@ -363,15 +373,22 @@
     unwritable <- converted$unwritable
   }
   other <- setdiff(names(record), c("connectivities_key", "distances_key", "params"))
-  left <- c(unwritable, if (length(other) > 0L) paste0(label, "$", other))
-  if (length(left) > 0L) {
-    if (explicit) {
-      .abort(
-        left[[1L]], " cannot be written: a neighbors record holds connectivities_key, distances_key and params, ",
-        "and params hold texts, numbers, single booleans, vectors of texts or numbers and named lists."
-      )
-    }
-    .inform(paste(left, collapse = ", "), " not written: no part of Scanpy's neighbors record the file holds, or no value an AnnData stores.")
+  parts <- if (length(other) > 0L) paste0(label, "$", other) else character()
+  left <- c(unwritable, parts)
+  if (length(left) > 0L && explicit) {
+    .abort(
+      left[[1L]], " cannot be written: a neighbors record holds connectivities_key, distances_key and params, ",
+      "and params hold texts, numbers, single booleans, vectors of texts or numbers and named lists."
+    )
+  }
+  if (length(unwritable) > 0L) {
+    .say_note(.note("neighbors", "no-stored-value", unwritable, paste(unwritable, collapse = ", "), " not written: no value an AnnData stores."))
+  }
+  if (length(parts) > 0L) {
+    .say_note(.note(
+      "neighbors", "not-a-record-part", parts,
+      paste(parts, collapse = ", "), " not written: no part of Scanpy's neighbors record the file holds."
+    ))
   }
   list(neighbors = written)
 }
@@ -379,9 +396,7 @@
 # --- The plan ----------------------------------------------------------------
 
 .plan_dataset <- function(components) {
-  if (length(components$notes) > 0L) {
-    .inform(paste(components$notes, collapse = "\n"))
-  }
+  for (note in components$notes) .say_note(note)
   .require_identity(components)
   dataset_id <- .validate_dataset_id(components$dataset_id)
   dataset_name <- .validate_dataset_name(components$dataset_name)
@@ -872,7 +887,7 @@
   }
   unique_index <- .make_unique_names(as.character(index))
   if (length(unique_index$renamed) > 0L) {
-    .inform("Gene names: ", .unique_names_note(0, unique_index$renamed, NULL))
+    .say_note(.names_made_unique_note("var", unique_index$renamed, "Gene names"))
   }
   index <- unique_index$names
   rownames(var) <- index
@@ -912,7 +927,10 @@
     shown <- .resolve_gene_name_set(var, var_gene_id_column, "var_gene_id_column")
     note <- .unique_names_note(shown$filled_from_index, shown$renamed, var_gene_id_column)
     if (!is.null(note)) {
-      .inform("Gene names from var column '", var_gene_id_column, "': ", note)
+      .say_note(.note(
+        "var_gene_id_column", "names-changed-when-read", paste0("var$", var_gene_id_column),
+        "Gene names from var column '", var_gene_id_column, "': ", note
+      ))
     }
   }
   rownames(var) <- NULL

@@ -220,7 +220,7 @@
     if (!is.null(step$type) || !is.null(step$params) || !is.null(step$code) || length(step$touches) > 0L ||
         length(step$before) > 0L || length(step$reads) > 0L || !is.null(step$outcome) || !is.null(step$coalesceKey) ||
         !is.null(step$replayOf) || step$merged != 1 || !is.null(step$ms) || !identical(step$status, "applied") ||
-        !is.null(step$reason) || !is.null(step$group)) {
+        !is.null(step$reason) || !is.null(step$group) || any(c("sentence", "views") %in% names(step))) {
       .history_fail(path, " is the root and records no action")
     }
     return(invisible())
@@ -242,6 +242,9 @@
     if (is.null(step$params)) .history_fail(path, " records an action and its parameters (params)")
   }
   if (identical(kind, "action") && is.null(step$v)) .history_fail(path, " records the version of its action's parameters (v)")
+  for (key in c("sentence", "views")) {
+    if (identical(kind, "action") != (key %in% names(step))) .history_fail(path, " holds ", key, " exactly when it records an action")
+  }
   touches <- unlist(step$touches) %||% character()
   if (anyDuplicated(touches)) .history_fail(path, " lists a touched domain twice")
   if (!identical(.history_domains[.history_domains %in% touches], touches)) .history_fail(path, " lists its touched domains out of domain order")

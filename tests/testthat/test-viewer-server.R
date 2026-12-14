@@ -576,7 +576,7 @@ test_that("several viewers run at once, a taken port is refused or passed over",
     third <- cellucid_serve(object, dataset_id = "three", dataset_name = "Three", web_cache_dir = viewer_fixture_web_cache(), web_source_url = NULL)
   )
   on.exit(cellucid_stop(third), add = TRUE)
-  expect_match(said[[1L]], "Port 8765 is in use; serving on [0-9]+")
+  expect_match(said, "Port 8765 is in use; serving on [0-9]+", all = FALSE)
   # The person is told the address to open, once, token and all.
   expect_identical(sum(grepl(third$viewer_token, said, fixed = TRUE)), 1L)
   expect_gt(third$port, 8765L)

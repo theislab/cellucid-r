@@ -388,7 +388,7 @@ must be the same names in the same order, and with none the cells are named
 column names of \code{gene_expression}. Repeated names are made unique the way
 \pkg{anndata}'s \code{obs_names_make_unique()} and
 \code{var_names_make_unique()} do it -- the second \code{"MATR3"} becomes
-\code{"MATR3-1"} -- and what changed is reported as a message. Every
+\code{"MATR3-1"} -- and what changed is said in a note (below). Every
 \code{obs} and \code{var} column name and every \code{obsm} key becomes a path
 in the store, so it must be a portable file name on every platform: no slash,
 backslash, colon, asterisk, question mark, quotation mark, \code{<}, \code{>},
@@ -396,6 +396,26 @@ backslash, colon, asterisk, question mark, quotation mark, \code{<}, \code{>},
 Windows device name, not \code{_index} for a column, and distinct from its
 neighbors by more than letter case (\code{"Sex"} and \code{"sex"} are one
 folder on macOS and Windows).
+
+Note on what is said: what of \code{data} is not written as \code{data}
+holds it (a column of no AnnData encoding, an assay, layer or graph not read,
+an entry of a record, colors that cannot color their column), what is changed
+(repeated names made unique) and a matrix read block by block are each said
+as a message of class \code{cellucid_note}. It carries the note as fields:
+\code{component}, the argument the part belongs to (given, that argument
+replaces what \code{data} holds of it, and its notes are not said);
+\code{reason}, a code saying why (\code{"no-encoding"}, \code{"one-matrix"},
+\code{"one-graph"}, \code{"record-of-unwritten-graph"},
+\code{"no-stored-value"}, \code{"not-a-record-part"},
+\code{"too-few-colors"}, \code{"names-made-unique"}, \code{"no-embedding"}
+and others; the same code cellucid-python's \code{prepare()} gives the same
+case; every code, its meaning and which package gives it are listed in
+\code{system.file("prepare_note_reasons.json", package = "cellucid")});
+\code{elements}, where each part is in \code{data}
+(\code{"meta.data$day"}, \code{"reducedDims$umap"}, \code{"misc$small"});
+and \code{text}, the sentence said. \code{suppressMessages()} silences them,
+and \code{withCallingHandlers(..., cellucid_note = function(note) ...)} reads
+them.
 
 Note on displayed text: \code{dataset_name}, \code{dataset_description},
 \code{citation_text}, and \code{source_name} are drawn as stored, with white
@@ -437,7 +457,7 @@ applies to the other:
   the first assay) as \code{X}; Seurat v5 split layers joined. A
   Cellucid-ready AnnData holds one matrix per modality, so \code{counts}
   beside \code{data}, the other assays, and \code{scale.data} are not
-  written;
+  written, and are named;
   \item \code{var}: \code{meta.features} (Assay5 \code{meta.data}) with the
   variable features as \code{highly_variable}; \code{rowData};
   \item \code{obsp/connectivities}: the first symmetric neighbor graph the
@@ -445,14 +465,15 @@ applies to the other:
   \code{connectivities}, then Seurat's \code{<active assay>_snn}, then any
   other shared-nearest-neighbor graph (\code{<assay>_snn}, or \code{SNN}, in
   any case; a \code{colPair} the same), in code-point order; a graph passed
-  over (not symmetric, or not over every cell) or left out (\code{RNA_nn}) is
-  named;
+  over (not symmetric, or not over every cell) or not read (\code{RNA_nn}, a
+  second \code{<assay>_snn}) is named;
   \item \code{uns/neighbors}: Scanpy's record of that graph, \code{misc} or
   \code{metadata(x)}'s entry whose \code{connectivities_key} names it
   (\code{neighbors} first; one named \code{neighbors} with no key names
   \code{connectivities}); none when no entry names it, as nothing then says
-  how the graph was made. An entry no AnnData stores is left out, and records
-  of other graphs are named;
+  how the graph was made. An entry no AnnData stores, and a part of no Scanpy
+  record, is left out and named, each in a note of its own, and so are records
+  of other graphs;
   \item identity and launch defaults: the object's own record,
   \code{misc$cellucid} or \code{metadata(x)$cellucid}, shaped as
   \code{uns['cellucid']}: \code{list(id = , name = , description = ,

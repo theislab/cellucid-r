@@ -19,20 +19,23 @@
 # colors do: .object_with_relabels). A record of any other structure is
 # left as it is: nothing in it is taken for a column's name.
 
-# What goes with a column an apply renames, the note of its column-renamed
-# row (the web app's RENAMED_COLUMN_NOTE, cellucid-python's
-# RENAMED_COLUMN_NOTE).
-.renamed_column_note <- paste0(
-  "Its colors and scanpy's records that name it (marker genes, dendrogram, PAGA, embedding density, ",
-  "doublet scores) name it anew; uns records of other structures are left as they are."
-)
-
 # Where a kind's key puts the column's name.
 .grouping_column <- "<column>"
 
-# The kinds of scanpy record that name a column, by id: each call, key (or
-# NULL), names and holds (paths below the record).
+# The kinds of scanpy record that name a column, by id: each title (the
+# words the renamed column's note names it by), calls, key (or NULL), names
+# and holds (paths below the record).
 .groupings <- function() .computed_structures()$groupings
+
+# What goes with a column an apply renames, the note of its column-renamed
+# row: its colors, and the kinds of .groupings() by their titles, each once
+# in the table's order (the web app's renamedColumnNote, cellucid-python's
+# renamed_column_note()).
+.renamed_column_note <- function() {
+  titles <- unique(vapply(.groupings(), function(row) row$title, character(1), USE.NAMES = FALSE))
+  paste0("Its colors and scanpy's records that name it (", paste(titles, collapse = ", "),
+         ") name it anew; uns records of other structures are left as they are.")
+}
 
 # Each name a record may give an obs column by that names another column
 # once this apply is made, to that column's name there (the web app's

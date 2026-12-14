@@ -106,8 +106,10 @@ children: \code{id}, \code{branch} (the branch it was made on),
 \code{parent}, \code{kind} (\code{"root"}, \code{"action"},
 \code{"outside"} -- a change made outside an action -- or \code{"squashed"}),
 \code{type} (the action), \code{v} (the version of the action's parameters
-it was recorded with), \code{label} (what it did, in a sentence),
-\code{code} (its line of pseudocode, as recorded), \code{origin} (\code{"user"},
+it was recorded with), \code{label} (what it did, in a few words: its
+history row), \code{sentence} (what it did in full, as the methods paragraph
+says it: on which cells and fields, with which inputs and results;
+\code{NA} but for an action), \code{code} (its line of pseudocode, as recorded), \code{origin} (\code{"user"},
 \code{"agent"}, \code{"host"}, \code{"session"}, \code{"replay"},
 \code{"startup"} or \code{"outside"}), \code{agent}, \code{model},
 \code{host}, \code{turn}, \code{at} (a \code{POSIXct}), \code{status}

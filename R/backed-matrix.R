@@ -187,7 +187,9 @@
 # .native_extent() gives it. A value that is not finite or beyond the
 # float32 range is refused, as one in a matrix held in memory is.
 .backed_counts <- function(matrix, name) {
-  .inform("Reading ", name, " (", class(matrix)[[1L]], ") block by block, never whole.")
+  .say_note(.note(
+    "gene_expression", "read-in-blocks", name, "Reading ", name, " (", class(matrix)[[1L]], ") block by block, never whole."
+  ))
   tally <- .native_backed_tally(nrow(matrix))
   blocks <- .backed_blocks(matrix)
   # Each cell's sum over every gene, in the same sweep (R/total-counts.R):

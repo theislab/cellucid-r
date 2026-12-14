@@ -80,7 +80,7 @@ test_that("a lasso, then cellucid_pull() in the next cell: nothing waits", {
   # The next cell: everything reads what arrived.
   elapsed <- system.time(pulled <- cellucid_pull(cells, viewer))[["elapsed"]]
   expect_lt(elapsed, 1)
-  expect_identical(pulled$cellucid_highlight__highlight_1, c(FALSE, TRUE, FALSE, FALSE, TRUE, FALSE))
+  expect_identical(pulled$cellucid_highlight__Page_1__Lasso, c(FALSE, TRUE, FALSE, FALSE, TRUE, FALSE))
   expect_identical(as.character(pulled$annotation), c("B", "T", NA, "B", "T", "B"))
   expect_identical(attr(pulled, "annotation_colors"), c("#e41a1c", "#377eb8"))
   expect_identical(cellucid_gene_sets(viewer), list(T = "CD3E"))

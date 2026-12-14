@@ -255,7 +255,7 @@ test_that("a step is out of date as the web app read it when it wrote the file",
   session <- golden()
   tracker <- cellucid_tracker(session, golden_expected()$trackers[[3L]]$id)
   expect_identical(tracker$head_id, "s6")
-  reasons <- "Fields and labels changed at step 6 (\"Added the categorical column gate\")."
+  reasons <- "Fields and labels changed at step 6 (\"Added column gate\")."
   expect_identical(cellucid_stale(tracker), list(list(step = "s4", cause = "s6", inputs = "field-overlays", reasons = reasons)))
   steps <- cellucid_steps(tracker)
   expect_identical(steps$stale, steps$id == "s4")
@@ -937,7 +937,7 @@ test_that("labels rename columns and categories in place", {
     lapply(seq_len(nrow(rows)), function(at) c(rows$kind[[at]], rows$name[[at]], rows$column[[at]], paste(rows$from[[at]], collapse = ","),
                                                 rows$status[[at]], rows$note[[at]])),
     list(
-      c("column-renamed", "cluster", NA, "leiden", "write", cellucid:::.renamed_column_note),
+      c("column-renamed", "cluster", NA, "leiden", "write", cellucid:::.renamed_column_note()),
       c("column-renamed", "x", NA, "absent", "not-applied", 'The object has no obs column "absent".'),
       c("column-renamed", "Gene one", NA, "G1", "not-applied", "A gene's display name is recorded, never applied to the object."),
       c("categories-renamed", "B cell", "cell_type", "B", "write", NA),
@@ -1338,7 +1338,7 @@ test_that("a session saved under the id an object was shown under applies when n
   # A pull of the session file takes the same id.
   expect_error(cellucid_pull(data, path), "this object is 'pancreas'")
   pulled <- cellucid_pull(data, path, dataset_id = "pancreas-notebook", return_summary = TRUE)
-  expect_identical(names(pulled$summary$columns), "cellucid_highlight__highlight_1")
+  expect_identical(names(pulled$summary$columns), "cellucid_highlight__QC__Gate")
 })
 
 test_that("a viewer given another dataset id takes its own session back", {
@@ -2171,11 +2171,11 @@ test_that("another format is refused with the web app's sentence", {
 test_that("pulling a session file writes the state it shows", {
   skip_without_sce()
   out <- cellucid_pull(golden_sce(), golden_path(), return_summary = TRUE)
-  expect_setequal(names(out$summary$columns), c("cellucid_highlight__highlight_1", "score", "cell_type (merged)"))
+  expect_setequal(names(out$summary$columns), c("cellucid_highlight__QC__Doublets", "score", "cell_type (merged)"))
   # A pull writes results; renaming the object's own columns is apply's.
   expect_identical(levels(out$data$cell_type), c("B cell", "T cell", "NK cell"))
   expect_identical(names(out$summary$gene_sets), "T cell markers")
-  record <- S4Vectors::metadata(out$data)$cellucid$pulled$cellucid_highlight__highlight_1
+  record <- S4Vectors::metadata(out$data)$cellucid$pulled$cellucid_highlight__QC__Doublets
   expect_identical(c(record$kind, record$id, record$pulled_from), c("highlight", "highlight_1", "history_golden.cellucid-session"))
   again <- cellucid_pull(out$data, golden_path(), return_summary = TRUE)
   expect_setequal(names(again$summary$columns), names(out$summary$columns))

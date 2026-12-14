@@ -94,6 +94,16 @@ test_that("a category is named by its label's text, as the schema writes it", {
   expect_identical(cellucid:::.category_label(2L), cellucid:::.category_label(2))
 })
 
+test_that("a highlight group's column is named as the schema's examples say", {
+  # One name for a group's column in every writer: an apply's and a pull's here, the web app's copy and exports.
+  examples <- history_schema()$`x-highlightColumns`$examples
+  expect_true(length(examples) > 0L)
+  for (example in examples) {
+    group <- unlist(example[[1L]])
+    expect_identical(cellucid:::.highlight_column(group[[1L]], group[[2L]], group[[3L]], group[[4L]]), example[[2L]])
+  }
+})
+
 test_that("two lists of numbers are the same as the schema's examples say", {
   # An R object holds floats as doubles and integers at 32 bits: each example whose values R holds so is the same,
   # or not, here as the schema says.
@@ -125,6 +135,7 @@ test_that("the constants are the schema's", {
   expect_identical(cellucid:::.history_outside_change_type, constants$outsideChangeType)
   expect_identical(as.list(cellucid:::.history_root_labels), constants$rootLabels)
   expect_identical(cellucid:::.history_domains, unlist(schema$`x-domains`))
+  expect_identical(cellucid:::.history_method_domains, unlist(schema$`x-methodDomains`))
   expect_identical(cellucid:::.history_journal_ops, unlist(schema$`x-journalOps`))
   expect_identical(as.list(cellucid:::.history_id_patterns), schema$`x-ids`)
 })

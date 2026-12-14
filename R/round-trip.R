@@ -17,7 +17,9 @@
 # this package; the wire's are 0-based.
 #
 # Column names, one scheme:
-# - a highlight group: <highlight_prefix><group id>, TRUE/FALSE;
+# - a highlight group: <highlight_prefix><page>__<group>, its page's name and
+#   its label (.highlight_column(), as every writer names a group),
+#   TRUE/FALSE; a column of an obs-column CSV keeps the file's name;
 # - a categorical or continuous field: <field_prefix><key>;
 # - the visible cells (visibility = TRUE): cellucid_visible.
 # When the viewer opened a subsample, a cell it did not open is NA. Columns an
@@ -379,7 +381,7 @@ cellucid_results <- function(viewer) {
     colors <- NULL
     if (identical(result$kind, "highlight")) {
       if (!options$highlights) next
-      wanted <- column %||% paste0(options$highlight_prefix, result$id)
+      wanted <- column %||% .highlight_column(meta$pageName, meta$pageId, meta$label, result$id, options$highlight_prefix)
       values <- .membership_column(cells, if (is.null(result$known)) open else result$known, n)
       info <- c(provenance, list(label = meta$label, tool = meta$tool, page = meta$pageName, enabled = meta$enabled))
     } else if (result$kind %in% c("categorical", "continuous")) {
@@ -610,7 +612,12 @@ cellucid_pull <- function(
       kind <- column$metadata$kind
       if ((identical(kind, "highlight") && !highlights) || (!identical(kind, "highlight") && !fields)) next
       id <- column$metadata$group_id %||% column$metadata$field_id
-      wanted <- if (identical(kind, "highlight")) paste0(highlight_prefix, id) else paste0(field_prefix, column$metadata$key)
+      metadata <- column$metadata
+      wanted <- if (identical(kind, "highlight")) {
+        .highlight_column(metadata$page_name, metadata$page_id, metadata$label, id, highlight_prefix)
+      } else {
+        paste0(field_prefix, metadata$key)
+      }
       info <- c(column$metadata, list(id = id, pulled_from = source))
       # A field's colors are written under the name the column is written to.
       candidates[[length(candidates) + 1L]] <- list(key = .pulled_key(info), wanted = wanted, values = column$values,

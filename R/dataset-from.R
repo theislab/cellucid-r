@@ -99,8 +99,10 @@
 # --- Shared rules -------------------------------------------------------------
 
 # A data frame of the columns Cellucid stores (factor, character, logical,
-# integer, double; an Rle expanded), and a note naming every other column.
-.storable_columns <- function(frame, what) {
+# integer, double; an Rle expanded), and a note naming every other column:
+# of the argument `component`, each column `<place>$<name>` in the object,
+# and the frame called `what` in the sentence.
+.storable_columns <- function(frame, what, place, component) {
   keep <- list()
   skipped <- character()
   for (name in names(frame)) {
@@ -127,13 +129,14 @@
   } else {
     structure(keep, class = "data.frame", row.names = .set_row_names(nrow(frame)))
   }
-  note <- if (length(skipped) > 0L) {
-    paste0(
+  notes <- if (length(skipped) > 0L) {
+    list(.note(
+      component, "no-encoding", paste0(place, "$", skipped),
       what, ": not stored, no AnnData encoding Cellucid writes: ",
       .format_value_list(skipped), " (convert them to character or numbers to keep them)."
-    )
+    ))
   }
-  list(frame = out, note = note)
+  list(frame = out, notes = notes)
 }
 
 # A matrix as the plan reads it: a base matrix, a Matrix sparse matrix, or one
@@ -256,18 +259,23 @@
 # "sce"): each matrix's rows placed in the dataset's cell order by name; one
 # that covers other cells is left out and named, and so is one read as a key
 # an earlier one is read as (scater's UMAP beside a umap), as the web app
-# reads it.
-.place_embeddings <- function(embeddings, cells, what, kind, recorded = character()) {
+# reads it. `what` names a reduction in a sentence, `place` where the object
+# keeps them (reductions, reducedDims).
+.place_embeddings <- function(embeddings, cells, what, place, kind, recorded = character()) {
   out <- list()
-  notes <- character()
+  notes <- list()
   # The name each key placed so far was read from.
   read_from <- character()
   keys <- .reduction_obsm_keys(names(embeddings), kind, recorded)
   for (index in seq_along(embeddings)) {
     name <- names(embeddings)[[index]]
     key <- keys[[index]]
+    element <- paste0(place, "$", name)
     if (key %in% names(read_from)) {
-      notes <- c(notes, paste0(what, " '", name, "' is read as obsm['", key, "'], as ", what, " '", read_from[[key]], "' is, and was not read."))
+      notes <- c(notes, list(.note(
+        "embeddings", "key-read-twice", element,
+        what, " '", name, "' is read as obsm['", key, "'], as ", what, " '", read_from[[key]], "' is, and was not read."
+      )))
       next
     }
     matrix <- embeddings[[name]]
@@ -278,7 +286,9 @@
     # An embedding is a few columns a cell, read whole.
     if (!is.matrix(matrix)) matrix <- as.matrix(matrix)
     if (length(dim(matrix)) != 2L || ncol(matrix) == 0L || !is.numeric(matrix)) {
-      notes <- c(notes, paste0(what, " '", name, "' holds no numeric coordinates and was not read."))
+      notes <- c(notes, list(.note(
+        "embeddings", "not-coordinates", element, what, " '", name, "' holds no numeric coordinates and was not read."
+      )))
       next
     }
     rows <- if (is.null(rownames(matrix))) {
@@ -287,10 +297,11 @@
       match(cells, rownames(matrix))
     }
     if (is.null(rows) || anyNA(rows)) {
-      notes <- c(notes, paste0(
+      notes <- c(notes, list(.note(
+        "embeddings", "other-cells", element,
         what, " '", name, "' covers ", nrow(matrix), " of the ", length(cells), " ",
         .plural(length(cells), "cell"), " and was not read: an embedding has a position for every cell."
-      ))
+      )))
       next
     }
     matrix <- matrix[rows, , drop = FALSE]
@@ -300,7 +311,7 @@
       NULL
     }, error = conditionMessage)
     if (!is.null(problem)) {
-      notes <- c(notes, problem)
+      notes <- c(notes, list(.note("embeddings", "not-a-store-key", element, problem)))
       next
     }
     out[[key]] <- if (table) .numeric_frame(matrix) else matrix
@@ -326,22 +337,31 @@
   .numeric_frame(matrix)
 }
 
-# The neighbor graph: the first of `graphs` (in the order given) that is a
-# cells x cells matrix over the dataset's cells, exactly symmetric once its
-# diagonal is removed. Each graph passed over is named.
-.choose_graph <- function(graphs, cells, what) {
-  notes <- character()
+# The neighbor graph: the first of `graphs` (the candidates, in the order
+# given) that is a cells x cells matrix over the dataset's cells, exactly
+# symmetric once its diagonal is removed. Each candidate passed over is named,
+# and so is every other graph of `every` (the names of all the object's
+# graphs), not read: one graph is written. `what` names a graph in a
+# sentence, `place` where the object keeps them (graphs, colPairs).
+.choose_graph <- function(graphs, every, cells, what, place) {
+  notes <- list()
+  passed <- character()
+  chosen <- NULL
+  pass <- function(name, reason, ...) {
+    notes <<- c(notes, list(.note("connectivities", reason, paste0(place, "$", name), what, " '", name, "' ", ...)))
+    passed <<- c(passed, name)
+  }
   for (name in names(graphs)) {
     graph <- graphs[[name]]
     if (!inherits(graph, "Matrix") && !is.matrix(graph)) next
     if (nrow(graph) != length(cells) || ncol(graph) != length(cells)) {
-      notes <- c(notes, paste0(what, " '", name, "' is not ", length(cells), " x ", length(cells), " and was not read."))
+      pass(name, "other-cells", "is not ", length(cells), " x ", length(cells), " and was not read.")
       next
     }
     if (!is.null(rownames(graph)) && !identical(as.character(rownames(graph)), as.character(cells))) {
       order <- match(cells, rownames(graph))
       if (anyNA(order)) {
-        notes <- c(notes, paste0(what, " '", name, "' names other cells and was not read."))
+        pass(name, "other-cells", "names other cells and was not read.")
         next
       }
       graph <- graph[order, order, drop = FALSE]
@@ -351,15 +371,25 @@
     graph <- Matrix::drop0(graph)
     dimnames(graph) <- NULL
     if (!isTRUE(Matrix::isSymmetric(graph, tol = 0))) {
-      notes <- c(notes, paste0(
-        what, " '", name, "' is not symmetric and was not read: the viewer draws ",
-        "an undirected neighbor graph."
-      ))
+      pass(name, "not-symmetric", "is not symmetric and was not read: the viewer draws an undirected neighbor graph.")
       next
     }
-    return(list(graph = graph, name = name, notes = notes))
+    chosen <- list(graph = graph, name = name)
+    break
   }
-  list(graph = NULL, name = NULL, notes = notes)
+  other <- setdiff(every, c(passed, chosen$name))
+  if (length(other) > 0L) {
+    notes <- c(notes, list(.note(
+      "connectivities", "one-graph", paste0(place, "$", other),
+      what, " ", paste0("'", other, "'", collapse = ", "), " not read: ",
+      if (is.null(chosen)) {
+        "the viewer draws one undirected neighbor graph, one named connectivities or a shared-nearest-neighbor one."
+      } else {
+        paste0("cellucid_prepare() writes one neighbor graph, ", what, " '", chosen$name, "', as obsp['connectivities'].")
+      }
+    )))
+  }
+  list(graph = chosen$graph, name = chosen$name, notes = notes)
 }
 
 # The identity and launch defaults an object declares in its own record
@@ -371,22 +401,24 @@
 # opened from an .rds file.
 .declared_components <- function(record, where) {
   if (is.null(record)) {
-    return(list(components = list(), notes = character()))
+    return(list(components = list(), notes = list()))
   }
   if (!is.list(record)) {
     .abort(where, " must be a list such as list(id = \"my-study\", name = \"My study\").")
   }
   scalar <- function(value) if (is.null(value)) NULL else unlist(value, use.names = FALSE)
-  notes <- character()
+  # No one argument replaces the record, so its notes go with none (NA).
+  notes <- list()
   # citation and source are list(text = , url = ) and list(name = , url = );
   # any other value is named and not read (cellucid-python reads only those).
   member <- function(value, name) if (is.list(value)) value[[name]] else NULL
   for (key in c("citation", "source")) {
     if (!is.null(record[[key]]) && !is.list(record[[key]])) {
-      notes <- c(notes, paste0(
+      notes <- c(notes, list(.note(
+        NA_character_, "not-the-record-form", paste0(where, "$", key),
         where, "$", key, ": not read, it must be ",
         if (key == "citation") "list(text = , url = )" else "list(name = , url = )", "."
-      ))
+      )))
     }
   }
   out <- list(
@@ -427,7 +459,10 @@
       "knn", "expression"
     ))
     if (length(unknown) > 0L) {
-      notes <- c(notes, paste0(where, "$defaults: not written, no such launch default: ", .format_value_list(unknown), "."))
+      notes <- c(notes, list(.note(
+        NA_character_, "not-a-record-part", paste0(where, "$defaults$", unknown),
+        where, "$defaults: not written, no such launch default: ", .format_value_list(unknown), "."
+      )))
     }
   }
   # The caller's column of the cells' totals (over all genes, or over the
@@ -476,12 +511,12 @@
   meta <- methods::slot(object, "meta.data")
   cells <- rownames(meta)
   if (is.null(cells) || length(cells) == 0L) cells <- colnames(object)
-  notes <- character()
+  notes <- list()
 
-  stored <- .storable_columns(meta, "Seurat meta.data")
+  stored <- .storable_columns(meta, "Seurat meta.data", "meta.data", "obs")
   obs <- stored$frame
   rownames(obs) <- cells
-  notes <- c(notes, stored$note)
+  notes <- c(notes, stored$notes)
   ident <- methods::slot(object, "active.ident")
   if (length(ident) == length(cells) && !"active_ident" %in% names(obs)) {
     if (!is.null(names(ident))) ident <- ident[cells]
@@ -495,7 +530,7 @@
     columns <- tryCatch(methods::slot(reduction, "misc")[["columns"]], error = function(error) NULL)
     embeddings[[name]] <- .reduction_embedding(methods::slot(reduction, "cell.embeddings"), if (is.character(columns)) columns)
   }
-  placed <- .place_embeddings(embeddings, cells, "Seurat reduction", "seurat",
+  placed <- .place_embeddings(embeddings, cells, "Seurat reduction", "reductions", "seurat",
                               c(.recorded_reduction_keys(object, "seurat"), .named_reduction_keys(keys, "seurat")))
   notes <- c(notes, placed$notes)
 
@@ -513,15 +548,8 @@
   # (.graph_candidates: connectivities, <active>_snn, any other *_snn); the
   # first that is a cells x cells symmetric matrix is written.
   candidates <- .graph_candidates(names(graphs), active)
-  chosen <- .choose_graph(graphs[candidates], cells, "Seurat graph")
+  chosen <- .choose_graph(graphs[candidates], names(graphs), cells, "Seurat graph", "graphs")
   notes <- c(notes, chosen$notes)
-  passed_over <- setdiff(names(graphs), candidates)
-  if (length(passed_over) > 0L) {
-    notes <- c(notes, paste0(
-      "Seurat graph ", paste0("'", passed_over, "'", collapse = ", "),
-      " not read: the viewer draws one undirected neighbor graph, a shared-nearest-neighbor one."
-    ))
-  }
 
   misc <- tryCatch(methods::slot(object, "misc"), error = function(error) list())
   # [[ ]], never $: $ matches a partial name (misc$cellucid would read
@@ -544,10 +572,10 @@
   # Scanpy's record of the graph, kept in misc as uns['neighbors'] (the
   # session apply writes it there).
   record <- .held_neighbors(misc, chosen$name, "misc")
-  notes <- c(notes, record$note)
+  notes <- c(notes, record$notes)
   components$neighbors <- record$component
   components$modalities <- modalities
-  components$notes <- if (length(notes) > 0L) paste0("From the Seurat object: ", notes)
+  components$notes <- lapply(notes, .note_prefixed, "From the Seurat object: ")
   components$kind <- "Seurat"
   components
 }
@@ -558,7 +586,10 @@
 # cellucid-python names the layers and raw of an AnnData it does not write.
 .seurat_assay <- function(assay, name, cells) {
   where <- paste0("assays$", name)
-  notes <- character()
+  notes <- list()
+  layers_not_read <- function(other) {
+    .note("gene_expression", "one-matrix", paste0(where, "$", other), where, " layers not read: ", .format_value_list(other), ".")
+  }
   if (methods::.hasSlot(assay, "layers")) {
     layer_names <- names(methods::slot(assay, "layers"))
     split <- grepl("^(counts|data)\\.", layer_names)
@@ -586,9 +617,7 @@
     # per modality.
     counts <- if (is.null(data)) layer("counts")
     other <- setdiff(layer_names, if (is.null(data)) "counts" else "data")
-    if (length(other) > 0L) {
-      notes <- c(notes, paste0(where, " layers not read: ", .format_value_list(other), "."))
-    }
+    if (length(other) > 0L) notes <- c(notes, list(layers_not_read(other)))
     features <- rownames(if (!is.null(data)) data else counts)
     meta <- methods::slot(assay, "meta.data")
     var_frame <- if (nrow(meta) == length(SeuratObject::Features(assay))) {
@@ -598,8 +627,10 @@
       data.frame(row = seq_along(features))[, 0L, drop = FALSE]
     }
     variable <- tryCatch(SeuratObject::VariableFeatures(assay), error = function(error) {
-      notes <<- c(notes, paste0(where, " variable features were not read (", conditionMessage(error), "); ",
-                                "var has no highly_variable column."))
+      notes <<- c(notes, list(.note(
+        "var", "read-failed", paste0(where, "$var.features"),
+        where, " variable features were not read (", conditionMessage(error), "); var has no highly_variable column."
+      )))
       character()
     })
   } else {
@@ -610,9 +641,7 @@
     if (!present(counts)) counts <- NULL
     scaled <- if (methods::.hasSlot(assay, "scale.data")) methods::slot(assay, "scale.data")
     other <- c(if (!is.null(data) && !is.null(counts)) "counts", if (present(scaled)) "scale.data")
-    if (length(other) > 0L) {
-      notes <- c(notes, paste0(where, " layers not read: ", .format_value_list(other), "."))
-    }
+    if (length(other) > 0L) notes <- c(notes, list(layers_not_read(other)))
     features <- rownames(if (!is.null(data)) data else counts)
     meta <- methods::slot(assay, "meta.features")
     var_frame <- if (nrow(meta) == length(features)) {
@@ -624,11 +653,13 @@
   }
   primary <- if (!is.null(data)) data else counts
   if (is.null(primary)) {
-    return(list(modality = NULL, notes = paste0(where, " has neither data nor counts and was not read.")))
+    return(list(modality = NULL, notes = list(.note(
+      "gene_expression", "no-matrix", where, where, " has neither data nor counts and was not read."
+    ))))
   }
-  stored <- .storable_columns(var_frame, paste0(where, " feature metadata"))
+  stored <- .storable_columns(var_frame, paste0(where, " feature metadata"), paste0(where, "$meta.features"), "var")
   var <- stored$frame
-  notes <- c(notes, stored$note)
+  notes <- c(notes, stored$notes)
   rownames(var) <- features
   if (!"highly_variable" %in% names(var) && length(variable) > 0L) {
     var$highly_variable <- features %in% variable
@@ -665,13 +696,13 @@
   kind <- if (is_sce) "SingleCellExperiment" else "SummarizedExperiment"
   cells <- colnames(object)
   if (is.null(cells)) cells <- as.character(seq_len(ncol(object)) - 1L)
-  notes <- character()
+  notes <- list()
   if (anyDuplicated(cells)) {
     # Made unique as anndata's obs_names_make_unique() does (cellucid-python's
     # resolve_obs): every part of the object follows its columns, so they are
     # renamed in place, and the assays and embeddings keep their cells.
     unique_names <- .make_unique_names(as.character(cells))
-    .inform("Cell names: ", .unique_names_note(0, unique_names$renamed, NULL))
+    .say_note(.names_made_unique_note("obs", unique_names$renamed, "Cell names"))
     cells <- unique_names$names
     colnames(object) <- cells
   }
@@ -685,9 +716,9 @@
       class = "data.frame", row.names = .set_row_names(ncol(object))
     )
   }
-  stored <- .storable_columns(frame, paste0(kind, " colData"))
+  stored <- .storable_columns(frame, paste0(kind, " colData"), "colData", "obs")
   obs <- stored$frame
-  notes <- c(notes, stored$note)
+  notes <- c(notes, stored$notes)
   rownames(obs) <- cells
 
   embeddings <- list()
@@ -701,7 +732,7 @@
       if (is.matrix(matrix)) .reduction_embedding(matrix, colnames(matrix)) else matrix
     })
   }
-  placed <- .place_embeddings(embeddings, cells, "reducedDim", "sce",
+  placed <- .place_embeddings(embeddings, cells, "reducedDim", "reducedDims", "sce",
                               if (is_sce) c(.recorded_reduction_keys(object, "sce"), .named_reduction_keys(keys, "sce")) else character())
   notes <- c(notes, placed$notes)
 
@@ -712,18 +743,20 @@
     "main"
   }
   modalities <- list()
-  read <- .experiment_modality(object, main, cells, kind)
+  read <- .experiment_modality(object, main, cells, kind, "")
   notes <- c(notes, read$notes)
   if (!is.null(read$modality)) modalities[[main]] <- read$modality
   if (is_sce) {
     for (name in SingleCellExperiment::altExpNames(object)) {
-      read <- .experiment_modality(SingleCellExperiment::altExp(object, name), name, cells, paste0("altExp '", name, "'"))
+      read <- .experiment_modality(
+        SingleCellExperiment::altExp(object, name), name, cells, paste0("altExp '", name, "'"), paste0("altExps$", name, "$")
+      )
       notes <- c(notes, read$notes)
       if (!is.null(read$modality)) modalities[[name]] <- read$modality
     }
   }
 
-  graph <- list(graph = NULL, notes = character())
+  graph <- list(graph = NULL, notes = list())
   if (is_sce) {
     pair_names <- SingleCellExperiment::colPairNames(object)
     # The colPairs the viewer's default rule would open with, in its order (.graph_candidates).
@@ -731,7 +764,7 @@
     pairs <- lapply(stats::setNames(nm = preferred), function(name) {
       SingleCellExperiment::colPair(object, name, asSparse = TRUE)
     })
-    graph <- .choose_graph(pairs, cells, "colPair")
+    graph <- .choose_graph(pairs, pair_names, cells, "colPair", "colPairs")
     notes <- c(notes, graph$notes)
   }
 
@@ -748,25 +781,32 @@
   # Scanpy's record of the graph, kept in metadata(x) as uns['neighbors']
   # (zellkonverter carries uns there, and the session apply writes it there).
   record <- .held_neighbors(S4Vectors::metadata(object), graph$name, "metadata(x)")
-  notes <- c(notes, record$note)
+  notes <- c(notes, record$notes)
   components$neighbors <- record$component
   components$modalities <- modalities
-  components$notes <- if (length(notes) > 0L) paste0("From the ", kind, ": ", notes)
+  components$notes <- lapply(notes, .note_prefixed, paste0("From the ", kind, ": "))
   components$kind <- kind
   components
 }
 
 # One experiment (the main one or an alternative one) as a modality: logcounts
 # (else counts, else the first assay) as X; the store holds one matrix per
-# modality, so the other assays are not read.
-.experiment_modality <- function(experiment, name, cells, what) {
+# modality, so the other assays are not read, and are named. `what` names the
+# experiment in a sentence, `at` where it is in the object ("" for the main
+# one, "altExps$<name>$").
+.experiment_modality <- function(experiment, name, cells, what, at) {
   assay_names <- SummarizedExperiment::assayNames(experiment)
   n_assays <- length(SummarizedExperiment::assays(experiment))
   if (n_assays == 0L) {
-    return(list(modality = NULL, notes = paste0(what, " has no assay and was not read.")))
+    return(list(modality = NULL, notes = list(.note(
+      "gene_expression", "no-matrix", paste0(at, "assays"), what, " has no assay and was not read."
+    ))))
   }
   if (is.null(assay_names) || any(!nzchar(assay_names))) {
-    return(list(modality = NULL, notes = paste0(what, " has unnamed assays and was not read; name them with assayNames().")))
+    return(list(modality = NULL, notes = list(.note(
+      "gene_expression", "unnamed-assays", paste0(at, "assays"),
+      what, " has unnamed assays and was not read; name them with assayNames()."
+    ))))
   }
   primary <- if ("logcounts" %in% assay_names) {
     "logcounts"
@@ -774,6 +814,14 @@
     "counts"
   } else {
     assay_names[[1L]]
+  }
+  notes <- list()
+  other <- setdiff(assay_names, primary)
+  if (length(other) > 0L) {
+    notes <- c(notes, list(.note(
+      "gene_expression", "one-matrix", paste0(at, "assays$", other),
+      what, " assays not read: ", .format_value_list(other), " (one matrix is written, '", primary, "')."
+    )))
   }
   read <- function(assay_name) {
     matrix <- SummarizedExperiment::assay(experiment, assay_name, withDimnames = TRUE)
@@ -788,7 +836,7 @@
       class = "data.frame", row.names = .set_row_names(nrow(experiment))
     )
   }
-  stored <- .storable_columns(frame, paste0(what, " rowData"))
+  stored <- .storable_columns(frame, paste0(what, " rowData"), paste0(at, "rowData"), "var")
   var <- stored$frame
   features <- rownames(experiment)
   if (!is.null(features)) rownames(var) <- features
@@ -804,7 +852,7 @@
         experiment_cells
       }
     ),
-    notes = stored$note
+    notes = c(notes, stored$notes)
   )
 }
 

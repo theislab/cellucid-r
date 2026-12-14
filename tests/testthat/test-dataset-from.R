@@ -71,22 +71,39 @@ test_that("an object without an identity says what to add", {
   )
 })
 
+test_that("the note reasons cellucid_prepare() gives are the shared list of this writer", {
+  document <- jsonlite::read_json(system.file("prepare_note_reasons.json", package = "cellucid", mustWork = TRUE))
+  expect_identical(document$schema, 1L)
+  codes <- vapply(document$reasons, function(reason) reason$code, "")
+  expect_false(anyDuplicated(codes) > 0L)
+  writers <- lapply(document$reasons, function(reason) unlist(reason$writers))
+  expect_true(all(vapply(document$reasons, function(reason) nzchar(reason$means), TRUE)))
+  expect_true(all(vapply(writers, function(each) length(each) > 0L && all(each %in% c("python", "r")), TRUE)))
+  # Every code cellucid_prepare() can give is listed for it, and none is listed for it that it cannot give.
+  expect_setequal(cellucid:::.note_reasons, codes[vapply(writers, function(each) "r" %in% each, TRUE)])
+  expect_error(cellucid:::.note(NA_character_, "not-a-reason", character(), "x"), "note_reasons")
+})
+
+test_that("the note reasons are cellucid-python's, byte for byte", {
+  expect_shared_file("inst/prepare_note_reasons.json", "src/cellucid/prepare_note_reasons.json", repository = "cellucid-python")
+})
+
 test_that("an object with no embedding is written with an empty obsm, of one assay or several", {
   # The viewer opens it with nothing drawn and computes an embedding on request.
-  no_embedding <- "Written with no embedding: Cellucid opens it with nothing drawn and computes one on request."
+  no_embedding <- function(...) "no-embedding" %in% reasons_of(notes_of(cellucid_prepare(...))$notes)
   obsm_keys <- function(store) setdiff(list.files(file.path(store, "obsm"), all.files = TRUE, no.. = TRUE), c(".zattrs", ".zgroup"))
   skip_without_seurat()
   object <- pbmc_seurat()
   object@reductions <- list()
   store <- store_path()
-  expect_message(cellucid_prepare(store, "zarr", data = object, dataset_id = "a", dataset_name = "A", priority_seed = NULL), no_embedding, fixed = TRUE)
+  expect_true(no_embedding(store, "zarr", data = object, dataset_id = "a", dataset_name = "A", priority_seed = NULL))
   expect_identical(obsm_keys(store), character())
   expect_identical(store_array(store, "obs/_index"), colnames(object))
   expect_false(dir.exists(file.path(store, "uns", "cellucid", "defaults")))
   several <- pbmc_multimodal()
   several@reductions <- list()
   store <- store_path()
-  expect_message(cellucid_prepare(store, "zarr", data = several, dataset_id = "m", dataset_name = "M", priority_seed = NULL), no_embedding, fixed = TRUE)
+  expect_true(no_embedding(store, "zarr", data = several, dataset_id = "m", dataset_name = "M", priority_seed = NULL))
   # mudata's masks of the measured cells are all the root's obsm holds.
   expect_setequal(obsm_keys(store), c("RNA", "ADT"))
   expect_identical(attrs_of(store, "")$`encoding-type`, "MuData")
@@ -94,7 +111,7 @@ test_that("an object with no embedding is written with an empty obsm, of one ass
   sce <- small_sce()
   SingleCellExperiment::reducedDims(sce) <- list()
   store <- store_path()
-  expect_message(cellucid_prepare(store, "zarr", data = sce, dataset_id = "s", dataset_name = "S", priority_seed = NULL), no_embedding, fixed = TRUE)
+  expect_true(no_embedding(store, "zarr", data = sce, dataset_id = "s", dataset_name = "S", priority_seed = NULL))
   expect_setequal(obsm_keys(store), names(cellucid:::.dataset_from(sce)$modalities))
   # An embedding default names an embedding, and there is none.
   expect_error(
@@ -269,11 +286,11 @@ test_that("the graph's own record goes with it as uns['neighbors'], its params a
   # A keyed record (sc.pp.neighbors(key_added = "small")) of a graph not written is named, not written.
   object@metadata$small <- list(connectivities_key = "small_connectivities", params = list(n_neighbors = 5L))
   written <- list(connectivities_key = "connectivities", params = scanpy_record()$params)
-  expect_message(
-    store <- cellucid_prepare(store_path(), "zarr", data = object, priority_seed = NULL),
-    "metadata(x)$small (of obsp['small_connectivities']) not written", fixed = TRUE
-  )
+  said <- notes_of(cellucid_prepare(store_path(), "zarr", data = object, priority_seed = NULL))
+  store <- said$value
   expect_equal(stored_record(store), by_name(written))
+  expect_false(dir.exists(file.path(store, "uns", "small")))
+  expect_identical(noted(notes_on(said$notes, "neighbors")), "record-of-unwritten-graph: metadata(x)$small")
   expect_identical(array_meta(store, "uns/neighbors/params/metric_kwds/p")$dtype, "<f8")
   expect_identical(array_meta(store, "uns/neighbors/params/n_neighbors")$dtype, "<i8")
   # The record of the graph under another key is its record.
@@ -286,9 +303,12 @@ test_that("the graph's own record goes with it as uns['neighbors'], its params a
   bare <- object
   bare@metadata$neighbors <- NULL
   expect_null(stored_record(suppressMessages(cellucid_prepare(store_path(), "zarr", data = bare, priority_seed = NULL))))
-  # A graph given in place of the object's goes without the object's record, or with its own.
+  # A graph given in place of the object's goes without the object's record, or with its own,
+  # and what the object's records are not written is not said: they go with its graph.
   graph <- SingleCellExperiment::colPair(object, "connectivities", asSparse = TRUE)
-  expect_null(stored_record(suppressMessages(cellucid_prepare(store_path(), "zarr", data = object, connectivities = graph, priority_seed = NULL))))
+  said <- notes_of(cellucid_prepare(store_path(), "zarr", data = object, connectivities = graph, priority_seed = NULL))
+  expect_null(stored_record(said$value))
+  expect_length(notes_on(said$notes, "neighbors"), 0L)
   given <- list(params = list(use_rep = "X_umap", n_neighbors = 3L))
   store <- suppressMessages(cellucid_prepare(store_path(), "zarr", data = object, connectivities = graph, neighbors = given, priority_seed = NULL))
   expect_equal(stored_record(store), by_name(list(connectivities_key = "connectivities", params = given$params)))
@@ -296,11 +316,13 @@ test_that("the graph's own record goes with it as uns['neighbors'], its params a
   odd <- object
   odd@metadata$neighbors$params$seen <- NA
   odd@metadata$neighbors$rp_forest <- list(x = 1)
-  expect_message(
-    store <- cellucid_prepare(store_path(), "zarr", data = odd, priority_seed = NULL),
-    "uns['neighbors']$params$seen, uns['neighbors']$rp_forest not written", fixed = TRUE
-  )
-  expect_equal(stored_record(store), by_name(written))
+  said <- notes_of(cellucid_prepare(store_path(), "zarr", data = odd, priority_seed = NULL))
+  expect_equal(stored_record(said$value), by_name(written))
+  expect_setequal(noted(notes_on(said$notes, "neighbors")), c(
+    "record-of-unwritten-graph: metadata(x)$small",
+    "no-stored-value: uns['neighbors']$params$seen",
+    "not-a-record-part: uns['neighbors']$rp_forest"
+  ))
   for (case in list(
     list(arguments = list(neighbors = scanpy_record()), message = "neighbors is the record of how connectivities was made, and no connectivities"),
     list(arguments = list(neighbors = "umap", connectivities = graph), message = "neighbors must be a named list"),
@@ -324,11 +346,9 @@ test_that("a Seurat object's graph keeps the record misc holds of it", {
   expect_equal(stored_record(store), by_name(list(connectivities_key = "connectivities", params = scanpy_record()$params)))
   # A record of another graph is no record of this one.
   object@misc$neighbors <- scanpy_record()
-  expect_message(
-    store <- cellucid_prepare(store_path(), "zarr", data = object, dataset_id = "pbmc", dataset_name = "PBMC", priority_seed = NULL),
-    "misc$neighbors (of obsp['connectivities']) not written", fixed = TRUE
-  )
-  expect_null(stored_record(store))
+  said <- notes_of(cellucid_prepare(store_path(), "zarr", data = object, dataset_id = "pbmc", dataset_name = "PBMC", priority_seed = NULL))
+  expect_null(stored_record(said$value))
+  expect_identical(noted(notes_on(said$notes, "neighbors")), "record-of-unwritten-graph: misc$neighbors")
 })
 
 test_that("a reducedDim scater names is read as scanpy's key, and written back under scater's name", {
@@ -348,7 +368,7 @@ test_that("a reducedDim scater names is read as scanpy's key, and written back u
   for (at in seq_along(scater)) {
     expect_equal(unname(read$embeddings[[names(scater)[[at]]]]), coordinates(at + 1L), info = names(scater)[[at]])
   }
-  expect_true(any(grepl("reducedDim 'umap' is read as obsm['X_umap'], as reducedDim 'UMAP' is, and was not read.", read$notes, fixed = TRUE)))
+  expect_identical(noted(notes_on(read$notes, "embeddings")), "key-read-twice: reducedDims$umap")
   # Both ways: each key is written under the name it is read from.
   expect_identical(vapply(names(read$embeddings), cellucid:::.computed_reduction_name, "", kind = "sce", USE.NAMES = FALSE),
                    c(unname(scater), "Diffmap"))
@@ -371,7 +391,7 @@ test_that("a reduction is read as the obsm key the shared cases say, one already
   SingleCellExperiment::reducedDims(object) <- list(X_pca = coordinates(3L), X_umap = coordinates(2L), scanvi = coordinates(4L), PCA = coordinates(5L))
   read <- cellucid:::.dataset_from(object)
   expect_identical(names(read$embeddings), c("X_pca", "X_umap", "X_scanvi"))
-  expect_true(any(grepl("reducedDim 'PCA' is read as obsm['X_pca'], as reducedDim 'X_pca' is, and was not read.", read$notes, fixed = TRUE)))
+  expect_identical(noted(notes_on(read$notes, "embeddings")), "key-read-twice: reducedDims$PCA")
   # Read for a session that names scanvi (the file's key), the reducedDim scanvi is obsm['scanvi'].
   expect_identical(names(cellucid:::.dataset_from(object, c("X_pca", "scanvi"))$embeddings), c("X_pca", "X_umap", "scanvi"))
   expect_identical(cellucid:::.named_reduction_keys(c("X_pca", "scanvi", "X_umap", "spatial", "X_scanvi"), "seurat"), c(spatial = "spatial"))
@@ -441,12 +461,9 @@ test_that("a DelayedArray assay is read block by block", {
   object <- small_sce(alt = FALSE)
   expected <- SummarizedExperiment::assay(object, "logcounts")
   SummarizedExperiment::assay(object, "logcounts") <- DelayedArray::DelayedArray(expected)
-  store <- suppressMessages(cellucid_prepare(store_path(), "zarr", data = object, dataset_id = "d", dataset_name = "D", priority_seed = NULL))
-  expect_equal(store_array(store, "X/data"), as_float32(Matrix::t(methods::as(expected, "CsparseMatrix"))@x))
-  expect_message(
-    cellucid_prepare(store_path(), "zarr", data = object, dataset_id = "d", dataset_name = "D", priority_seed = NULL),
-    "block by block"
-  )
+  said <- notes_of(cellucid_prepare(store_path(), "zarr", data = object, dataset_id = "d", dataset_name = "D", priority_seed = NULL))
+  expect_equal(store_array(said$value, "X/data"), as_float32(Matrix::t(methods::as(expected, "CsparseMatrix"))@x))
+  expect_true("read-in-blocks" %in% reasons_of(said$notes))
 })
 
 test_that("a SummarizedExperiment is written with or without an embedding, and an old SCE is refused", {
@@ -477,7 +494,7 @@ test_that("an object's record names knn and expression as launch defaults, left 
   expect_identical(declared$components$latent_key, "X_pca")
   expect_null(declared$components$knn)
   # Only a key that is no launch default is named.
-  expect_identical(declared$notes, "misc$cellucid$defaults: not written, no such launch default: c(\"bogus\").")
+  expect_identical(noted(declared$notes), "not-a-record-part: misc$cellucid$defaults$bogus")
 })
 
 test_that("an object's record of the cells' totals over all genes keeps its column named", {
@@ -504,30 +521,20 @@ test_that("an object's Scanpy colors go with the columns written", {
   object@misc$groups_colors <- c("#aa0000", "#00aa00")[seq_along(groups)]
   object@misc$nCount_RNA_colors <- "#000000"
   object@misc$absent_colors <- "#000000"
-  said <- character()
-  store <- withCallingHandlers(
-    cellucid_prepare(store_path(), "zarr", data = object, dataset_id = "pbmc", dataset_name = "PBMC", priority_seed = NULL),
-    message = function(message) {
-      said <<- c(said, conditionMessage(message))
-      invokeRestart("muffleMessage")
-    }
-  )
+  said <- notes_of(cellucid_prepare(store_path(), "zarr", data = object, dataset_id = "pbmc", dataset_name = "PBMC", priority_seed = NULL))
+  store <- said$value
   expect_identical(store_array(store, "uns/groups_colors"), object@misc$groups_colors)
   expect_false(dir.exists(file.path(store, "uns/nCount_RNA_colors")))
   expect_false(dir.exists(file.path(store, "uns/absent_colors")))
-  expect_true(any(grepl("uns['nCount_RNA_colors'] not written: 'nCount_RNA' is not written as a categorical", said, fixed = TRUE)))
+  # Why each is left out, of the columns written: nothing of a column not written.
+  expect_identical(noted(notes_on(said$notes, "obs_colors")), "colors-not-categorical: uns['nCount_RNA_colors']")
   # Too few for its categories: left out, saying why.
   object@misc$groups_colors <- "#aa0000"
-  said <- character()
-  store <- withCallingHandlers(
-    cellucid_prepare(store_path(), "zarr", data = object, dataset_id = "pbmc", dataset_name = "PBMC", priority_seed = NULL),
-    message = function(message) {
-      said <<- c(said, conditionMessage(message))
-      invokeRestart("muffleMessage")
-    }
-  )
-  expect_false(dir.exists(file.path(store, "uns/groups_colors")))
-  expect_true(any(grepl(paste0("uns['groups_colors'] not written: 1 color for the ", length(groups), " categories of 'groups'"), said, fixed = TRUE)))
+  said <- notes_of(cellucid_prepare(store_path(), "zarr", data = object, dataset_id = "pbmc", dataset_name = "PBMC", priority_seed = NULL))
+  expect_false(dir.exists(file.path(said$value, "uns/groups_colors")))
+  expect_setequal(noted(notes_on(said$notes, "obs_colors")), c(
+    "too-few-colors: uns['groups_colors']", "colors-not-categorical: uns['nCount_RNA_colors']"
+  ))
   # obs_colors replaces them.
   store <- suppressMessages(cellucid_prepare(
     store_path(), "zarr", data = object, dataset_id = "pbmc", dataset_name = "PBMC", priority_seed = NULL,
@@ -562,7 +569,7 @@ test_that("a SingleCellExperiment's colors in metadata(x) are written at the MuD
   )
 })
 
-test_that("the layers of a Seurat assay not written are named, counts beside data included, in v3 and v5 assays", {
+test_that("the layers, assays and graphs of an object not written are named, counts beside data included, in v3 and v5 assays", {
   skip_without_seurat()
   set.seed(9)
   counts <- Matrix::rsparsematrix(10L, 12L, 0.4, rand.x = function(n) as.double(rpois(n, 3) + 1))
@@ -581,6 +588,13 @@ test_that("the layers of a Seurat assay not written are named, counts beside dat
       key = "umap_", assay = "RNA"
     )
     components <- cellucid:::.dataset_from(object)
-    expect_match(components$notes, 'assays\\$RNA layers not read: c\\("counts", "scale.data"\\)\\.', all = FALSE, info = class)
+    expect_identical(noted(notes_on(components$notes, "gene_expression")), "one-matrix: assays$RNA$counts, assays$RNA$scale.data", info = class)
   }
+  # An experiment's assays but the one written, and its colPairs but the graph written.
+  skip_without_sce()
+  sce <- small_sce(alt = FALSE)
+  SingleCellExperiment::colPair(sce, "distances") <- SingleCellExperiment::colPair(sce, "snn")
+  notes <- cellucid:::.dataset_from(sce)$notes
+  expect_identical(noted(notes_on(notes, "gene_expression")), "one-matrix: assays$counts")
+  expect_identical(noted(notes_on(notes, "connectivities")), "one-graph: colPairs$distances")
 })

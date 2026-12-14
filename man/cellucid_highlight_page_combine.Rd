@@ -11,7 +11,7 @@ cellucid_highlight_page_combine(viewer, pages, operation, name)
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
 \item{pages}{The two pages, by name. A vector or list of text (at least 1 character) (at least 2 items, at most 2 items, each once). Required.}
 \item{operation}{Cells in both pages, or in either. One of \code{"intersection"}, \code{"union"}. Required.}
-\item{name}{The new page's name; omitted, "A \ifelse{latex}{\eqn{\cap}}{∩} B" or "A \ifelse{latex}{\eqn{\cup}}{∪} B". Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
+\item{name}{The new page's name; omitted, "A and B" or "A or B". Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.

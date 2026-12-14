@@ -289,11 +289,9 @@ test_that("a Seurat v5 assay whose layer is a BPCells matrix is written as its d
   backed <- suppressWarnings(suppressMessages(bpcells("write_matrix_dir")(methods::as(data, "IterableMatrix"), tempfile("cellucid_bpcells_"))))
   SeuratObject::LayerData(object, assay = "RNA", layer = "data") <- backed
   expect_true(inherits(SeuratObject::LayerData(object, assay = "RNA", layer = "data"), "IterableMatrix"))
-  expect_message(
-    actual <- cellucid_prepare(store_path(), "zarr", data = object, dataset_id = "p", dataset_name = "P"),
-    "block by block, never whole"
-  )
-  expect_same_store(actual, expected)
+  said <- notes_of(cellucid_prepare(store_path(), "zarr", data = object, dataset_id = "p", dataset_name = "P"))
+  expect_true("read-in-blocks" %in% reasons_of(said$notes))
+  expect_same_store(said$value, expected)
 })
 
 test_that("a gene given more or fewer values than it was counted is refused, not written", {

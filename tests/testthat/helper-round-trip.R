@@ -366,8 +366,7 @@ round_trip_domain <- function(object, name, held, golden, states, n) {
   if (identical(held$kind, "highlight")) {
     for (page in unlist(lapply(states, function(state) state$highlights$pages), recursive = FALSE)) {
       for (group in page$groups) {
-        if (!identical(cellucid:::.apply_unique_column(paste0("cellucid_highlight__", cellucid:::.apply_column_part(page$name, page$id), "__",
-                                                             cellucid:::.apply_column_part(group$label, group$id)), character()), held$row)) next
+        if (!identical(cellucid:::.highlight_column(page$name, page$id, group$label, group$id), held$row)) next
         wanted <- rep(FALSE, n)
         wanted[as.integer(unlist(group$cells)) + 1L] <- TRUE
         return(round_trip_differs(name, as.logical(value), wanted, "the session"))

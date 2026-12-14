@@ -113,7 +113,10 @@ cellucid_prepare <- function(
   plan <- .plan_dataset(components)
   .write_output(target, write = plan$write)
   if (!plan$embedded) {
-    .inform("Written with no embedding: Cellucid opens it with nothing drawn and computes one on request.")
+    .say_note(.note(
+      "embeddings", "no-embedding", character(),
+      "Written with no embedding: Cellucid opens it with nothing drawn and computes one on request."
+    ))
   }
   invisible(target$path)
 }

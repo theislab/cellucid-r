@@ -154,7 +154,9 @@ entries) is made from the graph as it is, both axes in priority order, when
 the viewer reads it, and not kept (at one million cells and 20 million
 edges the served store holds no second graph).}
 \item{quiet}{\code{TRUE} prints nothing: neither the address nor the notes
-reading the data writes (columns not stored, gene names made unique).}
+reading the data writes (columns not stored, gene names made unique), each
+a message of class \code{cellucid_note} as \code{\link{cellucid_prepare}()}
+says it.}
 \item{viewer}{A viewer \code{cellucid_view()} or \code{cellucid_serve()}
 returned.}
 }

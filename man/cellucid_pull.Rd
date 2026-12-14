@@ -68,7 +68,11 @@ Gene signature's scores).}
 \item{include_pushed}{Also write the fields this R session pushed
 (\code{\link{cellucid_push}()}), which the object holds already.}
 \item{highlight_prefix}{A highlight group's column is
-\code{<highlight_prefix><group id>}.}
+\code{<highlight_prefix><page>__<group>}: its page's name and its label,
+each run of characters other than ASCII letters and digits one \code{_}
+(\code{cellucid_highlight__QC__Doublets}, the name every Cellucid writer
+gives it; a second group of the same name \code{_2}). A column of an
+obs-column CSV keeps the name the file gives it.}
 \item{field_prefix}{A field's column is \code{<field_prefix><key>}.}
 \item{on_conflict}{What a column the object has already does, when no pull
 from the same source (the viewer, or the same file) wrote it: \code{"error"}
