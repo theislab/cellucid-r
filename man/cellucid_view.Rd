@@ -305,17 +305,20 @@ write the data with \code{cellucid_prepare()} and open it at
 \code{show_anndata()}.
 }
 \section{Agent apps on this computer}{
-While it runs, a viewer with a server (\code{cellucid_view()} outside a
+Once the person has turned agent access on -- \code{\link{cellucid_mcp}()}
+or cellucid-python's \code{cellucid mcp}, registered with an agent app, makes
+the agents folder (\env{CELLUCID_AGENTS_DIR}, else the user's cache folder)
+when it starts -- a viewer with a server (\code{cellucid_view()} outside a
 notebook, \code{cellucid_serve()}) is published to agent apps on this
-computer: a record readable by this user only in the agents folder
-(\env{CELLUCID_AGENTS_DIR}, else the user's cache folder), naming an endpoint
+computer while it runs. Until that folder exists, a viewer writes nothing
+there, or anywhere else outside R's temporary directory, for agents. Published,
+it has a record readable by this user only in the agents folder, naming an endpoint
 of the viewer's own server, \code{/_cellucid/agent/<viewer id>}, that takes a
 secret token and answers this computer only, never a browser. Through it
 \code{\link{cellucid_mcp}()}, or cellucid-python's \code{cellucid mcp}, lets
 an app such as Claude Code work in the viewer under the person's permission
 settings. \code{cellucid_stop()} withdraws it (so does R's exit). A notebook
-widget's viewer has no server and is not published, and
-\env{CELLUCID_AGENTS}\code{=off} publishes none. The record names where the
+widget's viewer has no server and is not published. The record names where the
 viewer is served, never its page address (which carries the viewer's
 token). See \code{\link{cellucid_mcp}()} for the folder's rules.
 }

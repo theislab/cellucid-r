@@ -33,18 +33,28 @@ jobs:
     # limits of those platforms, not of this package; the suggested-package
     # paths are covered at R 4.1 on Linux and at the current release on all
     # three systems.
+    #
+    # `ignore` names the suggested packages a job's R cannot install, as pak
+    # references (`<package>=?ignore`); the tests that need one skip, naming
+    # it. anndataR, which reads the round-trip matrix's prepared Zarr stores
+    # back, reads Zarr from 1.1.3 on (DESCRIPTION), first released in
+    # Bioconductor 3.23 for R 4.6: R 4.5 (oldrel-1 today, Bioconductor 3.22)
+    # has anndataR 1.0, and R 4.1 to 4.3 have none. Rarr, its Zarr backend,
+    # is in Bioconductor from 3.17 (R 4.3) on. Every current Seurat needs
+    # SeuratObject 5, so the SeuratObject 4 job has no Seurat; the Seurat
+    # calls run beside SeuratObject 5 in the `all` jobs.
     strategy:
       fail-fast: false
       matrix:
         config:
-          - {os: ubuntu-latest, r: '4.1', suggests: 'all', pins: 'Matrix@1.6-5'}
-          - {os: ubuntu-latest, r: '4.2', suggests: 'all', pins: 'Matrix@1.6-5'}
-          - {os: ubuntu-latest, r: '4.3', suggests: 'all'}
-          - {os: ubuntu-latest, r: 'oldrel-1', suggests: 'all'}
+          - {os: ubuntu-latest, r: '4.1', suggests: 'all', pins: 'Matrix@1.6-5 S7@0.2.2', ignore: 'anndataR=?ignore Rarr=?ignore'}
+          - {os: ubuntu-latest, r: '4.2', suggests: 'all', pins: 'Matrix@1.6-5', ignore: 'anndataR=?ignore Rarr=?ignore'}
+          - {os: ubuntu-latest, r: '4.3', suggests: 'all', ignore: 'anndataR=?ignore'}
+          - {os: ubuntu-latest, r: 'oldrel-1', suggests: 'all', ignore: 'anndataR=?ignore'}
           - {os: ubuntu-latest, r: 'release', suggests: 'all'}
           - {os: ubuntu-latest, r: 'devel', suggests: 'all', http-user-agent: 'release'}
           - {os: ubuntu-latest, r: 'release', suggests: 'none'}
-          - {os: ubuntu-latest, r: 'release', suggests: 'seuratobject-4'}
+          - {os: ubuntu-latest, r: 'release', suggests: 'seuratobject-4', ignore: 'Seurat=?ignore'}
           - {os: macos-latest, r: '4.1', suggests: 'none'}
           - {os: macos-latest, r: 'release', suggests: 'all'}
           - {os: windows-latest, r: '4.1', suggests: 'none'}
@@ -59,8 +69,9 @@ jobs:
       # R package > developer docs > Testing and CI).
       CELLUCID_PYTHON_BRANCH: main
       # Without the suggested packages the checks that need them skip, naming
-      # what is missing.
-      _R_CHECK_FORCE_SUGGESTS_: ${{ matrix.config.suggests == 'none' && 'false' || 'true' }}
+      # what is missing: in the `none` jobs, and in a job that ignores one its
+      # R cannot install (`ignore` above).
+      _R_CHECK_FORCE_SUGGESTS_: ${{ (matrix.config.suggests == 'none' || matrix.config.ignore) && 'false' || 'true' }}
       # pak takes Bioconductor from bioconductor.posit.co unless told otherwise,
       # and that mirror keeps only the recent releases (3.19 on). R 4.1, 4.2 and
       # 4.3 need Bioconductor 3.14, 3.16 and 3.18, which bioconductor.org keeps.
@@ -71,6 +82,18 @@ jobs:
 
       - uses: r-lib/actions/setup-pandoc@v2
 
+      # Installing R and its packages' system libraries runs `apt-get update`
+      # (setup-r, then pak), which fails when any source apt names fails, and
+      # the runner image names third-party sources (packages.microsoft.com,
+      # which can refuse a runner) that nothing here installs from. apt keeps
+      # the distribution's own sources: `/etc/apt/sources.list` and
+      # `sources.list.d/ubuntu.sources`.
+      - name: Keep apt to the distribution's own sources
+        if: runner.os == 'Linux'
+        run: |
+          sudo mkdir -p /etc/apt/sources.list.d.image
+          sudo find /etc/apt/sources.list.d -mindepth 1 -maxdepth 1 ! -name ubuntu.sources -print -exec mv -t /etc/apt/sources.list.d.image {} +
+
       - uses: r-lib/actions/setup-r@v2
         with:
           r-version: ${{ matrix.config.r }}
@@ -78,11 +101,15 @@ jobs:
           use-public-rspm: true
 
       # Installs package dependencies and rcmdcheck (pak resolves the
-      # Bioconductor ones, SingleCellExperiment and SummarizedExperiment, for
-      # the running R). SeuratObject 5 needs Matrix >= 1.6.4; CRAN's current
+      # Bioconductor ones, SingleCellExperiment, SummarizedExperiment,
+      # anndataR, Rarr and rhdf5, for the running R; `ignore` drops the ones a
+      # job's R has none of). SeuratObject 5 needs Matrix >= 1.6.4; CRAN's current
       # Matrix (1.7) needs R >= 4.4 and pak only resolves the current CRAN
       # release, so the jobs on older R pin Matrix 1.6-5 (R >= 3.5), the last
-      # release those R versions can install. The jobs without suggested
+      # release those R versions can install. Likewise ggplot2 (R >= 4.1)
+      # imports S7, whose current release needs R >= 4.2: the R 4.1 job pins
+      # S7 0.2.2 (R >= 3.5), the last release R 4.1 can install, which
+      # ggplot2 4 runs on. The jobs without suggested
       # packages still install what building and checking needs (knitr and
       # rmarkdown build the vignettes, testthat runs the tests), so they never
       # depend on what a runner image happens to ship.
@@ -98,6 +125,7 @@ jobs:
             any::rcmdcheck
             ${{ matrix.config.suggests == 'seuratobject-4' && 'SeuratObject@4.1.4' || '' }}
             ${{ matrix.config.pins || '' }}
+            ${{ matrix.config.ignore || '' }}
             ${{ matrix.config.suggests == 'none' && 'any::knitr any::rmarkdown any::testthat' || '' }}
           dependencies: ${{ matrix.config.suggests == 'none' && '"hard"' || '"all"' }}
           needs: check
@@ -116,7 +144,7 @@ jobs:
       # fail those tests instead of skipping them.
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
           package-manager-cache: false
 
       - name: Fetch the web app and cellucid-python for the cross-repository tests
@@ -132,7 +160,15 @@ jobs:
             # ("/assets/js/" became "C:/Program Files/Git/assets/js/"), the
             # patterns matched nothing, and the checkout was empty.
             printf '%s\n' "$@" | git -C "$dir" sparse-checkout set --no-cone --stdin
-            git -C "$dir" fetch -q --depth 1 --filter=blob:none origin "$ref"
+            # GitHub is reached over the network, which can fail for a moment:
+            # three attempts at most, a pause between them, as
+            # actions/checkout makes.
+            local attempt
+            for attempt in 1 2 3; do
+              git -C "$dir" fetch -q --depth 1 --filter=blob:none origin "$ref" && break
+              [ "$attempt" -lt 3 ] || { echo "::error::$repository at $ref could not be fetched"; exit 1; }
+              sleep $((attempt * 10))
+            done
             git -C "$dir" checkout -q FETCH_HEAD
             # A checkout without what was asked for stops here, naming it,
             # not later as eleven failed tests.
@@ -144,7 +180,7 @@ jobs:
           fetch cellucid main "$RUNNER_TEMP/cellucid" \
             /assets/external/ /assets/js/ /assets/wasm/ /assets/workers/ /scripts/ /tests/fixtures/
           fetch cellucid-python "$CELLUCID_PYTHON_BRANCH" "$RUNNER_TEMP/cellucid-python" \
-            /pyproject.toml /src/cellucid/ /tests/fixtures/ /tests/cross_writer_mudata.py
+            /pyproject.toml /README.md /LICENSE /MANIFEST.in /src/cellucid/ /tests/fixtures/ /tests/cross_writer_mudata.py
           {
             echo "CELLUCID_WEB_ROOT=$RUNNER_TEMP/cellucid"
             echo "CELLUCID_PYTHON_ROOT=$RUNNER_TEMP/cellucid-python"
@@ -166,12 +202,14 @@ jobs:
       # same bytes at their current sources, and a release lags them. A change
       # to what both write or serve lands in both repositories together,
       # cellucid-python first: until its main has the change, the tests
-      # against Python fail here and say what differs.
+      # against Python fail here and say what differs. It is installed from
+      # the checkout the cross-repository tests compare with, so both are the
+      # same commit and GitHub is read once.
       - name: Install the Python reference writers
         if: matrix.config.suggests == 'all' && matrix.config.os == 'ubuntu-latest' && matrix.config.r == 'release'
         run: |
-          python -m pip install "cellucid[mudata] @ git+https://github.com/theislab/cellucid-python@${CELLUCID_PYTHON_BRANCH}" anndata zarr mudata || {
-            echo "::error::cellucid-python's ${CELLUCID_PYTHON_BRANCH} could not be installed from theislab/cellucid-python."
+          python -m pip install "${CELLUCID_PYTHON_ROOT}[mudata]" anndata zarr mudata || {
+            echo "::error::cellucid-python's ${CELLUCID_PYTHON_BRANCH} could not be installed from its checkout."
             exit 1
           }
           echo "CELLUCID_PYTHON=$(which python)" >> "$GITHUB_ENV"
@@ -185,6 +223,19 @@ jobs:
         with:
           args: 'c("--no-manual", "--as-cran")'
           upload-snapshots: true
+
+      # Nothing R CMD check runs may write in the user's home or user folders
+      # (the CRAN Repository Policy): tests/testthat/test-user-filespace.R
+      # runs every example, the vignettes' code and a viewer in an R whose
+      # home folder is empty, and fails on anything left there. R CMD check
+      # --as-cran skips it (it runs the examples a second time), so it runs
+      # here, on Linux, macOS and Windows at the current release.
+      - name: Check that examples, vignettes and a viewer write nothing in the home folder
+        if: matrix.config.r == 'release' && matrix.config.suggests == 'all'
+        env:
+          NOT_CRAN: 'true'
+        run: Rscript -e "testthat::test_local(filter = 'user-filespace', stop_on_failure = TRUE)"
+        shell: bash
 
       # The local agent server (cellucid_mcp()) over stdio as an app runs it,
       # with the package installed: on Windows its standard input is the

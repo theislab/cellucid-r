@@ -31,7 +31,8 @@
     "windows": "%LOCALAPPDATA%/cellucid/agents",
     "macos": "~/Library/Caches/cellucid/agents",
     "other": "$XDG_CACHE_HOME/cellucid/agents, or ~/.cache/cellucid/agents",
-    "posix": "the folder must be owned by this user and writable by no one else (no group or other write); otherwise refused with sentences.folderUnsafe"
+    "posix": "the folder must be owned by this user and writable by no one else (no group or other write); otherwise refused with sentences.folderUnsafe",
+    "made": "by the local agent server (cellucid mcp, cellucid_mcp()) when it starts (0700): that turns agent access on. A viewer never makes it: while it does not exist, a viewer publishes nothing and writes nothing; removing it turns agent access off for the viewers opened after"
   },
   "endpoint": {
     "route": "_cellucid/agent",
@@ -107,7 +108,7 @@
     }
   ],
   "sentences": {
-    "noViewer": "No Cellucid viewer is open on this computer. Ask the person to open their dataset in a viewer (cellucid mcp --open <file>, or cellucid serve <file>; cellucid.show_anndata(...) in Python; cellucid::cellucid_view(...) in R), then try again; cellucid_status says which viewers are found.",
+    "noViewer": "No Cellucid viewer is open on this computer. Ask the person to open their dataset in a viewer (cellucid mcp --open <file>, or cellucid serve <file>; cellucid.show_anndata(...) in Python; cellucid::cellucid_view(...) in R), then try again (a viewer opened before this server first started on this computer must be opened again); cellucid_status says which viewers are found.",
     "notFound": "No Cellucid viewer on this computer is {choice}. cellucid_status lists the viewers found.",
     "notOpen": "No page shows the Cellucid viewer of PBMC (served at http://127.0.0.1:8765) now. Ask the person to open its page again (the viewer address its program printed, or reload the page), then try again.",
     "notOpenWidget": "No page shows the Cellucid viewer of PBMC now. Ask the person to show it again (run the notebook cell that shows it), then try again.",
@@ -116,16 +117,6 @@
     "stopped": "The Cellucid viewer stopped ({reason}); nothing more was done.",
     "folderUnsafe": "The agents folder {folder} is not this user's alone ({why}), so no viewer is published there or read from it. Make it yours and not writable by others (chmod 700), or set CELLUCID_AGENTS_DIR.",
     "sdkMissing": "cellucid mcp needs the MCP SDK, which this environment lacks. Install it with: pip install 'cellucid[mcp]'"
-  },
-  "optOut": {
-    "variable": "CELLUCID_AGENTS",
-    "values": [
-      "off",
-      "0",
-      "false",
-      "no"
-    ],
-    "effect": "no viewer is published to agents on this computer"
   },
   "progress": "a call's notifications/progress count 1, 2, … (they must grow)",
   "elicitation": "a form elicitation goes only to an app whose elicitation capability is empty or names form; a question the page answers first is withdrawn in the app with notifications/cancelled for the elicitation request"

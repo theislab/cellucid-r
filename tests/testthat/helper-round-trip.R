@@ -49,6 +49,20 @@ round_trip_input <- function(input) {
   readRDS(path)
 }
 
+# The packages of the classes `value` holds, in its slots and elements too:
+# an R file names the package of each class in it. A file written by a newer
+# release can name a package an older one does not have (Seqinfo, its own
+# package from Bioconductor 3.22 on, holds the seqinfo of every
+# SingleCellExperiment's rowRanges), and no release before it reads the file.
+round_trip_class_packages <- function(value) {
+  packages <- attr(attr(value, "class"), "package")
+  parts <- attributes(value)
+  parts$class <- NULL
+  if (is.list(value)) parts <- c(unclass(value), parts)
+  for (part in parts) if (!is.environment(part) && !is.function(part)) packages <- c(packages, round_trip_class_packages(part))
+  unique(packages)
+}
+
 # A plan's rows as the shared expected plans write them.
 plan_rows <- function(plan) {
   rows <- plan$rows
@@ -609,8 +623,8 @@ round_trip_any_reduction <- function(object) names(methods::slot(object, "reduct
 # dataset's record, the dtypes and encodings the store declares (the
 # canonical dump's rows), each element prepare leaves out absent; then the
 # read AnnData made a SingleCellExperiment and a Seurat object, each valid,
-# with every obs column and obsm matrix in its home. Answers failures by
-# element: c(<path> = <why>).
+# with every obs column and obsm matrix in its home. Answers the failures by
+# element, c(<path> = <why>), and the calls not run, likewise.
 round_trip_prepared_failures <- function(written, object, input, kase, table, expectation) {
   failures <- character()
   fail <- function(name, why) if (nzchar(why)) failures[[name]] <<- why
@@ -649,7 +663,8 @@ round_trip_prepared_failures <- function(written, object, input, kase, table, ex
   if (length(failures) > 0L && length(dropped) > 0L) {
     failures[["anndataR"]] <- paste0("anndataR: ", paste(unique(gsub("\\s+", " ", dropped)), collapse = "; "))
   }
-  c(failures, round_trip_converted_failures(adata))
+  converted <- round_trip_converted_failures(adata)
+  list(failures = c(failures, converted$failures), not_run = converted$not_run)
 }
 
 # An element the dataset holds, as the store holds it, against the golden dataset (or the object, for a graph and its record).
@@ -725,10 +740,18 @@ round_trip_object_misc <- function(object) if (methods::is(object, "Seurat")) Se
 # The read AnnData made a SingleCellExperiment and a Seurat object by
 # anndataR: each valid, every obs column in colData and meta.data, every
 # obsm matrix a reduced dimension and a reduction of the same values.
+# anndataR makes a Seurat object through Seurat: where Seurat is not
+# installed (beside SeuratObject 4, which no current Seurat accepts), that
+# conversion is not run. Answers list(failures, not_run), each by check.
 round_trip_converted_failures <- function(adata) {
   failures <- character()
+  not_run <- character()
   embeddings <- lapply(adata$obsm, function(value) unname(as.matrix(value)))
   for (kind in c("SingleCellExperiment", "Seurat")) {
+    if (identical(kind, "Seurat") && !requireNamespace("Seurat", quietly = TRUE)) {
+      not_run[["as:Seurat"]] <- "as:Seurat: anndataR's as_Seurat() not run (Seurat is not installed)"
+      next
+    }
     why <- tryCatch({
       made <- suppressWarnings(suppressMessages(if (identical(kind, "Seurat")) adata$as_Seurat() else adata$as_SingleCellExperiment()))
       methods::validObject(made)
@@ -744,7 +767,7 @@ round_trip_converted_failures <- function(adata) {
     }, error = function(error) conditionMessage(error))
     if (nzchar(why)) failures[[paste0("as:", kind)]] <- paste0("anndataR's ", kind, ": ", why)
   }
-  failures
+  list(failures = failures, not_run = not_run)
 }
 
 # --- Open defects ----------------------------------------------------------------------

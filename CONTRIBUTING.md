@@ -145,8 +145,11 @@ Rscript tools/test-core.R
 then reads each back with Seurat, SingleCellExperiment and anndataR. The core
 suite runs its core cases, the full run all of them;
 `CELLUCID_ROUND_TRIP_TIER` (`core`, `full` or `heavy`) chooses. Its cases skip
-where Seurat or anndataR is not installed, and without a checkout of the web
-repository, which holds their input files.
+where their reader is not installed (Seurat; anndataR 1.1.3 or later with
+Rarr, which reads the Zarr store), where a Seurat input meets SeuratObject 4,
+where an input file names a class whose package is not installed (the
+SingleCellExperiment files name Seqinfo, a package from Bioconductor 3.22 on),
+and without a checkout of the web repository, which holds their input files.
 
 Run a full check (recommended before PRs):
 

@@ -1,6 +1,10 @@
 # cellucid 0.9.8 <!-- CELLUCID_VERSION -->
 
-Version 0.9.8 is the CRAN submission release.
+Version 0.9.8 is the CRAN resubmission release: CRAN archived 0.9.7 because
+its check created `~/.cache/cellucid`. 0.9.8's check, examples and tests
+write nothing outside R's temporary directory; a person's own use writes the
+web app's cache to `tools::R_user_dir("cellucid", "cache")` the first time a
+viewer starts, and a link file once they connect an agent app.
 
 It is a patch release on 0.9.7 and stays in step with the Python package of
 the same version. Stores written by `cellucid_prepare()` and sessions saved
@@ -9,6 +13,9 @@ the same version. Stores written by `cellucid_prepare()` and sessions saved
 
 ## Highlights
 
+- A viewer publishes itself to local agents only once `cellucid_mcp()` (or
+  Python's `cellucid mcp`) has started on this computer: until then it
+  writes no link file.
 - The viewer computes: from raw counts to clusters, trajectories, gene scores,
   doublets, quality checks, a comparison of conditions and mapping onto a
   reference, in the browser. `cellucid_compute_<method>()` asks it from R.
@@ -23,6 +30,23 @@ the same version. Stores written by `cellucid_prepare()` and sessions saved
 
 ## The R package
 
+- **Agent access is turned on by starting `cellucid_mcp()`, and nothing is
+  written before it.** A viewer with a server (`cellucid_view()` outside a
+  notebook, `cellucid_serve()`) made the agents folder and wrote its record
+  for local agents there whenever it started (`~/.cache/cellucid/agents` on
+  Linux, `~/Library/Caches/cellucid/agents` on macOS). `cellucid_view()`'s
+  example and the "Viewing data from R" vignette start such a viewer, so
+  `R CMD check` created `~/.cache/cellucid`, against the CRAN Repository
+  Policy, and CRAN archived 0.9.7. Now `cellucid_mcp()` makes the folder when
+  it starts, as cellucid-python's `cellucid mcp` does, and that turns agent
+  access on; a viewer publishes only into a folder that exists and never
+  makes it. A viewer opened before the server first ran is reached once it is
+  opened again (the agent is told so), and deleting the folder turns access
+  off. Where the folder is, the record and the endpoint are unchanged.
+  `CELLUCID_AGENTS=off` is removed: nothing is published unless the person
+  turned access on. `tests/testthat/test-user-filespace.R` runs every
+  example (`\donttest` included), the vignettes' code and a viewer in an R
+  whose home folder is empty, and fails on anything written there.
 - **`cellucid_prepare()`, `cellucid_view()` and `cellucid_serve()` take an
   object with no embedding** (a Seurat object with no reduction, a
   SingleCellExperiment or SummarizedExperiment with no `reducedDim`, of one

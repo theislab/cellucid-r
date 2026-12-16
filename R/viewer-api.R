@@ -290,8 +290,8 @@ cellucid_serve <- function(
     runtime = viewer$runtime
   )
   # A viewer with a server is published to agent apps on this computer
-  # (cellucid_mcp(), cellucid-python's cellucid mcp); a notebook widget's,
-  # which has none, is not (R/agent-link.R).
+  # (cellucid_mcp(), cellucid-python's cellucid mcp) once agent access is on;
+  # a notebook widget's, which has none, is not (R/agent-link.R).
   if (bind) .agent_publish(viewer)
   viewer
 }

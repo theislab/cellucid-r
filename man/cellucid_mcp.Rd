@@ -66,15 +66,22 @@ or, in an app's \code{"mcpServers"} settings,
 and to have it open a file itself,
 \code{Rscript -e "cellucid::cellucid_mcp(open = 'data.h5ad')"}.
 
-\strong{Which viewer.} Every viewer with a server --
-\code{\link{cellucid_view}()} outside a notebook, \code{\link{cellucid_serve}()}
--- is published to agent apps on this computer while it runs, as
-cellucid-python publishes its viewers: one record in the agents folder
-(\env{CELLUCID_AGENTS_DIR} when set, an absolute path; else
+\strong{Agent access.} Starting the server turns agent access on: it makes
+the agents folder (\env{CELLUCID_AGENTS_DIR} when set, an absolute path; else
 \file{\%LOCALAPPDATA\%/cellucid/agents} on Windows,
 \file{~/Library/Caches/cellucid/agents} on macOS,
 \file{$XDG_CACHE_HOME/cellucid/agents} or \file{~/.cache/cellucid/agents}
-elsewhere), readable by this user only (0600, the folder made 0700), naming
+elsewhere), readable by this user only (0700), the same folder
+cellucid-python's \code{cellucid mcp} makes. No viewer makes it: until it
+exists, a viewer writes nothing there and no agent can reach one, and a
+viewer opened before the server first ran is reached once opened again.
+Deleting the folder turns agent access off for the viewers opened after.
+
+\strong{Which viewer.} Once agent access is on, every viewer with a server --
+\code{\link{cellucid_view}()} outside a notebook, \code{\link{cellucid_serve}()}
+-- is published to agent apps on this computer while it runs, as
+cellucid-python publishes its viewers: one record in the agents folder,
+readable by this user only (0600), naming
 this computer, where the viewer is served (never its page address, which
 carries the viewer's secret: an agent is not given it), and the viewer's
 endpoint on its own server with the secret token it takes. The endpoint
@@ -83,8 +90,7 @@ goes when the viewer stops or R exits. On Linux and macOS a folder another
 user owns, or others may write in, is refused: no viewer is published there
 or read from it, and the agent is told why. A home folder shared between
 computers is fine: a record of another computer is skipped and left alone.
-\env{CELLUCID_AGENTS}\code{=off} (or \code{0}, \code{false}, \code{no}; any
-case) publishes no viewer. A notebook widget's viewer (\code{cellucid_view()}
+A notebook widget's viewer (\code{cellucid_view()}
 in an IRkernel notebook) has no server and is not published, nor is a viewer
 bound to one non-loopback interface (\code{host}).
 

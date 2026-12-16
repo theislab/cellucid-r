@@ -9,6 +9,8 @@
 # itself, and stops it when the app ends the server; cellucid_mcp() drives a
 # viewer opened elsewhere (cellucid_view() in an R session, show_anndata() in
 # Python), found among those published on this computer (R/agent-link.R).
+# Starting it turns agent access on: it makes the agents folder, the one
+# place viewers publish to, which no viewer makes.
 #
 # cellucid-python's cellucid mcp is built on the official MCP SDK
 # (cellucid/mcp.py, cellucid/_mcp_core.py); R has no official one. The
@@ -64,7 +66,8 @@
   "No Cellucid viewer is open on this computer. Ask the person to open their dataset in a viewer ",
   "(cellucid mcp --open <file>, or cellucid serve <file>; cellucid.show_anndata(...) in Python; ",
   "cellucid::cellucid_view(...) in R), ",
-  "then try again; cellucid_status says which viewers are found."
+  "then try again (a viewer opened before this server first started on this computer must be opened again); ",
+  "cellucid_status says which viewers are found."
 )
 .mcp_not_found <- "No Cellucid viewer on this computer is {choice}. cellucid_status lists the viewers found."
 
@@ -711,6 +714,11 @@ cellucid_mcp <- function(
     )
   }
   .mcp_tools_document()
+  # Starting the server is how the person turns agent access on: it makes the
+  # agents folder, and viewers publish into it from then on (R/agent-link.R).
+  # A folder it cannot make or that is refused is said here, and
+  # cellucid_status tells the agent why.
+  tryCatch(.agents_private_folder(), error = function(error) .inform("cellucid_mcp(): ", conditionMessage(error)))
   session <- .mcp_session(choice = viewer)
   server <- .mcp_server(session, function(text) .native_stdout_write(charToRaw(paste0(enc2utf8(text), "\n"))))
   served <- NULL

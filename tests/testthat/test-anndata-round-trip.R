@@ -66,10 +66,23 @@ for (kase in round_trip_cases(table)) {
     if (!identical(kase$tier, "core")) skip_on_cran()
     skip_without_sce()
     input <- table$inputs[[kase$input]]
-    if (identical(input$class, "Seurat")) skip_without_seurat()
+    if (identical(input$class, "Seurat")) {
+      skip_without_seurat()
+      # The Seurat fixtures hold SeuratObject 5 assays (Assay5), a class SeuratObject 4 does not have.
+      skip_if_not_installed("SeuratObject", minimum_version = "5.0.0")
+    }
     if ("seurat" %in% kase$readers) skip_if_not_installed("Seurat")
-    if ("anndataR" %in% kase$readers) skip_if_not_installed("anndataR")
+    if ("anndataR" %in% kase$readers) {
+      # The prepared store is a Zarr store: anndataR reads Zarr from 1.1.3 (the 1.2 release, Bioconductor 3.23),
+      # through Rarr. Its Seurat object needs Seurat as well, a call reported as not run where Seurat is absent.
+      skip_if_not_installed("anndataR", minimum_version = "1.1.3")
+      skip_if_not_installed("Rarr")
+    }
     state <- list(object = round_trip_input(input), failures = character())
+    # An input file is read where every package its classes name is installed: a SingleCellExperiment written by
+    # Bioconductor 3.22 or later names Seqinfo, which an older Bioconductor does not have.
+    absent <- Filter(function(package) !requireNamespace(package, quietly = TRUE), round_trip_class_packages(state$object))
+    if (length(absent) > 0L) skip(paste0(input$fixture, " holds classes of ", paste(absent, collapse = ", "), ", not installed here (a newer release wrote it)"))
     golden <- if (!is.null(kase$session)) round_trip_golden(table, kase$session)
     for (step in kase$steps) state <- run_round_trip_step(step, state, golden, kase)
     # A call this machine cannot make is not run: the case checks the rest, then skips saying so.
@@ -90,7 +103,9 @@ for (kase in round_trip_cases(table)) {
         size <- round_trip_report_size(state$object, golden, state$last)
         if (nzchar(size)) failures[["check:report-size"]] <- size
       } else if (identical(reader, "anndataR")) {
-        failures <- c(failures, round_trip_prepared_failures(state$written, state$object, input, kase, table, table$expectations[[kase$expect]]))
+        checked <- round_trip_prepared_failures(state$written, state$object, input, kase, table, table$expectations[[kase$expect]])
+        failures <- c(failures, checked$failures)
+        skipped <- checked$not_run
       } else {
         stop("No reader ", reader, " is run by this driver.", call. = FALSE)
       }

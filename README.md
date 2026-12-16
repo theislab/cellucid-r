@@ -191,11 +191,15 @@ once:
 claude mcp add cellucid -- Rscript -e "cellucid::cellucid_mcp()"
 ```
 
-It drives the newest viewer open on this computer (`cellucid_view()` or
-`cellucid_serve()` in R, `show_anndata()` in Python); `viewer =` names one,
-and `open = "data.zarr"` serves a file in a viewer of its own. A notebook
-widget's viewer (IRkernel) has no server and is not reached;
-`CELLUCID_AGENTS=off` publishes no viewer to agents at all. A dataset's
+Agent access is off until then: the server's first start makes the agents
+folder in your user cache, and only from then on does a viewer publish itself
+there (until then no viewer writes anything for agents; delete the folder to
+turn access off). It drives the newest viewer open on this computer
+(`cellucid_view()` or `cellucid_serve()` in R, `show_anndata()` in Python);
+`viewer =` names one, and `open = "data.zarr"` serves a file in a viewer of
+its own. A viewer opened before the server first ran is reached once opened
+again. A notebook widget's viewer (IRkernel) has no server and is not
+reached. A dataset's
 "Agents see names and summaries only" switch, set in the viewer, applies to
 these agents too. See `?cellucid_mcp`.
 

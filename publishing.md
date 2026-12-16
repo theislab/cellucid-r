@@ -178,6 +178,21 @@ CRAN is the main R package repository. Once accepted, users can install with jus
 
 **The CI already checks most of this** — if GitHub Actions is green, you're likely ready.
 
+**Nothing may be written in your home folder.** CRAN archived 0.9.7 because
+its check created `~/.cache/cellucid` (CRAN Repository Policy: a package
+writes nothing in the user's home filespace without the user's consent).
+`tests/testthat/test-user-filespace.R` guards the examples and vignettes
+(CI runs it on every system); before submitting, also run the whole build and
+check with an empty home folder and confirm it stays empty:
+
+```sh
+mkdir -p /tmp/cran-home /tmp/cran-check && cd /tmp/cran-check
+CLEAN="env -u XDG_CACHE_HOME -u XDG_DATA_HOME -u XDG_CONFIG_HOME -u R_USER_CACHE_DIR -u R_USER_DATA_DIR -u R_USER_CONFIG_DIR -u CELLUCID_AGENTS_DIR HOME=/tmp/cran-home R_LIBS=$(Rscript -e 'cat(.libPaths(), sep = ":")')"
+$CLEAN R CMD build /path/to/cellucid-r
+$CLEAN R CMD check --as-cran cellucid_*.tar.gz
+find /tmp/cran-home -mindepth 1   # prints nothing
+```
+
 ### How to Submit
 
 Publishing the GitHub release submits the package: the "Publish to CRAN"
@@ -245,7 +260,8 @@ Don't panic — most first submissions get feedback.
    `.github/r-universe/packages.json` from this repository, the registry entry
    for `cellucid` (its GitHub repository and the `main` branch). r-universe
    installs the Bioconductor packages in `Suggests` (SingleCellExperiment,
-   SummarizedExperiment, S4Vectors, DelayedArray) itself.
+   SummarizedExperiment, S4Vectors, DelayedArray, anndataR, Rarr, rhdf5)
+   itself.
 
 3. **Install the r-universe GitHub App**:
    - Go to: https://github.com/apps/r-universe/installations/new

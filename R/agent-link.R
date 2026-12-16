@@ -17,12 +17,16 @@
 #   itself, or a viewer of the R session running cellucid_mcp()): the
 #   viewer's port sends the commands on its channel and hands each answer to
 #   whoever waits for it;
-# - in another process (an R session, a notebook, a Python script): every
-#   viewer with an HTTP server is published to agents on this computer. An R
-#   viewer's own server (httpuv) answers its endpoint, a route beside its
-#   data routes, and its record goes into the agents folder (.agents_dir()):
-#   where the endpoint is and the secret token it takes, readable by this
-#   user only. A notebook widget's viewer (IRkernel, viewer-widget.R) has no
+# - in another process (an R session, a notebook, a Python script): once
+#   the person has turned agent access on, every viewer with an HTTP server
+#   is published to agents on this computer. Agent access is on while the
+#   agents folder (.agents_dir()) exists: the local agent server
+#   (cellucid_mcp(), cellucid-python's cellucid mcp) makes it when it
+#   starts, and a viewer never does, so nothing is written to the person's
+#   files until they connect an agent app. An R viewer's own server (httpuv)
+#   answers its endpoint, a route beside its data routes, and its record
+#   goes into the agents folder: where the endpoint is and the secret token
+#   it takes, readable by this user only. A notebook widget's viewer (IRkernel, viewer-widget.R) has no
 #   server and is not published: an agent reaches it only through a viewer
 #   with one. A viewer bound to one non-loopback interface is not published
 #   either: the endpoint answers loopback peers only, and such a server has
@@ -94,15 +98,6 @@
   values <- list(...)
   for (key in names(values)) template <- sub(paste0("{", key, "}"), values[[key]], template, fixed = TRUE)
   template
-}
-
-# CELLUCID_AGENTS=off (or 0, false, no; any case) publishes no viewer to
-# agents on this computer.
-.agent_opt_out_variable <- "CELLUCID_AGENTS"
-.agent_opt_out_values <- c("off", "0", "false", "no")
-
-.agents_disabled <- function() {
-  tolower(trimws(Sys.getenv(.agent_opt_out_variable))) %in% .agent_opt_out_values
 }
 
 # This computer's name, as records carry it (cellucid-python's
@@ -405,7 +400,9 @@
 # R made when it started.
 .agent_process_uid <- function() file.info(tempdir(), extra_cols = TRUE)$uid
 
-# The agents folder, made (0700) when missing, and checked.
+# Turn agent access on (cellucid_mcp(), when it starts): the agents folder,
+# made (0700) when missing, and checked. Only the local agent server makes
+# it; a viewer publishes into it only once it exists (.agent_publish()).
 .agents_private_folder <- function() {
   folder <- .agents_dir()
   if (!dir.exists(folder)) {
@@ -419,10 +416,11 @@
   folder
 }
 
-# Write one record atomically (a temporary file in the folder, made 0600 by
-# the umask it is created under, renamed over the record).
-.agent_write_record <- function(record) {
-  folder <- .agents_private_folder()
+# Write one record atomically into the agents folder, which exists (a
+# temporary file in the folder, made 0600 by the umask it is created under,
+# renamed over the record).
+.agent_write_record <- function(folder, record) {
+  .agents_require_private(folder)
   target <- file.path(folder, paste0(record$viewer, ".json"))
   temporary <- tempfile(".", tmpdir = folder, fileext = ".tmp")
   mask <- Sys.umask("077")
@@ -525,20 +523,24 @@
 }
 
 # Publish a viewer to agents on this computer (.start_viewer(), for a viewer
-# with a server): its record in the agents folder; its commands and events
-# answer on its own server. CELLUCID_AGENTS=off publishes nothing. A folder
-# that cannot be written, or that is not this user's alone, leaves the
-# viewer unpublished, said in a warning (as cellucid-python logs it): the
-# viewer works on, and cellucid_mcp(open =) still reaches its own.
+# with a server) when agent access is on: its record in the agents folder;
+# its commands and events answer on its own server. While the folder does not
+# exist (no local agent server has run), nothing is published and nothing is
+# written: the viewer never makes the folder. A folder that cannot be
+# written, that is not this user's alone, or that CELLUCID_AGENTS_DIR names
+# relatively leaves the viewer unpublished, said in a warning (as
+# cellucid-python logs it): the viewer works on, and cellucid_mcp(open =)
+# still reaches its own.
 .agent_publish <- function(viewer) {
   port <- .agent_port(viewer)
-  if (.agents_disabled()) {
-    port$unpublished <- paste0(.agent_opt_out_variable, " turns publication off")
-    return(invisible(NULL))
-  }
   authority <- .agent_endpoint_authority(viewer)
   if (is.null(authority)) {
     port$unpublished <- "it listens on no loopback address"
+    return(invisible(NULL))
+  }
+  folder <- tryCatch(.agents_dir(), error = function(error) error)
+  if (!inherits(folder, "error") && !dir.exists(folder)) {
+    port$unpublished <- "agent access is off: no local agent server has made the agents folder"
     return(invisible(NULL))
   }
   published <- new.env(parent = emptyenv())
@@ -548,9 +550,9 @@
   published$stopped <- NULL
   published$record_path <- NULL
   published$endpoint <- paste0("http://", authority, "/", .agent_route, "/", viewer$viewer_id)
-  failure <- tryCatch({
+  failure <- if (inherits(folder, "error")) conditionMessage(folder) else tryCatch({
     description <- .agent_port_describe(viewer)
-    published$record_path <- .agent_write_record(list(
+    published$record_path <- .agent_write_record(folder, list(
       dataset = description$dataset,
       endpoint = published$endpoint,
       host = .agent_this_host(),

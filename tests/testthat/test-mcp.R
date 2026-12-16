@@ -23,12 +23,15 @@ package_file <- function(name) system.file(name, package = "cellucid")
 
 empty_object <- function() structure(list(), names = character())
 
-# A fresh agents folder for the calling test, the previous one back after it.
-local_agents_dir <- function(env = parent.frame()) {
+# A fresh agents folder for the calling test, the previous one back after it;
+# agent access on (the folder made, as cellucid_mcp() makes it when it
+# starts) unless `on` is FALSE.
+local_agents_dir <- function(env = parent.frame(), on = TRUE) {
   folder <- normalizePath(tempfile("cellucid-agents-"), winslash = "/", mustWork = FALSE)
   previous <- Sys.getenv("CELLUCID_AGENTS_DIR")
   Sys.setenv(CELLUCID_AGENTS_DIR = folder)
   do.call(base::on.exit, list(bquote(Sys.setenv(CELLUCID_AGENTS_DIR = .(previous))), TRUE, FALSE), envir = env)
+  if (on) cellucid:::.agents_private_folder()
   folder
 }
 
@@ -304,8 +307,6 @@ test_that("the shared local agents fixture is this package's behavior", {
   expect_identical(sentences$notTaken, cellucid:::.agent_not_taken)
   expect_identical(sentences$stopped, cellucid:::.agent_stopped)
   expect_identical(sentences$folderUnsafe, cellucid:::.agent_folder_unsafe)
-  expect_identical(fixture$optOut$variable, cellucid:::.agent_opt_out_variable)
-  expect_identical(as.character(unlist(fixture$optOut$values)), cellucid:::.agent_opt_out_values)
   expect_identical(fixture$endpoint$statuses$badLength, 400L)
   session <- cellucid:::.mcp_session(discover = list)
   expect_match(session$connection_id, fixture$server$connectionIdPattern)
@@ -500,7 +501,7 @@ test_that("a refused agent command reaches its caller, never a hook or a warning
 })
 
 test_that("records are read only when whole, of this computer, and on its loopback", {
-  folder <- local_agents_dir()
+  folder <- local_agents_dir(on = FALSE)
   dir.create(folder, recursive = TRUE, mode = "0700")
   host <- Sys.info()[["nodename"]]
   # A process id no system gives (2^31 - 2): a process that ended.
@@ -542,7 +543,7 @@ test_that("records are read only when whole, of this computer, and on its loopba
 
 test_that("an agents folder others may write in is refused, said to the agent and on publication", {
   skip_on_os("windows")
-  folder <- local_agents_dir()
+  folder <- local_agents_dir(on = FALSE)
   dir.create(folder, recursive = TRUE)
   Sys.chmod(folder, "0777", use_umask = FALSE)
   sentence <- sub("{why}", "others may write in it", sub("{folder}", folder, cellucid:::.agent_folder_unsafe, fixed = TRUE), fixed = TRUE)
@@ -559,7 +560,7 @@ test_that("an agents folder others may write in is refused, said to the agent an
 
 test_that("the agents folder's owner is this process's user id, not a user name", {
   skip_on_os("windows")
-  folder <- local_agents_dir()
+  folder <- local_agents_dir(on = FALSE)
   dir.create(folder, recursive = TRUE, mode = "0700")
   # The process's own uid owns the folder it made, whatever name (if any) it has.
   expect_identical(cellucid:::.agent_process_uid(), file.info(folder, extra_cols = TRUE)$uid)
@@ -570,20 +571,25 @@ test_that("the agents folder's owner is this process's user id, not a user name"
   expect_error(cellucid:::.agent_discover(), sentence, fixed = TRUE, class = "cellucid_agents_folder")
 })
 
-test_that("CELLUCID_AGENTS=off publishes nothing", {
-  folder <- local_agents_dir()
-  previous <- Sys.getenv("CELLUCID_AGENTS")
-  on.exit(Sys.setenv(CELLUCID_AGENTS = previous), add = TRUE)
-  for (value in c(" Off ", "0", "FALSE", "no")) {
-    Sys.setenv(CELLUCID_AGENTS = value)
-    expect_true(cellucid:::.agents_disabled(), info = value)
-  }
-  Sys.setenv(CELLUCID_AGENTS = "off")
-  viewer <- agents_viewer()
-  expect_null(cellucid:::.agent_port(viewer)$published)
+test_that("a viewer publishes nothing and writes nothing until the server turns agent access on", {
+  folder <- local_agents_dir(on = FALSE)
+  # No agents folder: the viewer is served, unpublished, and makes no folder.
+  expect_no_warning(before <- agents_viewer())
+  expect_null(cellucid:::.agent_port(before)$published)
   expect_false(dir.exists(folder))
-  Sys.setenv(CELLUCID_AGENTS = "on")
-  expect_false(cellucid:::.agents_disabled())
+  expect_identical(cellucid:::.agent_discover(), list())
+  # The server's start makes the folder, readable by this user only; a viewer
+  # opened from then on is published into it.
+  expect_identical(cellucid:::.agents_private_folder(), folder)
+  if (.Platform$OS.type != "windows") expect_identical(as.character(file.info(folder)$mode), "700")
+  after <- agents_viewer()
+  expect_identical(vapply(cellucid:::.agent_discover(), `[[`, "", "viewer"), after$viewer_id)
+  # Removing the folder turns it off again for the viewers opened after.
+  cellucid_stop(after)
+  unlink(folder, recursive = TRUE)
+  again <- agents_viewer()
+  expect_null(cellucid:::.agent_port(again)$published)
+  expect_false(dir.exists(folder))
 })
 
 test_that("a page that goes fails the calls it held with the page-gone sentence", {
@@ -797,17 +803,24 @@ test_that("the session chooses the newest viewer whose page is open and names it
 
 # The R expression a child R runs to serve cellucid_mcp(): the package as the
 # suite loaded it (the source tree under test_local(), the installed package
-# under R CMD check).
+# under R CMD check). A path the child needs is passed as data, in its
+# environment (mcp_paths()), never written into the expression: a Windows
+# path's backslashes and a name in the native encoding stay what they are.
 mcp_expression <- function(arguments = "") {
   path <- getNamespaceInfo("cellucid", "path")
   if (file.exists(file.path(path, "R", "mcp.R"))) {
     # The source tree is loaded by pkgload (test_local(), load_all()), which the child loads it with too.
     if (!isNamespaceLoaded("pkgload")) testthat::skip("the source tree is loaded without pkgload")
-    return(sprintf("pkgload::load_all(%s, quiet = TRUE, helpers = FALSE, export_all = FALSE); cellucid::cellucid_mcp(%s)",
-                   deparse(path), arguments))
+    return(sprintf(paste0("pkgload::load_all(Sys.getenv('CELLUCID_TEST_TREE'), quiet = TRUE, helpers = FALSE, export_all = FALSE); ",
+                          "cellucid::cellucid_mcp(%s)"), arguments))
   }
   sprintf("cellucid::cellucid_mcp(%s)", arguments)
 }
+
+# The environment that carries mcp_expression()'s source tree to the child; a
+# path an argument names goes in mcp_client()'s `env`, read by
+# Sys.getenv('CELLUCID_TEST_<NAME>') in the arguments.
+mcp_paths <- function() c(CELLUCID_TEST_TREE = getNamespaceInfo("cellucid", "path"))
 
 # An MCP client app: JSON-RPC 2.0 over a child process's stdin and stdout.
 # Every wait ends on what it waits for or on the server ending (mcp_next()
@@ -824,7 +837,7 @@ mcp_client <- function(command = file.path(R.home("bin"), "Rscript"), args = c("
   # R 4.2: a code page), so its output is not read in the session's encoding.
   client$process <- processx::process$new(
     command, args, stdin = "|", stdout = "|", stderr = "|", encoding = "UTF-8",
-    env = c("current", R_LIBS = paste(.libPaths(), collapse = .Platform$path.sep), env)
+    env = c("current", R_LIBS = paste(.libPaths(), collapse = .Platform$path.sep), mcp_paths(), env)
   )
   client$held <- list()
   client$stderr <- character()
@@ -914,13 +927,16 @@ expect_clean_streams <- function(client) {
   expect_false(any(startsWith(client$stderr, "{\"jsonrpc\"")))
 }
 
-test_that("the server without a viewer lists the generated tools and says what is missing", {
+test_that("the server without a viewer turns agent access on, lists the generated tools and says what is missing", {
   testthat::skip_on_cran()
-  local_agents_dir()
+  folder <- local_agents_dir(on = FALSE)
   client <- mcp_client()
   on.exit(if (client$process$is_alive()) client$process$kill(), add = TRUE)
   document <- cellucid:::.mcp_tools_document()
   answer <- mcp_initialize(client)$result
+  # Its start made the agents folder, readable by this user only.
+  expect_true(dir.exists(folder))
+  if (.Platform$OS.type != "windows") expect_identical(as.character(file.info(folder)$mode), "700")
   expect_identical(answer$protocolVersion, "2025-06-18")
   expect_identical(answer$serverInfo[c("name", "title")], list(name = "cellucid", title = "Cellucid"))
   expect_identical(answer$serverInfo$version, as.character(utils::packageVersion("cellucid")))
@@ -1211,9 +1227,10 @@ test_that("open serves a file in the server's own viewer, and stops it when the 
   store <- file.path(tempfile("cellucid-mcp-open-"), "agents.zarr")
   suppressMessages(cellucid_prepare(store, "zarr", embeddings = list(X_umap = matrix(c(0, 0, 1, 1), 2, 2, byrow = TRUE)),
                                     dataset_id = "opened", dataset_name = "Opened"))
-  arguments <- sprintf("open = %s, port = 0L, browser = FALSE, web_source_url = NULL, web_cache_dir = %s",
-                       deparse(store), deparse(viewer_fixture_web_cache()))
-  client <- mcp_client(args = c("--vanilla", "-e", mcp_expression(arguments)))
+  arguments <- paste("open = Sys.getenv('CELLUCID_TEST_OPEN'), port = 0L, browser = FALSE, web_source_url = NULL,",
+                     "web_cache_dir = Sys.getenv('CELLUCID_TEST_WEB_CACHE')")
+  client <- mcp_client(args = c("--vanilla", "-e", mcp_expression(arguments)),
+                       env = c(CELLUCID_TEST_OPEN = store, CELLUCID_TEST_WEB_CACHE = viewer_fixture_web_cache()))
   on.exit(if (client$process$is_alive()) client$process$kill(), add = TRUE)
   mcp_initialize(client)
   # The viewer's start, its package code and the web app's copy included:

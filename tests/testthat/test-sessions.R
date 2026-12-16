@@ -2608,7 +2608,8 @@ mudata_sce <- function() {
   object
 }
 
-# ... and as a Seurat object of two assays, adt over the cells it measured.
+# ... and as a Seurat object of two assays, adt over the cells it measured:
+# an assay over some of the cells is an Assay5, which SeuratObject 4 does not have.
 mudata_seurat <- function() {
   dataset <- mudata_expected()$dataset
   cells <- unlist(dataset$obs_names)
@@ -2631,6 +2632,7 @@ mudata_seurat <- function() {
 test_that("a modality's results go where R keeps a modality's: its cell columns named after it, its genes' columns in its feature metadata", {
   skip_without_sce()
   skip_without_seurat()
+  skip_if(!seurat_v5(), "SeuratObject 5 is not installed (the adt assay covers some of the cells, an Assay5)")
   expected <- mudata_expected()
   session <- cellucid_read_session(mudata_path(".cellucid-session"))
   expect_identical(session$sha256, expected$sha256)
@@ -2694,6 +2696,7 @@ test_that("a modality's results go where R keeps a modality's: its cell columns 
 test_that("a modality's graph of groups is held to the modality's own column, as the browser's copy and Python plan it", {
   skip_without_sce()
   skip_without_seurat()
+  skip_if(!seurat_v5(), "SeuratObject 5 is not installed (the adt assay covers some of the cells, an Assay5)")
   expected <- mudata_expected()
   session <- cellucid_read_session(mudata_path(".cellucid-session"))
   expect_true(length(expected$apply$follows) > 0L)
@@ -2983,9 +2986,9 @@ test_that("a computed column is renamed and relabeled as the object's own", {
 })
 
 test_that("an object with no place for an embedding or a graph says so, and takes the rest", {
+  skip_without_sce()
   path <- computed_session(list(mounted(strrep("a", 64L), list(computed_labels, computed_embedding, computed_graph, computed_record))))
   frame <- as.data.frame(SummarizedExperiment::colData(tiny_sce()))
-  skip_without_sce()
   plain <- SummarizedExperiment::SummarizedExperiment(
     assays = list(logcounts = SummarizedExperiment::assay(tiny_sce(), "logcounts")), colData = SummarizedExperiment::colData(tiny_sce())
   )

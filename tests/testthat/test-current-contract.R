@@ -144,7 +144,7 @@ release_workflow <- function() {
        on = if (is.null(workflow[["on"]])) workflow[["TRUE"]] else workflow[["on"]])
 }
 
-test_that("the release workflow runs on a published release only, and checks before it attaches and submits", {
+test_that("the release workflow runs on a published release only, and refuses a check with warnings before it attaches and submits", {
   skip_if_not(cellucid_is_source_checkout(), "the workflows are in the checkout only")
   skip_if_not_installed("yaml")
   release <- release_workflow()
@@ -163,7 +163,7 @@ test_that("the release workflow runs on a published release only, and checks bef
   attach <- position(startsWith(release$uses, "softprops/action-gh-release@"))
   refuse <- position(grepl("00check.log", release$runs, fixed = TRUE))
   submit <- position(grepl("upload_cran", release$runs, fixed = TRUE))
-  expect_true(all(diff(c(verify, build, check, attach, refuse, submit)) > 0L))
+  expect_true(all(diff(c(verify, build, check, refuse, attach, submit)) > 0L))
 
   # Every step output a step reads is written by the step it names.
   text <- paste(unlist(release$steps), collapse = "\n")
