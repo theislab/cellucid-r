@@ -5,10 +5,11 @@
 \alias{cellucid_stored_list}
 \title{List what this browser keeps}
 \usage{
-cellucid_stored_list(viewer)
+cellucid_stored_list(viewer, ...)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
+\item{...}{Nothing: the action takes no other argument.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.

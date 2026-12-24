@@ -5,17 +5,18 @@
 \alias{cellucid_display_reset}
 \title{Reset the camera and display}
 \usage{
-cellucid_display_reset(viewer)
+cellucid_display_reset(viewer, ...)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
+\item{...}{Nothing: the action takes no other argument.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
 \code{\link{cellucid_action_result}(request)} returns its outcome (what it did, as names, counts and ids), or \code{NULL} when it had nothing to report; \code{request$step} is the history step it made.
 }
 \description{
-The Reset camera button: the selected view's camera, its dimension's navigation mode, the background, the render mode and the smoke resolutions back to their defaults.
+The selected view's camera back as \code{camera.reset} puts it, its dimension's navigation mode, and the point size, background, lighting, render mode and smoke back to what the dataset opened with.
 }
 \details{
 The viewer's action \code{display.reset} (Camera). It changes what the viewer shows: one step of the viewer's history, labeled as R's, undone like any other. The state it can change: \code{camera}, \code{settings}.

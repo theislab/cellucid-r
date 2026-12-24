@@ -99,14 +99,16 @@
   if (inherits(values, "integer64")) {
     # R holds no 64-bit integer: the values are written as the viewer reads
     # integers past 2^53, identifiers, as text.
-    .abort(
+    .argument_refused(
+      "argument-column-type",
       label, " is a bit64 integer64 column, which R cannot write as 64-bit ",
       "integers. Write identifiers as text with as.character() (the viewer reads ",
       "integers past 2^53 as text), or counts within 2^53 with as.numeric()."
     )
   }
   if (is.object(values) || !is.null(dim(values)) || is.list(values)) {
-    .abort(
+    .argument_refused(
+      "argument-column-type",
       label, " is a ", class(values)[[1L]], " column, which has no AnnData ",
       "encoding Cellucid writes. Convert it first, for example with ",
       "as.character() or as.numeric()."
@@ -146,19 +148,11 @@
     return(invisible(NULL))
   }
   if (is.double(values)) {
-    infinite <- which(is.infinite(values))
-    if (length(infinite) > 0L) {
-      .abort(
-        label, " holds ", .format_count(length(infinite)), " infinite ",
-        .plural(length(infinite), "value", "values"), " (first at row ",
-        infinite[[1L]], "). A color scale has no position for an infinity; ",
-        "replace it with NA, which is written as a missing value."
-      )
-    }
     .ad_numeric_array(store, path, values, "<f8", target)
     return(invisible(NULL))
   }
-  .abort(
+  .argument_refused(
+    "argument-column-type",
     label, " is of type ", typeof(values), ", which has no AnnData encoding ",
     "Cellucid writes. Convert it first, for example with as.character() or ",
     "as.numeric()."
@@ -203,15 +197,15 @@
 # .sparse_index_dtype() says -- the rules cellucid-python writes by. `values`
 # are stored in
 # `dtype`. A `sliced` matrix -- the expression matrix, which the viewer reads
-# one gene's range at a time -- chunks its data and indices in 2^14 values
+# one gene's range at a time -- chunks its data and indices in 2^16 values
 # when written, 2^18 when served (.sliced_chunk_elements()); any other (the
-# neighbor graph, read whole) in 2^18.
+# neighbor graph, read whole) in 2^18. `says`: attributes beside its encoding.
 .ad_sparse <- function(store, path, format, shape, pointers, indices, values,
-                       dtype = "<f4", sliced = FALSE) {
+                       dtype = "<f4", sliced = FALSE, says = NULL) {
   pointer_dtype <- if (.value_length(values) >= 2147483648) "<i8" else "<i4"
   index_dtype <- .sparse_index_dtype(format, shape)
   target <- if (sliced) .sliced_chunk_elements(store) else .chunk_elements_whole
-  .zarr_group(store, path, .encoding(format, "0.1.0", shape = I(as.numeric(shape))))
+  .zarr_group(store, path, c(.encoding(format, "0.1.0", shape = I(as.numeric(shape))), says))
   # The expression values (sliced) are not shuffled (zarr-store.R).
   .zarr_vector(store, .zarr_key(path, "data"), values, dtype, target = target, shuffle = !sliced)
   .zarr_vector(store, .zarr_key(path, "indices"), indices, index_dtype, target = target)
@@ -221,8 +215,8 @@
 # A dense floating matrix with one cell per row, float32 unless `dtype` says
 # otherwise. An embedding is read whole, so a chunk holds every column of a
 # block of rows; dense expression is read one gene at a time, so a chunk
-# holds a tall strip of few columns.
-.ad_dense <- function(store, path, matrix, gene_major = FALSE, dtype = "<f4") {
+# holds a tall strip of few columns. `says`: attributes beside its encoding.
+.ad_dense <- function(store, path, matrix, gene_major = FALSE, dtype = "<f4", says = NULL) {
   shape <- .value_dim(matrix)
   n_rows <- shape[[1L]]
   n_cols <- shape[[2L]]
@@ -234,7 +228,7 @@
     chunk_rows <- .chunk_length(n_rows, floor(.chunk_elements_cell / chunk_cols))
   }
   # Dense expression values are not shuffled (zarr-store.R).
-  .zarr_matrix(store, path, matrix, dtype, chunk_rows, chunk_cols, .encoding("array", "0.2.0"),
+  .zarr_matrix(store, path, matrix, dtype, chunk_rows, chunk_cols, c(.encoding("array", "0.2.0"), says),
     shuffle = !gene_major
   )
 }
@@ -264,6 +258,8 @@
 .uns_numbers <- function(value) .uns_leaf("numbers", value)
 # One float32 per cell (the stored outlier quantiles), chunked as obs is.
 .uns_cell_floats32 <- function(value) .uns_leaf("cellFloats32", value)
+# An image of a tissue section, an array of raw bytes (R/tissue-images.R).
+.uns_image <- function(value) .uns_leaf("image", value)
 
 .ad_uns_value <- function(store, path, value) {
   if (!inherits(value, "cellucid_uns_leaf")) {
@@ -282,7 +278,8 @@
     strings = .ad_string_array(store, path, value$value),
     integers = .ad_numeric_array(store, path, value$value, "<i8"),
     numbers = .ad_numeric_array(store, path, value$value, "<f8"),
-    cellFloats32 = .ad_numeric_array(store, path, value$value, "<f4", .chunk_elements_cell)
+    cellFloats32 = .ad_numeric_array(store, path, value$value, "<f4", .chunk_elements_cell),
+    image = .ad_image(store, path, value$value)
   )
   invisible(NULL)
 }

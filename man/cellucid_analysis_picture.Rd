@@ -7,31 +7,35 @@
 \usage{
 cellucid_analysis_picture(
   viewer,
+  ...,
   analysis,
   diagnostic,
   height = 600,
   in_,
   pick,
   result,
-  width = 800
+  width = 800,
+  save_to = NULL
 )
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
-\item{analysis}{The analysis: markers (marker genes), differential (differential expression), dotplot, signature (gene signature), composition, quick, detailed, correlation. One of \code{"markers"}, \code{"differential"}, \code{"dotplot"}, \code{"signature"}, \code{"composition"}, \code{"quick"}, \code{"detailed"}, \code{"correlation"}. Left out unless given (the viewer then chooses as its own control does).}
+\item{...}{Nothing: the arguments after it are given by name.}
+\item{analysis}{The analysis: markers (marker genes), differential (differential expression), enrichment, compare (compare results), dotplot (dot plot), signature (gene signature), samples, composition, clones, communication, genome-heatmap (genome heatmap), quick, detailed, correlation. One of \code{"markers"}, \code{"differential"}, \code{"enrichment"}, \code{"compare"}, \code{"dotplot"}, \code{"signature"}, \code{"samples"}, \code{"composition"}, \code{"clones"}, \code{"communication"}, \code{"genome-heatmap"}, \code{"quick"}, \code{"detailed"}, \code{"correlation"}. Left out unless given (the viewer then chooses as its own control does).}
 \item{diagnostic}{With result: the diagnostic, by its id as compute_result lists them; the first when left out. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
 \item{height}{The picture's height in pixels. A whole number (at least 100, at most 20000). Default \code{600}, the viewer's own.}
 \item{in_}{With analysis: where it is, the panel (when left out) or a window by its number. Either exactly \code{"panel"} (The Analysis panel); or a whole number (at least 1) (A floating analysis window, by its number (1 is the first open)). Left out unless given (the viewer then chooses as its own control does). Sent as the parameter \code{in}.}
 \item{pick}{With result: what to choose above the diagnostic's plot (a metric, a group, a lineage), each by the key and value its picks offer; the plot's own choice for any left out. A vector or list of a named list (each once). Left out unless given (the viewer then chooses as its own control does).}
 \item{result}{A computed result whose diagnostic is meant, by an element it wrote as slot/key (as compute_result names it). Text. Left out unless given (the viewer then chooses as its own control does).}
 \item{width}{The picture's width in pixels. A whole number (at least 100, at most 20000). Default \code{800}, the viewer's own.}
+\item{save_to}{Where to write the picture, a PNG, on this computer: the path of a file (a file there is replaced, its folders are made), or of a folder, for the file under its own name, numbered where that is taken. The outcome's \code{saved} is then its path, in place of \code{png}. Left out, the outcome holds the picture.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
 \code{\link{cellucid_action_result}(request)} returns what it read: a list of \code{height} (The image's height in pixels), \code{marks} (What one mark of the plot stands for: a single cell (a point, a box's whisker end) or a summary of a group or a gene), \code{notes} (The size it was drawn at, why its result is out of date, what the diagnostic says of itself, the other picks it offers), \code{of}, \code{png} (The image, base64-encoded PNG bytes (an agent receives it as an image)), \code{stale} (The result drawn is out of date (the notes say why)), \code{title} (The plot's own title: the analysis's, or the diagnostic's), \code{width} (The image's width in pixels). Cells in it are original positions (0-based rows of the dataset's obs).
 }
 \description{
-A PNG of a plot, drawn from what it shows whether or not its window is open: an analysis's plot as its window or the panel draws it (analysis, in), or a computed result's diagnostic as its Computed details draw it (result, diagnostic, pick). Returned as base64; nothing is downloaded. Its numbers: analysis_result, compute_result.
+A PNG of a plot, drawn from what it shows whether or not its window is open: an analysis's plot as its window or the panel draws it (analysis, in), or a computed result's diagnostic as its Computed details draw it (result, diagnostic, pick). Returned as base64; nothing is downloaded. Its numbers: analysis_result, compute_result. A histogram or a violin, box, density or pie plot of a field or a gene: choose it with analysis_detailed_set first.
 }
 \details{
 The viewer's action \code{analysis.picture} (Analysis). It reads, and changes nothing: it makes no step of the history.

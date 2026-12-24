@@ -5,10 +5,11 @@
 \alias{cellucid_analysis_close}
 \title{Close the open analysis}
 \usage{
-cellucid_analysis_close(viewer)
+cellucid_analysis_close(viewer, ...)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
+\item{...}{Nothing: the action takes no other argument.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
@@ -18,7 +19,7 @@ A \code{cellucid_action_request}, at once and invisibly: the action is sent now,
 Close the analysis open in the Analysis panel (its settings and result stay).
 }
 \details{
-The viewer's action \code{analysis.close} (Analysis). It changes the viewer's state: one step of the viewer's history, labeled as R's, undone like any other. The state it can change: \code{analysis}.
+The viewer's action \code{analysis.close} (Analysis). It changes the viewer's layout: one step of the viewer's history, labeled as R's, undone like any other. The state it can change: \code{layout}.
 }
 \seealso{
 \code{\link{cellucid_act}()} sends any action by its type, and \code{\link{cellucid_action_result}()}

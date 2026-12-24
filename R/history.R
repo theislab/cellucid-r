@@ -1,28 +1,28 @@
-# A Cellucid history, read: trackers, branches, groups, steps, notes, turns and
+# A Cellucid history, read: histories, branches, groups, steps, notes, turns and
 # the journal -- the reading model cellucid-python's cellucid.history is, function
 # for function. Every record is the history model's (inst/history_model.schema.json,
 # the web app's app/history/model.js), its fields named in snake case
 # (headId is head_id), built from the field table R/history-model-generated.R
 # holds: cellucid_read_session() (R/session-file.R) builds them.
 #
-# - cellucid_trackers(session) and cellucid_tracker(session, tracker): the
-#   trackers, one by name or id;
-# - cellucid_branches(tracker), cellucid_branch(tracker, branch);
-# - cellucid_groups(tracker), cellucid_group(tracker, group): named runs of
+# - cellucid_histories(session) and cellucid_history(session, history): the
+#   histories, one by name or id;
+# - cellucid_branches(history), cellucid_branch(history, branch);
+# - cellucid_groups(history), cellucid_group(history, group): named runs of
 #   consecutive steps of one branch (each step names its group);
-# - cellucid_steps(tracker, branch = NULL): every step as a data frame (the
+# - cellucid_steps(history, branch = NULL): every step as a data frame (the
 #   same columns as Python's, in step order: ids in order, parents before
 #   children), or a branch's path from the root to its tip; a step is of a
 #   kind (root, action with its parameters' version v, outside, or squashed:
 #   no action of its own, `squashed` says why and who acted);
-# - cellucid_step(tracker, step), cellucid_step_state(), cellucid_step_diff();
+# - cellucid_step(history, step), cellucid_step_state(), cellucid_step_diff();
 # - cellucid_notes(), cellucid_turns(), cellucid_journal(), cellucid_stale();
-# - cellucid_methods() and cellucid_pseudocode(): a branch in the web app's
-#   words (app/history/exports/{methods,pseudocode}.js's rules: the abstract,
+# - cellucid_methods() and cellucid_pseudocode(): what the history shows, or
+#   a branch, in the web app's words (app/history/exports/{methods,pseudocode}.js's rules: the abstract,
 #   group headings and markers, bookmarks, squashed steps said plainly; the
 #   pseudocode from each step's stored line).
 
-# The columns of a tracker's step table and note table, in order (the same in Python).
+# The columns of a history's step table and note table, in order (the same in Python).
 .history_step_columns <- c(
   "id", "branch", "parent", "kind", "type", "v", "label", "sentence", "code", "origin", "agent", "model", "host", "turn",
   "at", "status", "stale", "bookmark", "group", "n_notes"
@@ -34,7 +34,7 @@
   cells = "Open cells", computed = "Computed data", mapping = "Data mapping", expression = "Expression values", `field-overlays` = "Fields and labels", `gene-sets` = "Gene sets",
   views = "Views", `active-field` = "Active field", filters = "Filters", colors = "Colors", visibility = "Hidden cells",
   highlights = "Highlights", camera = "Camera", `camera-path` = "Camera path", settings = "Settings",
-  analysis = "Analysis", layout = "Layout"
+  analysis = "Analysis", figure = "Figure page", layout = "Layout"
 )
 
 # --- Records ----------------------------------------------------------------------
@@ -67,77 +67,77 @@
   out
 }
 
-.require_tracker <- function(tracker) {
-  if (!inherits(tracker, "cellucid_tracker")) .abort("tracker must be what cellucid_tracker() returned.")
-  tracker
+.require_history <- function(history) {
+  if (!inherits(history, "cellucid_history")) .argument_refused("argument-session", "history must be what cellucid_history() returned.")
+  history
 }
 
-.history_reading <- function(tracker) attr(tracker, "cellucid_reading", exact = TRUE)
+.history_reading <- function(history) attr(history, "cellucid_reading", exact = TRUE)
 
-.history_steps_by_id <- function(tracker) attr(tracker, "cellucid_steps_by_id", exact = TRUE)
+.history_steps_by_id <- function(history) attr(history, "cellucid_steps_by_id", exact = TRUE)
 
-# A tracker from its record as the model's JSON (checked): its steps, branches,
+# A history from its record as the model's JSON (checked): its steps, branches,
 # groups, turns, notes and journal, what it reads its values from, and the
 # session's StaleStep records of it (`stale`, checked with it).
-.history_tracker <- function(record, reading, stale) {
-  tracker <- .history_build("Tracker", record)
+.history_build_tree <- function(record, reading, stale) {
+  history <- .history_build("History", record)
   by_id <- new.env(parent = emptyenv())
-  for (step in tracker$steps) assign(step$id, step, envir = by_id)
+  for (step in history$steps) assign(step$id, step, envir = by_id)
   read <- lapply(stale, function(entry) list(
     cause = entry$cause,
     inputs = vapply(entry$inputs, function(item) item$input, ""),
     reasons = vapply(entry$inputs, function(item) item$reason, "")
   ))
   names(read) <- vapply(stale, function(entry) entry$step, "")
-  structure(tracker, class = c("cellucid_tracker", "list"), cellucid_reading = reading, cellucid_steps_by_id = by_id,
+  structure(history, class = c("cellucid_history", "list"), cellucid_reading = reading, cellucid_steps_by_id = by_id,
             cellucid_stale = read)
 }
 
-cellucid_trackers <- function(session) {
+cellucid_histories <- function(session) {
   .require_session(session)
-  trackers <- unname(session$trackers)
+  histories <- unname(session$histories)
   data.frame(
-    id = vapply(trackers, function(item) item$id, ""),
-    name = vapply(trackers, function(item) item$name, ""),
-    active = vapply(trackers, function(item) identical(item$id, session$active_tracker), TRUE),
-    removed = vapply(trackers, function(item) !is.null(item$removed), TRUE),
-    start = vapply(trackers, function(item) item$start$kind, ""),
-    head = vapply(trackers, function(item) item$head_id, ""),
-    active_branch = vapply(trackers, function(item) item$active_branch, ""),
-    main_branch = vapply(trackers, function(item) item$main_branch, ""),
-    # Derived from the tracker's `paused` (NULL while it records): whether it records, and since when it does not.
-    recording = vapply(trackers, function(item) is.null(item$paused), TRUE),
-    paused_at = .history_time(vapply(trackers, function(item) .history_ms(item$paused$at), 0)),
-    steps = vapply(trackers, function(item) length(item$steps), 0L),
-    branches = vapply(trackers, function(item) length(item$branches), 0L),
-    groups = vapply(trackers, function(item) length(item$groups), 0L),
-    created_at = .history_time(vapply(trackers, function(item) .history_ms(item$created_at), 0)),
+    id = vapply(histories, function(item) item$id, ""),
+    name = vapply(histories, function(item) item$name, ""),
+    active = vapply(histories, function(item) identical(item$id, session$active_history), TRUE),
+    removed = vapply(histories, function(item) !is.null(item$removed), TRUE),
+    start = vapply(histories, function(item) item$start$kind, ""),
+    head = vapply(histories, function(item) item$head_id, ""),
+    active_branch = vapply(histories, function(item) item$active_branch, ""),
+    main_branch = vapply(histories, function(item) item$main_branch, ""),
+    # Derived from the history's `paused` (NULL while it records): whether it records, and since when it does not.
+    recording = vapply(histories, function(item) is.null(item$paused), TRUE),
+    paused_at = .history_time(vapply(histories, function(item) .history_ms(item$paused$at), 0)),
+    steps = vapply(histories, function(item) length(item$steps), 0L),
+    branches = vapply(histories, function(item) length(item$branches), 0L),
+    groups = vapply(histories, function(item) length(item$groups), 0L),
+    created_at = .history_time(vapply(histories, function(item) .history_ms(item$created_at), 0)),
     stringsAsFactors = FALSE
   )
 }
 
-cellucid_tracker <- function(session, tracker = NULL) {
+cellucid_history <- function(session, history = NULL) {
   .require_session(session)
-  if (is.null(tracker)) return(session$trackers[[session$active_tracker]])
-  if (!.is_json_string(tracker)) .abort("tracker must be a tracker's name or id, or NULL.")
-  found <- session$trackers[[tracker]]
+  if (is.null(history)) return(session$histories[[session$active_history]])
+  if (!.is_json_string(history)) .session_refused("session-lookup-type", "history must be a history's name or id, or NULL.")
+  found <- session$histories[[history]]
   if (!is.null(found)) return(found)
-  key <- .history_name_key(tracker)
-  live <- Filter(function(item) is.null(item$removed), session$trackers)
+  key <- .history_name_key(history)
+  live <- Filter(function(item) is.null(item$removed), session$histories)
   named <- Filter(function(item) identical(.history_name_key(item$name), key), live)
   if (length(named) == 1L) return(named[[1L]])
-  .abort(.history_no_tracker(tracker, vapply(unname(live), function(item) item$name, "")))
+  .session_refused("no-such-history", .history_no_history(history, vapply(unname(live), function(item) item$name, "")))
 }
 
-cellucid_branches <- function(tracker) {
-  .require_tracker(tracker)
-  branches <- tracker$branches
+cellucid_branches <- function(history) {
+  .require_history(history)
+  branches <- history$branches
   data.frame(
     id = vapply(branches, function(branch) branch$id, ""),
     name = vapply(branches, function(branch) branch$name, ""),
     base = vapply(branches, function(branch) branch$base %||% NA_character_, ""),
     tip = vapply(branches, function(branch) branch$tip, ""),
-    main = vapply(branches, function(branch) identical(branch$id, tracker$main_branch), TRUE),
+    main = vapply(branches, function(branch) identical(branch$id, history$main_branch), TRUE),
     locked = vapply(branches, function(branch) isTRUE(branch$locked), TRUE),
     archived = vapply(branches, function(branch) isTRUE(branch$archived), TRUE),
     n_notes = vapply(branches, function(branch) length(branch$notes), 0L),
@@ -146,33 +146,33 @@ cellucid_branches <- function(tracker) {
   )
 }
 
-cellucid_branch <- function(tracker, branch = NULL) {
-  .require_tracker(tracker)
-  if (is.null(branch)) branch <- tracker$active_branch
-  if (!.is_json_string(branch)) .abort("branch must be a branch's name or id, or NULL.")
-  found <- Filter(function(item) identical(item$id, branch), tracker$branches)
+cellucid_branch <- function(history, branch = NULL) {
+  .require_history(history)
+  if (is.null(branch)) branch <- history$active_branch
+  if (!.is_json_string(branch)) .session_refused("session-lookup-type", "branch must be a branch's name or id, or NULL.")
+  found <- Filter(function(item) identical(item$id, branch), history$branches)
   if (length(found) == 0L) {
     key <- .history_name_key(branch)
-    found <- Filter(function(item) identical(.history_name_key(item$name), key), tracker$branches)
+    found <- Filter(function(item) identical(.history_name_key(item$name), key), history$branches)
   }
-  if (length(found) == 0L) .abort(.history_no_branch(branch, vapply(tracker$branches, function(item) item$name, "")))
-  c(found[[1L]], list(main = identical(found[[1L]]$id, tracker$main_branch)))
+  if (length(found) == 0L) .session_refused("no-such-branch", .history_no_branch(branch, vapply(history$branches, function(item) item$name, "")))
+  c(found[[1L]], list(main = identical(found[[1L]]$id, history$main_branch)))
 }
 
 # The ids of a group's steps, in step order.
-.history_group_steps <- function(tracker, group_id) {
-  ids <- vapply(tracker$steps, function(step) step$id, "")
-  ids[vapply(tracker$steps, function(step) identical(step$group, group_id), TRUE)]
+.history_group_steps <- function(history, group_id) {
+  ids <- vapply(history$steps, function(step) step$id, "")
+  ids[vapply(history$steps, function(step) identical(step$group, group_id), TRUE)]
 }
 
-cellucid_groups <- function(tracker) {
-  .require_tracker(tracker)
-  groups <- tracker$groups
-  members <- lapply(groups, function(group) .history_group_steps(tracker, group$id))
+cellucid_groups <- function(history) {
+  .require_history(history)
+  groups <- history$groups
+  members <- lapply(groups, function(group) .history_group_steps(history, group$id))
   data.frame(
     id = vapply(groups, function(group) group$id, ""),
     name = vapply(groups, function(group) group$name, ""),
-    branch = vapply(members, function(ids) cellucid_step(tracker, ids[[1L]])$branch, ""),
+    branch = vapply(members, function(ids) cellucid_step(history, ids[[1L]])$branch, ""),
     first = vapply(members, function(ids) ids[[1L]], ""),
     last = vapply(members, function(ids) ids[[length(ids)]], ""),
     steps = vapply(members, length, 0L),
@@ -182,31 +182,34 @@ cellucid_groups <- function(tracker) {
   )
 }
 
-cellucid_group <- function(tracker, group) {
-  .require_tracker(tracker)
-  if (!.is_json_string(group)) .abort("group must be a group's name or id.")
-  found <- Filter(function(item) identical(item$id, group), tracker$groups)
+cellucid_group <- function(history, group) {
+  .require_history(history)
+  if (!.is_json_string(group)) .session_refused("session-lookup-type", "group must be a group's name or id.")
+  found <- Filter(function(item) identical(item$id, group), history$groups)
   if (length(found) == 0L) {
     key <- .history_name_key(group)
-    found <- Filter(function(item) identical(.history_name_key(item$name), key), tracker$groups)
+    found <- Filter(function(item) identical(.history_name_key(item$name), key), history$groups)
   }
-  if (length(found) == 0L) .abort(.history_no_group(group, vapply(tracker$groups, function(item) item$name, "")))
-  c(found[[1L]], list(steps = .history_group_steps(tracker, found[[1L]]$id)))
+  if (length(found) == 0L) .session_refused("no-such-step-group", .history_no_group(group, vapply(history$groups, function(item) item$name, "")))
+  c(found[[1L]], list(steps = .history_group_steps(history, found[[1L]]$id)))
 }
 
-cellucid_step <- function(tracker, step) {
-  .require_tracker(tracker)
-  found <- if (.is_json_string(step)) .history_steps_by_id(tracker)[[step]] else NULL
-  if (is.null(found)) .abort(.history_no_step(as.character(step)[1L], tracker$name))
+cellucid_step <- function(history, step) {
+  .require_history(history)
+  found <- if (.is_json_string(step)) .history_steps_by_id(history)[[step]] else NULL
+  if (is.null(found)) .session_refused("no-such-step", .history_no_step(as.character(step)[1L], history$name))
   found
 }
 
 # --- Paths, states, staleness ---------------------------------------------------------
 
-.history_path <- function(tracker, step) {
-  by_id <- .history_steps_by_id(tracker)
+.history_path <- function(history, step) {
+  .steps_from_root(.history_steps_by_id(history), cellucid_step(history, step))
+}
+
+# The steps from the root to `current`, among the steps `by_id` names.
+.steps_from_root <- function(by_id, current) {
   path <- list()
-  current <- cellucid_step(tracker, step)
   while (!is.null(current)) {
     path[[length(path) + 1L]] <- current
     current <- if (is.null(current$parent)) NULL else by_id[[current$parent]]
@@ -214,35 +217,35 @@ cellucid_step <- function(tracker, step) {
   rev(path)
 }
 
-.history_hashes <- function(tracker, step) {
+.history_hashes <- function(history, step) {
   hashes <- list()
-  for (item in .history_path(tracker, step)) for (domain in names(item$after)) hashes[[domain]] <- item$after[[domain]]
+  for (item in .history_path(history, step)) for (domain in names(item$after)) hashes[[domain]] <- item$after[[domain]]
   hashes
 }
 
-.history_raw_state <- function(tracker, step) {
-  reading <- .history_reading(tracker)
+.history_raw_state <- function(history, step) {
+  reading <- .history_reading(history)
   if (!reading$values_included) {
-    .abort("This session was shared as its steps only, without the values they leave behind: ",
-           "replay it in Cellucid to see its states.")
+    .session_refused("session-steps-only-state", "This session was shared as its steps only, without the values they leave behind: ",
+                     "replay it in Cellucid to see its states.")
   }
-  lapply(.history_hashes(tracker, step), reading$value)
+  lapply(.history_hashes(history, step), reading$value)
 }
 
-cellucid_step_state <- function(tracker, step) {
-  .require_tracker(tracker)
-  .history_raw_state(tracker, step)
+cellucid_step_state <- function(history, step) {
+  .require_history(history)
+  .history_raw_state(history, step)
 }
 
 # The results stale at the head, by step id, in path order: list(cause,
 # inputs, reasons) each, as the web app's history read them when it wrote the
 # file (it compares each input by the part of its value the step read, which
 # only the web app's state owners know; a reader takes it as it is).
-.history_stale <- function(tracker) attr(tracker, "cellucid_stale", exact = TRUE)
+.history_stale <- function(history) attr(history, "cellucid_stale", exact = TRUE)
 
-cellucid_stale <- function(tracker) {
-  .require_tracker(tracker)
-  stale <- .history_stale(tracker)
+cellucid_stale <- function(history) {
+  .require_history(history)
+  stale <- .history_stale(history)
   unname(lapply(names(stale), function(id) c(list(step = id), stale[[id]])))
 }
 
@@ -254,8 +257,8 @@ cellucid_stale <- function(tracker) {
 
 .history_text <- function(value) if (is.null(value)) NA_character_ else value
 
-.history_step_table <- function(tracker, steps) {
-  stale <- names(.history_stale(tracker))
+.history_step_table <- function(history, steps) {
+  stale <- names(.history_stale(history))
   data.frame(
     id = vapply(steps, function(step) step$id, ""),
     branch = vapply(steps, function(step) step$branch, ""),
@@ -281,20 +284,20 @@ cellucid_stale <- function(tracker) {
   )
 }
 
-cellucid_steps <- function(tracker, branch = NULL) {
-  .require_tracker(tracker)
-  if (is.null(branch)) return(.history_step_table(tracker, tracker$steps))
-  .history_step_table(tracker, .history_path(tracker, cellucid_branch(tracker, branch)$tip))
+cellucid_steps <- function(history, branch = NULL) {
+  .require_history(history)
+  if (is.null(branch)) return(.history_step_table(history, history$steps))
+  .history_step_table(history, .history_path(history, cellucid_branch(history, branch)$tip))
 }
 
-cellucid_notes <- function(tracker) {
-  .require_tracker(tracker)
+cellucid_notes <- function(history) {
+  .require_history(history)
   entries <- c(
-    lapply(tracker$notes, function(note) list(on = "tracker", target = tracker$id, note = note)),
-    unlist(lapply(tracker$branches, function(branch) lapply(branch$notes, function(note) list(on = "branch", target = branch$id, note = note))), recursive = FALSE),
-    unlist(lapply(tracker$groups, function(group) lapply(group$notes, function(note) list(on = "group", target = group$id, note = note))), recursive = FALSE),
-    unlist(lapply(tracker$steps, function(step) lapply(step$notes, function(note) list(on = "step", target = step$id, note = note))), recursive = FALSE),
-    unlist(lapply(tracker$turns, function(turn) lapply(turn$notes, function(note) list(on = "turn", target = turn$id, note = note))), recursive = FALSE)
+    lapply(history$notes, function(note) list(on = "history", target = history$id, note = note)),
+    unlist(lapply(history$branches, function(branch) lapply(branch$notes, function(note) list(on = "branch", target = branch$id, note = note))), recursive = FALSE),
+    unlist(lapply(history$groups, function(group) lapply(group$notes, function(note) list(on = "group", target = group$id, note = note))), recursive = FALSE),
+    unlist(lapply(history$steps, function(step) lapply(step$notes, function(note) list(on = "step", target = step$id, note = note))), recursive = FALSE),
+    unlist(lapply(history$turns, function(turn) lapply(turn$notes, function(note) list(on = "turn", target = turn$id, note = note))), recursive = FALSE)
   )
   entries <- entries[order(vapply(entries, function(entry) .history_number(entry$note$id), 0))]
   data.frame(
@@ -311,10 +314,10 @@ cellucid_notes <- function(tracker) {
   )
 }
 
-cellucid_turns <- function(tracker) {
-  .require_tracker(tracker)
-  turns <- tracker$turns
-  steps <- tracker$steps
+cellucid_turns <- function(history) {
+  .require_history(history)
+  turns <- history$turns
+  steps <- history$steps
   data.frame(
     id = vapply(turns, function(turn) turn$id, ""),
     label = vapply(turns, function(turn) turn$label, ""),
@@ -334,9 +337,9 @@ cellucid_turns <- function(tracker) {
   )
 }
 
-cellucid_journal <- function(tracker) {
-  .require_tracker(tracker)
-  entries <- tracker$journal
+cellucid_journal <- function(history) {
+  .require_history(history)
+  entries <- history$journal
   data.frame(
     id = vapply(entries, function(entry) entry$id, ""),
     op = vapply(entries, function(entry) entry$op, ""),
@@ -394,6 +397,10 @@ cellucid_journal <- function(tracker) {
   lines
 }
 
+.history_order_line <- function(field, order) {
+  paste0(field, ": ", if (is.null(order)) "categories in their default order" else "order of the categories changed")
+}
+
 .history_describe_user_field <- function(before, after) {
   if (is.null(before)) return(paste0(if (identical(after$kind, "category")) "Annotation" else "Field", " \"", after$key, "\" made"))
   if (is.null(after)) return(paste0("Field \"", before$key, "\" removed"))
@@ -401,6 +408,7 @@ cellucid_journal <- function(tracker) {
   if (!identical(before$key, after$key)) lines <- c(lines, paste0("Field \"", before$key, "\" renamed \"", after$key, "\""))
   if (!identical(before$deleted, after$deleted)) lines <- c(lines, paste0("Field \"", after$key, "\" ", if (isTRUE(after$deleted)) "deleted" else "restored"))
   if (!identical(before$purged, after$purged) && isTRUE(after$purged)) lines <- c(lines, paste0("Field \"", after$key, "\" deleted for good"))
+  if (!.history_same_value(before$order, after$order)) lines <- c(lines, .history_order_line(after$key, after$order))
   if (!.history_same_value(before$categories, after$categories)) {
     lines <- c(lines, paste0("Field \"", after$key, "\": categories changed"))
   } else if (!.history_same_value(before$codes, after$codes) || !.history_same_value(before$values, after$values)) {
@@ -428,6 +436,16 @@ cellucid_journal <- function(tracker) {
   }
   for (id in names(categories_a)) {
     if (!id %in% names(categories_b)) lines <- c(lines, paste0(categories_a[[id]]$field, ": \"", .history_label_text(categories_a[[id]]$category), "\" shown under its own name"))
+  }
+  order_ids <- function(entries) stats::setNames(as.list(entries), vapply(entries, function(entry) paste0(entry$source, ":", entry$field), ""))
+  orders_a <- order_ids(a$categoryOrders)
+  orders_b <- order_ids(b$categoryOrders)
+  for (id in unique(c(names(orders_a), names(orders_b)))) {
+    was <- orders_a[[id]]
+    listed <- orders_b[[id]]
+    if (!.history_same_value(was, listed)) {
+      lines <- c(lines, .history_order_line(if (is.null(listed)) was$field else listed$field, listed$categories))
+    }
   }
   deleted_ids <- function(entries) vapply(entries, function(entry) paste0(entry$source, ":", entry$key), "")
   deleted_a <- stats::setNames(a$deletedFields, deleted_ids(a$deletedFields))
@@ -510,12 +528,12 @@ cellucid_journal <- function(tracker) {
   if (length(lines) == 0L) paste(.history_domain_names[[domain]], "changed") else lines
 }
 
-cellucid_step_diff <- function(tracker, a, b, other = NULL) {
-  .require_tracker(tracker)
-  other <- if (is.null(other)) tracker else .require_tracker(other)
-  values_a <- .history_hashes(tracker, cellucid_step(tracker, a)$id)
+cellucid_step_diff <- function(history, a, b, other = NULL) {
+  .require_history(history)
+  other <- if (is.null(other)) history else .require_history(other)
+  values_a <- .history_hashes(history, cellucid_step(history, a)$id)
   values_b <- .history_hashes(other, cellucid_step(other, b)$id)
-  reading_a <- .history_reading(tracker)
+  reading_a <- .history_reading(history)
   reading_b <- .history_reading(other)
   rows <- list()
   for (domain in .history_domains) {
@@ -533,10 +551,10 @@ cellucid_step_diff <- function(tracker, a, b, other = NULL) {
     line = vapply(rows, function(row) row[["line"]], ""),
     stringsAsFactors = FALSE
   )
-  # The latest step both paths share, within one tracker; none across two.
+  # The latest step both paths share, within one history; none across two.
   common <- NULL
-  if (identical(tracker$id, other$id)) {
-    on_a <- vapply(.history_path(tracker, a), function(step) step$id, "")
+  if (identical(history$id, other$id)) {
+    on_a <- vapply(.history_path(history, a), function(step) step$id, "")
     on_b <- vapply(.history_path(other, b), function(step) step$id, "")
     common <- utils::tail(on_b[on_b %in% on_a], 1L)
   }
@@ -594,7 +612,7 @@ cellucid_step_diff <- function(tracker, a, b, other = NULL) {
     steps = paste(.history_count_of(squashed$count, "step"), "merged into one"),
     clear = "A fresh start from the state reached before the history was cleared",
     share = "A shared state, received without its history",
-    .abort("A squashed step is made for paused, steps, clear or share, not ", squashed$cause)
+    .session_refused("session-squash-cause", "A squashed step is made for paused, steps, clear or share, not ", squashed$cause)
   )
 }
 
@@ -609,7 +627,8 @@ cellucid_step_diff <- function(tracker, a, b, other = NULL) {
       next
     }
     if (!is.null(step$group) && is.null(by_id[[step$group]])) {
-      .abort("Step ", substring(step$id, 2L), " names the group \"", step$group, "\", which the tracker does not hold")
+      .session_refused("history-step-group",
+                       "Step ", substring(step$id, 2L), " names the group \"", step$group, "\", which the history does not hold")
     }
     runs[[last + 1L]] <- list(group = if (is.null(step$group)) NULL else by_id[[step$group]], steps = list(step))
   }
@@ -656,7 +675,8 @@ cellucid_step_diff <- function(tracker, a, b, other = NULL) {
 .history_dataset_sentence <- function(dataset) {
   name <- if (!is.null(dataset$name)) paste0("\u201c", .history_trim_end(dataset$name), "\u201d") else NULL
   size <- c(if (!is.null(dataset$cells)) .history_count_of(dataset$cells, "cell"), if (!is.null(dataset$genes)) .history_count_of(dataset$genes, "gene"))
-  facts <- paste(c(if (length(size) > 0L) paste(size, collapse = " and ")), collapse = "; ")
+  citation <- if (!is.null(dataset$citation)) .history_trim_end(dataset$citation)
+  facts <- paste(c(if (length(size) > 0L) paste(size, collapse = " and "), citation), collapse = "; ")
   subject <- if (is.null(name)) "The dataset" else paste("The dataset", name)
   how <- "was opened in full"
   open <- dataset$open_cells
@@ -725,6 +745,28 @@ cellucid_step_diff <- function(tracker, a, b, other = NULL) {
   paste0(paste(clauses[-length(clauses)], collapse = ", "), ", and ", clauses[[length(clauses)]], ".")
 }
 
+# The seed a step's random draws used (a computation's, the cells kept of a category), or NULL for a step that names none.
+.history_seed_of <- function(step) {
+  if (!identical(step$kind, "action")) return(NULL)
+  seed <- if (is.null(step$params$random_state)) step$params$seed else step$params$random_state
+  if (is.numeric(seed) && length(seed) == 1L && seed == floor(seed)) format(seed, scientific = FALSE, trim = TRUE) else NULL
+}
+
+# "The random draws of steps 2-4 used the seed 0, those of step 6 the seed 1337."; nothing when no step drew.
+.history_seed_sentence <- function(steps) {
+  seeds <- lapply(steps, .history_seed_of)
+  drew <- which(lengths(seeds) > 0L)
+  if (length(drew) == 0L) return(character())
+  used <- unlist(seeds[drew])
+  clauses <- vapply(unique(used), function(seed) {
+    numbers <- drew[used == seed]
+    first <- identical(seed, used[[1L]])
+    paste0(if (first) "The random draws" else "those", " of ", if (length(numbers) == 1L) "step" else "steps", " ", .history_number_ranges(numbers),
+           if (first) " used", " the seed ", seed)
+  }, "")
+  paste0(paste(clauses, collapse = ", "), ".")
+}
+
 .history_list_sentences <- function(steps, numbers) {
   items <- vapply(seq_along(steps), function(index) paste0("(", numbers[[index]], ") ", .history_step_item(steps[[index]])), "")
   n <- length(steps)
@@ -735,20 +777,71 @@ cellucid_step_diff <- function(tracker, a, b, other = NULL) {
   )
 }
 
+.history_method_touches <- function(step) intersect(unlist(step$touches), .history_method_domains)
+
+# Whether a step only showed the data: it touched nothing a methods section reports, or its action says it only shows (its
+# effect in the action catalog).
+.history_only_shows <- function(step) {
+  if (length(.history_method_touches(step)) == 0L) return(TRUE)
+  entry <- if (identical(step$kind, "action")) .action_catalog()[[step$type]]
+  !is.null(entry) && entry$effect %in% c("view", "layout")
+}
+
+# The steps to list, as what they came to (the web app's whatCameOf, app/history/exports/methods.js). From one step that
+# keeps a copy of the state (a kept view, a panel of a figure), or that stands for others, to the next: a run of steps after
+# which everything it changed is as it was before it came to nothing, and of two in a row that set the same thing (their
+# coalesce_key, on the same views) the later one tells it. Each entry holds a step with the values of what it, and those it
+# stands for, changed, before and after.
+.history_what_came_of <- function(steps) {
+  told <- list()
+  since <- 0L
+  for (step in steps) {
+    if (.history_only_shows(step)) {
+      if (any(c("views", "figure") %in% unlist(step$touches))) since <- length(told)
+      next
+    }
+    entry <- list(step = step, domains = .history_method_touches(step), before = unlist(step$before), after = unlist(step$after))
+    last <- if (length(told) > since) told[[length(told)]]
+    if (!is.null(last) && !is.null(step$coalesce_key) && identical(last$step$coalesce_key, step$coalesce_key) &&
+      identical(as.character(unlist(last$step$views)), as.character(unlist(step$views)))) {
+      told[[length(told)]] <- NULL
+      over <- function(under, on_top) c(on_top, under[setdiff(names(under), names(on_top))])
+      entry <- list(step = step, domains = union(last$domains, entry$domains), before = over(entry$before, last$before), after = over(last$after, entry$after))
+    }
+    told[[length(told) + 1L]] <- entry
+    if (!identical(step$kind, "action")) {
+      since <- length(told)
+      next
+    }
+    left <- found <- character()
+    back <- length(told)
+    for (index in rev(seq_len(length(told) - since) + since)) {
+      each <- told[[index]]
+      new <- setdiff(each$domains, names(left))
+      left[new] <- each$after[new]
+      found[each$domains] <- each$before[each$domains]
+      if (identical(left, found[names(left)])) back <- index - 1L
+    }
+    told <- told[seq_len(back)]
+  }
+  lapply(told, function(entry) entry$step)
+}
+
 # A branch's path of steps as methods text, as the web app writes it (app/history/exports/methods.js).
 .history_methods_paragraph <- function(steps, dataset, version, notes, groups = list()) {
   taken <- Filter(function(step) !identical(step$kind, "root"), steps)
   is_flagged <- function(step) identical(step$kind, "action") && identical(step$status, "unapplicable")
   flagged <- Filter(is_flagged, taken)
   applied <- Filter(function(step) !is_flagged(step) && length(step$touches) > 0L, taken)
-  listed <- Filter(function(step) any(unlist(step$touches) %in% .history_method_domains), applied)
-  presentation <- length(applied) - length(listed)
+  presentation <- sum(vapply(applied, .history_only_shows, TRUE))
+  listed <- .history_what_came_of(applied)
+  settled <- length(applied) - presentation - length(listed)
   opening <- c(
     paste0("Single-cell data were explored interactively in Cellucid", if (!is.null(version)) paste0(" (version ", version, ")"), "."),
     .history_dataset_sentence(dataset)
   )
   if (length(listed) == 0L) opening <- c(opening, "No recorded step changed the data, its annotation or what was computed.")
-  closing <- character()
+  closing <- .history_seed_sentence(listed)
   squashed <- which(vapply(listed, function(step) identical(step$kind, "squashed"), TRUE))
   if (length(squashed) == 1L) {
     closing <- c(closing, paste0("For step ", squashed, ", only the state it reached was kept, not the operations that led to it."))
@@ -756,8 +849,12 @@ cellucid_step_diff <- function(tracker, a, b, other = NULL) {
     closing <- c(closing, paste0("For steps ", .history_number_ranges(squashed), ", only the states they reached were kept, not the operations that led to them."))
   }
   if (presentation > 0L) {
-    closing <- c(closing, paste0(.history_count_of(presentation, "further step"), " only changed the camera, the panel layout, colors or display settings and ",
+    closing <- c(closing, paste0(.history_count_of(presentation, "further step"), " only changed what is shown (the camera, colors, panels, display settings) and ",
                                  if (presentation == 1L) "is" else "are", " not listed."))
+  }
+  if (settled > 0L) {
+    closing <- c(closing, paste0(.history_count_of(settled, "further step"), if (settled == 1L) " was" else " were", " undone or set again by a later one and ",
+                                 if (settled == 1L) "is" else "are", " not listed."))
   }
   if (length(flagged) > 0L) {
     closing <- c(closing, paste0(.history_count_of(length(flagged), "recorded step"), " no longer applied after an earlier step was removed and ",
@@ -779,11 +876,19 @@ cellucid_step_diff <- function(tracker, a, b, other = NULL) {
   paste(c(if (length(notes) > 0L) notes[[1L]]$text, paragraphs), collapse = "\n\n")
 }
 
-cellucid_methods <- function(tracker, branch = NULL) {
-  .require_tracker(tracker)
-  target <- cellucid_branch(tracker, branch %||% tracker$main_branch)
-  dataset <- .history_reading(tracker)$dataset
-  .history_methods_paragraph(.history_path(tracker, target$tip), dataset, dataset$version, tracker$notes, tracker$groups)
+# What a text covers, by the web app's rule (app/history/exports/step-text.js, branchPath): with no branch named,
+# the branch shown up to the step shown; a branch named, to its tip. `up_to` is the step it ends at, NULL at the tip.
+.history_covered <- function(history, branch) {
+  .require_history(history)
+  target <- cellucid_branch(history, branch)
+  end <- if (is.null(branch)) history$head_id else target$tip
+  list(branch = target, up_to = if (identical(end, target$tip)) NULL else end, steps = .history_as_computed(.history_path(history, end)))
+}
+
+cellucid_methods <- function(history, branch = NULL) {
+  covered <- .history_covered(history, branch)
+  dataset <- .history_reading(history)$dataset
+  .history_methods_paragraph(covered$steps, dataset, dataset$version, history$notes, history$groups)
 }
 
 .history_comment <- function(text) gsub("[[:space:]]+", " ", trimws(text))
@@ -799,13 +904,14 @@ cellucid_methods <- function(tracker, branch = NULL) {
   if (identical(origin[[1L]], "person")) step$code else paste0(step$code, "  # ", origin[[2L]])
 }
 
-# A branch's path of steps as pseudocode, by app/history/exports/pseudocode.js's rules.
-.history_pseudocode_text <- function(steps, dataset_name, version, tracker, branch, groups = list()) {
+# A branch's path of steps (to its tip, or up to a step of it) as pseudocode, by app/history/exports/pseudocode.js's rules.
+.history_pseudocode_text <- function(steps, dataset_name, version, history, branch, up_to = NULL, groups = list()) {
   taken <- Filter(function(step) !identical(step$kind, "root"), steps)
   app <- if (!is.null(version)) paste("Cellucid", version) else "Cellucid"
   lines <- c(
     paste0("# ", app, if (!is.null(dataset_name)) paste0(" \u00b7 ", .history_comment(dataset_name)) else ""),
-    paste0("# Tracker \"", .history_comment(tracker), "\", branch \"", .history_comment(branch), "\": ",
+    paste0("# History \"", .history_comment(history), "\", branch \"", .history_comment(branch), "\"",
+           if (!is.null(up_to)) paste0(" up to step ", substring(up_to, 2L)), ": ",
            .history_count_of(length(taken), "step"))
   )
   for (run in .history_group_runs(taken, groups)) {
@@ -827,15 +933,14 @@ cellucid_methods <- function(tracker, branch = NULL) {
   paste0(paste(lines, collapse = "\n"), "\n")
 }
 
-cellucid_pseudocode <- function(tracker, branch = NULL) {
-  .require_tracker(tracker)
-  target <- cellucid_branch(tracker, branch %||% tracker$main_branch)
-  dataset <- .history_reading(tracker)$dataset
-  .history_pseudocode_text(.history_path(tracker, target$tip), dataset$name, dataset$version, tracker$name, target$name, tracker$groups)
+cellucid_pseudocode <- function(history, branch = NULL) {
+  covered <- .history_covered(history, branch)
+  dataset <- .history_reading(history)$dataset
+  .history_pseudocode_text(covered$steps, dataset$name, dataset$version, history$name, covered$branch$name, covered$up_to, history$groups)
 }
 
-print.cellucid_tracker <- function(x, ...) {
-  cat("<Cellucid tracker> ", x$name, " (", x$id, ")", if (!is.null(x$removed)) " [removed]", "\n",
+print.cellucid_history <- function(x, ...) {
+  cat("<Cellucid history> ", x$name, " (", x$id, ")", if (!is.null(x$removed)) " [removed]", "\n",
       "  steps:    ", length(x$steps), ", head ", x$head_id, "\n",
       "  branches: ", paste(vapply(x$branches, function(branch) branch$name, ""), collapse = ", "),
       " (active ", x$active_branch, ", main ", x$main_branch, ")\n", sep = "")

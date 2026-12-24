@@ -5,11 +5,12 @@
 \alias{cellucid_analysis_window_copy}
 \title{Copy an analysis window}
 \usage{
-cellucid_analysis_window_copy(viewer, window)
+cellucid_analysis_window_copy(viewer, window, ...)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
 \item{window}{A floating analysis window, by its number (1 is the first open). A whole number (at least 1). Required.}
+\item{...}{Nothing: the action takes no other argument.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
@@ -19,7 +20,7 @@ A \code{cellucid_action_request}, at once and invisibly: the action is sent now,
 Open a new floating window with a window's analysis and settings.
 }
 \details{
-The viewer's action \code{analysis.window.copy} (Analysis). It changes the viewer's state: one step of the viewer's history, labeled as R's, undone like any other. The state it can change: \code{analysis}, \code{layout}.
+The viewer's action \code{analysis.window.copy} (Analysis). It changes what the viewer shows: one step of the viewer's history, labeled as R's, undone like any other. The state it can change: \code{analysis}, \code{layout}.
 }
 \seealso{
 \code{\link{cellucid_act}()} sends any action by its type, and \code{\link{cellucid_action_result}()}

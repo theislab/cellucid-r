@@ -183,12 +183,50 @@ test_that("a chunk's indices and values asked for during a layout are made by on
   expect_identical(blocks, 2L)
 })
 
-test_that("every size taken from the machine's memory starts from one rule, 8 GiB where the system does not say", {
+test_that("every size taken from memory starts from what the process may use, 8 GiB where the system does not say", {
+  local_mocked_bindings(.process_cgroups = function() character(0), .package = "cellucid")
   for (machine in list(NA_real_, 0, 16 * 2^30)) {
     local_mocked_bindings(.native_physical_memory = function() machine, .package = "cellucid")
     expected <- if (is.na(machine) || machine <= 0) 8 * 2^30 else machine
-    expect_identical(cellucid:::.machine_memory_bytes(), expected)
+    expect_identical(cellucid:::.usable_memory_bytes(), expected)
     expect_identical(cellucid:::.default_cache_bytes(), floor(expected / 64))
     expect_identical(cellucid:::.backed_group_values(8), floor(expected / 4 / 8))
   }
+
+  # A cgroup memory limit file: v2's "max" and v1's near 2^63 are no limit.
+  expect_identical(cellucid:::.cgroup_memory_limit("max"), NA_real_)
+  expect_identical(cellucid:::.cgroup_memory_limit("9223372036854771712"), NA_real_)
+  expect_identical(cellucid:::.cgroup_memory_limit("garbage"), NA_real_)
+  expect_identical(cellucid:::.cgroup_memory_limit("17179869184"), 16 * 2^30)
+  # A Slurm step's cgroup v2 tree: no limit on the task and the step, the
+  # job's limit on an ancestor; the smallest on the way up counts. And a
+  # cgroup v1 memory tree of its own.
+  root <- tempfile("cgroup-")
+  job <- "system.slice/slurmstepd.scope/job_1"
+  limits <- c(
+    stats::setNames(c(100 * 2^30, "max", 16 * 2^30, "max"),
+                    file.path(job, c("", "step_0", "step_0/user", "step_0/user/task_0"), "memory.max")),
+    "memory/slurm/memory.limit_in_bytes" = 8 * 2^30,
+    "memory/slurm/uid_1/job_2/memory.limit_in_bytes" = "9223372036854771712"
+  )
+  for (name in names(limits)) {
+    dir.create(dirname(file.path(root, name)), recursive = TRUE, showWarnings = FALSE)
+    writeLines(format(limits[[name]], scientific = FALSE), file.path(root, name))
+  }
+  on.exit(unlink(root, recursive = TRUE), add = TRUE)
+  slurm <- paste0("0::/", job, "/step_0/user/task_0")
+  expect_identical(cellucid:::.cgroup_memory_bytes(slurm, root), 16 * 2^30)
+  expect_identical(cellucid:::.cgroup_memory_bytes("9:memory:/slurm/uid_1/job_2", root), 8 * 2^30)
+  expect_identical(cellucid:::.cgroup_memory_bytes(character(0), root), NA_real_)
+  # A container whose own cgroup is the root it sees.
+  writeLines(format(2 * 2^30, scientific = FALSE), file.path(root, "memory.max"))
+  expect_identical(cellucid:::.cgroup_memory_bytes("0::/", root), 2 * 2^30)
+  expect_identical(cellucid:::.cgroup_memory_bytes("0::/../../elsewhere", root), 2 * 2^30)
+  unlink(file.path(root, "memory.max"))
+
+  # What the process may use: the smaller of physical memory and the limit.
+  local_mocked_bindings(.native_physical_memory = function() 754 * 2^30, .package = "cellucid")
+  expect_identical(cellucid:::.usable_memory_bytes(slurm, root), 16 * 2^30)
+  local_mocked_bindings(.native_physical_memory = function() 4 * 2^30, .package = "cellucid")
+  expect_identical(cellucid:::.usable_memory_bytes(slurm, root), 4 * 2^30)
 })

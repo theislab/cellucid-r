@@ -5,20 +5,21 @@
 \alias{cellucid_filter_category_visibility}
 \title{Show or hide categories}
 \usage{
-cellucid_filter_category_visibility(viewer, field, categories, visible)
+cellucid_filter_category_visibility(viewer, field, categories, visible, ...)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
-\item{field}{A categorical column of the cells by name (source "obs"). A named list. Required. \describe{\item{\code{key}}{The column name as the app shows it. Text (at least 1 character). Required.}\item{\code{source}}{Exactly \code{"obs"}. Required.}}}
+\item{field}{A categorical column of the cells by name (source "obs"). The name of a column of the cells or a named list. Required. \describe{\item{\code{key}}{The column name as the app shows it. Text (at least 1 character). Required.}\item{\code{source}}{Exactly \code{"obs"}. Required.}}}
 \item{categories}{Category labels as the legend shows them. A vector or list of text (at least 1 character) (at least 1 item, each once). Required.}
 \item{visible}{\code{TRUE} or \code{FALSE}. Required.}
+\item{...}{Nothing: the action takes no other argument.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
 \code{\link{cellucid_action_result}(request)} returns its outcome (what it did, as names, counts and ids), or \code{NULL} when it had nothing to report; \code{request$step} is the history step it made.
 }
 \description{
-Show or hide the cells of one or more categories of a categorical column.
+Show or hide the cells of one or more categories of a categorical column. The result says how many cells the view shows then (\code{shown}) and how many this hid (\code{hid}). Cells without a category stay shown, and the result says how many (\code{shown_without_category}): filter.category.missing hides them.
 }
 \details{
 The viewer's action \code{filter.category.visibility} (Filters). It changes the viewer's state: one step of the viewer's history, labeled as R's, undone like any other. The state it can change: \code{filters}.

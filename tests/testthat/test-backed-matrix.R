@@ -6,7 +6,7 @@
 
 store_path <- function(name = "data.zarr") file.path(tempfile("cellucid_backed_"), name)
 
-backed_values <- function(n_genes = 50L, n_cells = 400L, seed = 3) {
+backed_values <- function(n_genes = 50L, n_cells = 160L, seed = 3) {
   set.seed(seed)
   values <- Matrix::rsparsematrix(n_genes, n_cells, 0.2, rand.x = function(n) round(stats::runif(n, 1, 30)))
   values[, 9] <- 0
@@ -117,6 +117,17 @@ test_that("a backed assay is served byte for byte as its dgCMatrix, laid out in 
     expect_length(run$store$backed_layouts, 1L)
     cellucid:::.backed_release_layouts(run$store)
     expect_null(run$store$backed_layouts)
+    # The counts beside it are counted as the viewer opens, and placed once a chunk of them is asked for.
+    object <- backed_sce(kinds[[kind]], umap)
+    SummarizedExperiment::assay(object, "counts") <- kinds[[kind]]
+    store <- served_store_of(object)
+    expect_length(store$backed_layouts, 1L)
+    for (part in c("indices/0", "data/0")) {
+      expect_identical(cellucid:::.store_get(store, paste0("layers/counts/", part)), cellucid:::.store_get(store, paste0("X/", part)), info = kind)
+    }
+    expect_length(store$backed_layouts, 2L)
+    cellucid:::.layouts_stop(store)
+    expect_null(store$backed_layouts)
   }
 })
 
@@ -151,9 +162,9 @@ test_that("a backed matrix is never read whole: one pass to count, then one or t
   # Count, then place; the prefix counts are counted as X is placed.
   expect_identical(passes(priority_seed = NULL), 2)
   expect_identical(passes(), 2)
-  # Passes of one chunk of values (2^14): X placed once a block of positions
-  # for its values, then again for its cells, each pass over its genes' rows.
-  local_mocked_bindings(.backed_group_values = function(bytes_per_value) 16384)
+  # Passes of one chunk of values: X placed once a block of positions for its
+  # values, then again for its cells, each pass over its genes' rows.
+  local_mocked_bindings(.chunk_elements_sliced = 16384, .backed_group_values = function(bytes_per_value) 16384)
   n_blocks <- ceiling(length(values@x) / 16384)
   expect_gt(n_blocks, 1)
   expect_identical(passes(), 1 + 2 * n_blocks)
@@ -231,7 +242,37 @@ test_that("preparing a DelayedArray assay warns nothing; only the OpenMP pause w
     store_path(), "zarr", data = backed_sce(DelayedArray::DelayedArray(values), umap), dataset_id = "d", dataset_name = "D"
   )))
   expect_no_warning(.without_omp_pause_warning(warning("omp_pause_resource() failed to relinquish resources on device 0")))
-  expect_warning(.without_omp_pause_warning(warning("another warning")), "another warning")
+  passed <- expect_warning(.without_omp_pause_warning(warning("another warning")))
+  expect_identical(conditionMessage(passed), "another warning")
+})
+
+test_that("force = TRUE never replaces the store a matrix is still read from", {
+  skip_without_sce()
+  skip_if_not_installed("DelayedArray")
+  # A matrix on disk, as DelayedArray asks one of its seed: its shape, its values, and where it is.
+  here <- globalenv()
+  methods::setClass("StoredSeed", slots = c(values = "matrix", at = "character"), where = here)
+  on.exit(methods::removeClass("StoredSeed", where = here))
+  methods::setMethod("dim", "StoredSeed", function(x) dim(x@values), where = here)
+  methods::setMethod(DelayedArray::extract_array, "StoredSeed", function(x, index) DelayedArray::extract_array(x@values, index), where = here)
+  methods::setMethod(DelayedArray::path, "StoredSeed", function(object, ...) object@at, where = here)
+  values <- unname(as.matrix(backed_values(n_genes = 5L, n_cells = 12L)))
+  umap <- matrix(as.double(seq_len(24L)), 12L, 2L)
+  write <- function(path, data, ...) suppressMessages(cellucid_prepare(path, "zarr", data = data, dataset_id = "d", dataset_name = "D", ...))
+  named <- function(matrix) {
+    dimnames(matrix) <- list(paste0("g", 1:5), paste0("c", 1:12))
+    backed_sce(matrix, umap)
+  }
+  path <- store_path()
+  write(path, named(values))
+  before <- tools::md5sum(list.files(path, recursive = TRUE, all.files = TRUE, full.names = TRUE))
+  lazy <- named(DelayedArray::DelayedArray(methods::new("StoredSeed", values = values, at = file.path(path, "X"))))
+  expect_argument_refusal(write(path, lazy, force = TRUE), "argument-out-path-source")
+  expect_identical(tools::md5sum(list.files(path, recursive = TRUE, all.files = TRUE, full.names = TRUE)), before)
+  # Another store, and this one once the matrix is in memory, are written.
+  other <- write(store_path(), lazy)
+  expect_identical(write(other, lazy, force = TRUE), other)
+  expect_identical(write(path, named(values), force = TRUE), normalizePath(path, winslash = "/"))
 })
 
 test_that("a backed assay holding a value that cannot be stored is refused when it is counted", {
@@ -243,26 +284,50 @@ test_that("a backed assay holding a value that cannot be stored is refused when 
   broken[2, 3] <- NA
   broken[4, 5] <- Inf
   broken[6, 7] <- NaN
-  # Every NA and NaN is counted, on a sparse backend and on a dense one
-  # (DelayedArray's own coercion to a dgCMatrix dropped both before
-  # Bioconductor 3.19: R/backed-matrix.R, .delayed_block_dgcmatrix()), and
-  # in blocks of a few cells too.
+  # The infinity is counted beside the missing values, which are no reason to
+  # refuse: on a sparse backend and on a dense one, and in blocks of a few
+  # cells too.
   whole <- cellucid:::.backed_block_values
   for (seed in list(broken, as.matrix(broken))) {
     for (block_values in c(whole, 30)) {
       local_mocked_bindings(.backed_block_values = block_values)
-      expect_error(
+      refused <- expect_argument_refusal(
         suppressMessages(cellucid_prepare(store_path(), "zarr", data = backed_sce(DelayedArray::DelayedArray(seed), umap), dataset_id = "d", dataset_name = "D")),
-        "must contain only finite values.*1 NaN, 1 NA, 1 \\+Inf"
+        "argument-not-finite"
       )
+      expect_true(grepl(", 1 +Inf.", conditionMessage(refused), fixed = TRUE), info = block_values)
+      expect_false(grepl("NaN,|1 NA", conditionMessage(refused)), info = block_values)
     }
   }
   broken <- values
   broken[2, 3] <- 1e39
-  expect_error(
+  expect_argument_refusal(
     suppressMessages(cellucid_prepare(store_path(), "zarr", data = backed_sce(DelayedArray::DelayedArray(broken), umap), dataset_id = "d", dataset_name = "D")),
-    "beyond the float32 range"
+    "argument-not-finite"
   )
+})
+
+test_that("a missing value of a backed assay is stored as NaN, on a sparse backend and on a dense one", {
+  skip_without_sce()
+  skip_if_not_installed("DelayedArray")
+  values <- backed_values(n_genes = 10L, n_cells = 40L, seed = 7)
+  umap <- matrix(stats::rnorm(2L * ncol(values)), ncol = 2L, dimnames = list(colnames(values), NULL))
+  values[2, 3] <- NA
+  values[6, 7] <- NaN
+  # DelayedArray's own coercion to a dgCMatrix dropped both before
+  # Bioconductor 3.19 (R/backed-matrix.R, .delayed_block_dgcmatrix()).
+  whole <- cellucid:::.backed_block_values
+  for (seed in list(values, as.matrix(values))) {
+    for (block_values in c(whole, 30)) {
+      local_mocked_bindings(.backed_block_values = block_values)
+      store <- store_path()
+      suppressMessages(cellucid_prepare(
+        store, "zarr", data = backed_sce(DelayedArray::DelayedArray(seed), umap), dataset_id = "d", dataset_name = "D", priority_seed = NULL
+      ))
+      rows <- store_array(store, "X/indices")[is.nan(store_array(store, "X/data"))]
+      expect_identical(sort(as.integer(rows)), c(2L, 6L), info = block_values)
+    }
+  }
 })
 
 test_that("a cells x genes backed matrix passed as gene_expression is read through its transpose", {
@@ -277,6 +342,22 @@ test_that("a cells x genes backed matrix passed as gene_expression is read throu
     ))
   }
   expect_same_store(prepare(Matrix::t(bpcells_of(values))), prepare(Matrix::t(values)))
+})
+
+test_that("a session's copy of a gene is read from a backed matrix, the object's or one given in its place", {
+  skip_without_sce()
+  values <- matrix(as.numeric(1:12), 2L, 6L, dimnames = list(c("G1", "G2"), paste0("cell_", 0:5)))
+  kinds <- backed_kinds(methods::as(values, "CsparseMatrix"))
+  if (length(kinds) == 0L) skip("Neither BPCells nor DelayedArray is installed.")
+  fields <- session_overlays(user_fields = list(session_user_copy("user_var_value_1", "copied", "var", "G2")))
+  path <- small_session(list(set = list(`field-overlays` = fields)))
+  for (kind in names(kinds)) {
+    object <- tiny_sce()
+    given <- small_apply(path, data = object, gene_expression = Matrix::t(kinds[[kind]]), dry_run = FALSE)
+    expect_equal(given$copied, unname(values[2L, ]), info = kind)
+    SummarizedExperiment::assay(object, "logcounts") <- kinds[[kind]]
+    expect_equal(small_apply(path, data = object, dry_run = FALSE)$copied, unname(values[2L, ]), info = kind)
+  }
 })
 
 test_that("a Seurat v5 assay whose layer is a BPCells matrix is written as its dgCMatrix", {
@@ -304,5 +385,5 @@ test_that("a gene given more or fewer values than it was counted is refused, not
   expression$matrix <- bpcells_of(changed)
   store <- cellucid:::.store_open(tempfile(), zip = FALSE, zarr_format = 2L)
   arrays <- cellucid:::.backed_arrays(store, "X", expression, c(60L, 12L), "<f4")
-  expect_error(arrays$values$chunk(1, 10, 16384), "holds more values than were counted")
+  expect_argument_refusal(arrays$values$chunk(1, 10, 16384), "argument-changed-while-read")
 })

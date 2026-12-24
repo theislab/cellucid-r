@@ -5,7 +5,7 @@
 \alias{cellucid_field_push}
 \title{Add a column of values}
 \usage{
-cellucid_field_push(viewer, key, kind, categories, n_obs, cells, values)
+cellucid_field_push(viewer, key, kind, categories, n_obs, cells, values, ..., from, note)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
@@ -14,14 +14,17 @@ cellucid_field_push(viewer, key, kind, categories, n_obs, cells, values)
 \item{categories}{A categorical column's categories (its values are codes into them; the largest code is "no category"); null for a continuous one. A vector or list of text or \code{NULL}. Required.}
 \item{n_obs}{The cells of the dataset the column belongs to. A whole number (at least 0). Required.}
 \item{cells}{Cells: 1-based positions, \code{TRUE}/\code{FALSE} for every cell, or the cell names of the object the viewer shows, each once (sent as original positions). Required.}
-\item{values}{One value per cell named: a code (categorical) or a number (continuous). A column, one value per cell named: numbers (\code{NA}: no value), or a factor (its codes; \code{NA}: no category). Required.}
+\item{values}{One value per cell named: a code (categorical) or a number (continuous). A vector, not a matrix: numbers (\code{NA}: no value), or a factor (its codes; \code{NA}: no category). Required.}
+\item{...}{Nothing: the arguments after it are given by name.}
+\item{from}{The table the values are from ("clonotypes.csv"); left out for a notebook's. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
+\item{note}{With "from": what must be known to read the column (which cells have no value, and why), kept with it. Its first sentence stands in the legend. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
 \code{\link{cellucid_action_result}(request)} returns its outcome (what it did, as names, counts and ids), or \code{NULL} when it had nothing to report; \code{request$step} is the history step it made.
 }
 \description{
-A notebook's column as a field of the cells: categorical (codes into its categories) or continuous; a later push of the same name replaces it.
+A column of a notebook, or of a table with a row for each cell, as a field of the cells: categorical (codes into its categories) or continuous; a later one of the same name and origin replaces it.
 }
 \details{
 The viewer's action \code{field.push} (Fields). It changes the viewer's state: one step of the viewer's history, labeled as R's, undone like any other. The state it can change: \code{field-overlays}, \code{active-field}, \code{filters}, \code{colors}.

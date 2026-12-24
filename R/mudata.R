@@ -21,9 +21,11 @@
 #   /mod/<m>     a Cellucid-ready AnnData minus uns['cellucid']: X gene-major,
 #                obs (the modality's cells: its own columns, <key>_<m> of an R object; their total counts when X holds
 #                counts and no column names them; in priority order, by their
-#                cells' priority, with each row's original row), var, empty
-#                layers,
-#                obsm, obsp, varm, varp and uns
+#                cells' priority, with each row's original row), var, uns (the
+#                colors of its own columns), the layers asked for, obsm and
+#                obsp (what was computed on a modality of a part of the cells,
+#                a row each of them: Seurat's sketch; empty for any other), and
+#                empty varm and varp
 #
 # R writes MuData as Zarr only (no .h5mu: no HDF5 library); cellucid-python's
 # prepare(data = mdata) writes the same store, which
@@ -94,8 +96,8 @@
     .write_anndata_group(
       store, prefix, space,
       obs = obs, obs_index = space$obs_index,
-      matrices = list(), tables = character(), vectors = list(arrays = list()),
-      graph = NULL, uns = structure(list(), names = character())
+      matrices = space$matrices, tables = space$tables, vectors = list(arrays = list()),
+      graph = space$graph, uns = space$uns %||% structure(list(), names = character())
     )
   }
   invisible(NULL)

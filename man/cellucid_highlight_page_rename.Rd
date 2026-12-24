@@ -5,12 +5,13 @@
 \alias{cellucid_highlight_page_rename}
 \title{Rename a highlight page}
 \usage{
-cellucid_highlight_page_rename(viewer, page, name)
+cellucid_highlight_page_rename(viewer, page, name, ...)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
 \item{page}{A highlight page, by its name as its tab shows it. Text (at least 1 character). Required.}
 \item{name}{The new name. Text (at least 1 character). Required.}
+\item{...}{Nothing: the action takes no other argument.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.

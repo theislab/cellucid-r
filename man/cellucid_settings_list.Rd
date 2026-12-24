@@ -5,18 +5,19 @@
 \alias{cellucid_settings_list}
 \title{List the settings}
 \usage{
-cellucid_settings_list(viewer, section)
+cellucid_settings_list(viewer, ..., section)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
-\item{section}{Only the settings of the sidebar section with this title (Visualization, Navigation, \ldots). Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
+\item{...}{Nothing: the arguments after it are given by name.}
+\item{section}{Only the settings of the sidebar section with this title (Coloring & filtering, with the names drawn on the plot: Show labels; Visualization, Navigation, \ldots). Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
 \code{\link{cellucid_action_result}(request)} returns what it read: a list of \code{settings}. Cells in it are original positions (0-based rows of the dataset's obs).
 }
 \description{
-Every setting of the sidebar with its label, section, kind, value, range or choices, and whether it can be changed now.
+Every setting of the sidebar with its label, section, kind, value (and where an automatic slider stands), range or choices, and whether it can be changed now.
 }
 \details{
 The viewer's action \code{settings.list} (Settings). It reads, and changes nothing: it makes no step of the history.

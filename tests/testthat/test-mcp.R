@@ -46,11 +46,14 @@ agents_viewer <- function(env = parent.frame()) {
   viewer
 }
 
-# Run R's event loop, and every pump, until `done()` holds.
+# Run R's event loop, and every pump, until `done()` holds; an error of class
+# "timed_out" when it does not in time.
 pump_until <- function(done, pumps = list(), timeout = 30, what = "the condition") {
   deadline <- Sys.time() + timeout
   while (!done()) {
-    if (Sys.time() > deadline) stop("timed out waiting for ", what, call. = FALSE)
+    if (Sys.time() > deadline) {
+      stop(structure(class = c("timed_out", "error", "condition"), list(message = paste0("timed out waiting for ", what), call = NULL)))
+    }
     later::run_now(0.01)
     for (pump in pumps) pump()
   }
@@ -130,7 +133,7 @@ page_pump <- function(page) {
   if (!page$open) return(invisible(NULL))
   while (!is.null(frame <- ws_take_frame(page$client))) {
     if (frame$opcode != 1L) next
-    command <- jsonlite::fromJSON(rawToChar(frame$payload), simplifyVector = FALSE)
+    command <- jsonlite::fromJSON(text_of(frame$payload), simplifyVector = FALSE)
     page$commands[[length(page$commands) + 1L]] <- command
     id <- command$requestId
     switch(command$type,
@@ -255,15 +258,53 @@ test_that("mcp_tools.json is the web connector's list for this package's catalog
   expect_identical(document$statusTool$name, agents_fixture()$server$statusTool)
   expect_false(document$statusTool$name %in% vapply(document$tools, `[[`, "", "name"))
   expect_match(document$instructions, "a Cellucid viewer on this computer", fixed = TRUE)
-  names <- c(vapply(document$tools, `[[`, "", "name"), document$statusTool$name)
-  used <- regmatches(document$instructions, gregexpr("`[a-z][a-z0-9_]*`", document$instructions))[[1L]]
+  names <- vapply(c(document$tools, document$findTools, list(document$guideTool), document$localTools, list(document$statusTool)), `[[`, "", "name")
+  told <- paste(document$instructions, document$guide)
+  used <- regmatches(told, gregexpr("`[a-z][a-z0-9_]*`", told))[[1L]]
   for (name in gsub("`", "", used)) expect_true(name %in% names, info = name)
+})
+
+# The tools cellucid_mcp() answers itself, in every list; the ones two lists
+# differ by; and what an app that searches the list says as it asks for it.
+own_tools <- function(document) list(document$guideTool, document$statusTool)
+short_list <- function(document) {
+  everyday <- Filter(function(tool) isTRUE(tool[["_meta"]][["anthropic/alwaysLoad"]]), document$tools[seq_along(document$tools)])
+  c(everyday, document$findTools, own_tools(document))
+}
+searches <- function() list(`_meta` = list(`com.anthropic/tool-search` = empty_object()))
+
+test_that("a tool is found by what it does", {
+  expect_shared_file("tests/testthat/fixtures/find_tools.json", "tests/fixtures/find-tools.json")
+  shared <- cellucid_read_fixture("find_tools.json")
+  for (example in shared$searches) {
+    found <- cellucid:::.mcp_find_tools(shared$tools, example$words)
+    expect_identical(if (length(found) > 0L) found[[1L]]$name, example$first, info = example$words)
+    expect_lte(length(found), cellucid:::.mcp_best)
+    named <- utils::tail(cellucid:::.mcp_find_tools(shared$tools, example$words, cellucid:::.mcp_best + cellucid:::.mcp_more), -cellucid:::.mcp_best)
+    expect_identical(vapply(named, `[[`, "", "name"), as.character(unlist(example$more)), info = example$words)
+  }
+  for (example in shared$named) {
+    named <- cellucid:::.mcp_named_tools(shared$tools, unlist(example$names))
+    expect_identical(vapply(named$found, `[[`, "", "name"), as.character(unlist(example$found)))
+    expect_equal(lapply(named$near, unlist), lapply(example$near, unlist), ignore_attr = "names", info = toString(unlist(example$names)))
+  }
+  # And called: the tool that runs and with what, or what is wrong with the call.
+  for (call in shared$calls) {
+    called <- cellucid:::.mcp_called(call$args)
+    info <- jsonlite::toJSON(call$args, auto_unbox = TRUE, null = "null")
+    expect_identical(called$problem, call$problem, info = info)
+    if (is.null(call$problem)) expect_equal(called, list(name = call$tool, args = call$arguments), info = info)
+  }
 })
 
 test_that("the local instructions name the R calls that bring an agent's work back, and they exist", {
   # An agent repeats these calls to the person: one naming a function that does not exist is a dead end.
-  text <- cellucid:::.mcp_tools_document()$instructions
-  for (call in c("plan <- cellucid_apply_session(object, cellucid_request_session(viewer))", "cellucid_apply_plan(plan)")) {
+  text <- cellucid:::.mcp_tools_document()$guide
+  calls <- c(
+    "plan <- cellucid_apply_session(object, cellucid_request_session(viewer))",
+    "plan <- cellucid_apply_session(object, \"work.cellucid-session\")", "cellucid_apply_plan(plan)"
+  )
+  for (call in calls) {
     expect_true(grepl(call, text, fixed = TRUE), info = call)
   }
   for (name in c("cellucid_apply_session", "cellucid_request_session", "cellucid_apply_plan")) {
@@ -276,7 +317,8 @@ test_that("a tools document made from another catalog is refused by name", {
   on.exit(assign("document", saved, envir = cellucid:::.mcp_cache))
   rm("document", envir = cellucid:::.mcp_cache)
   local_mocked_bindings(.native_sha256 = function(bytes) "0000", .package = "cellucid")
-  expect_error(cellucid:::.mcp_tools_document(), "another action catalog")
+  condition <- expect_error(cellucid:::.mcp_tools_document(), class = "cellucid_agent_tools")
+  expect_identical(condition$code, "agent-tools-catalog")
 })
 
 test_that("the shared local agents fixture is cellucid-python's, byte for byte", {
@@ -285,8 +327,7 @@ test_that("the shared local agents fixture is cellucid-python's, byte for byte",
 
 test_that("the shared local agents fixture is this package's behavior", {
   fixture <- agents_fixture()
-  expect_identical(fixture$server$name, cellucid:::.mcp_server_name)
-  expect_identical(fixture$server$title, cellucid:::.mcp_server_title)
+  expect_identical(fixture$server[c("name", "title")], cellucid:::.mcp_protocol()$server)
   expect_identical(fixture$record$schema, cellucid:::.agent_record_schema)
   expect_identical(as.character(unlist(fixture$record$fields)), cellucid:::.agent_record_fields)
   endpoint <- fixture$endpoint
@@ -306,10 +347,14 @@ test_that("the shared local agents fixture is this package's behavior", {
   expect_identical(sentences$pageGone, cellucid:::.agent_page_gone)
   expect_identical(sentences$notTaken, cellucid:::.agent_not_taken)
   expect_identical(sentences$stopped, cellucid:::.agent_stopped)
+  expect_identical(sentences$questionGone, cellucid:::.mcp_question_gone)
   expect_identical(sentences$folderUnsafe, cellucid:::.agent_folder_unsafe)
   expect_identical(fixture$endpoint$statuses$badLength, 400L)
   session <- cellucid:::.mcp_session(discover = list)
   expect_match(session$connection_id, fixture$server$connectionIdPattern)
+  # Told to let agents see names and summaries only, it says so with every call.
+  expect_false(cellucid:::.mcp_connection(session)$summariesOnly)
+  expect_true(cellucid:::.mcp_connection(cellucid:::.mcp_session(discover = list, summaries_only = TRUE))$summariesOnly)
   # The protocol's own pattern of a connection id takes it.
   expect_match(session$connection_id, cellucid:::.viewer_agent_connection_id_pattern)
 })
@@ -321,9 +366,10 @@ test_that("the agents folder follows the user cache and its override", {
   Sys.setenv(CELLUCID_AGENTS_DIR = folder)
   expect_identical(cellucid:::.agents_dir(), folder)
   Sys.setenv(CELLUCID_AGENTS_DIR = "relative/folder")
-  expect_error(cellucid:::.agents_dir(), "absolute")
+  refusal <- expect_error(cellucid:::.agents_dir(), class = "cellucid_agents_folder")
+  expect_identical(refusal$code, "agent-folder-path")
   # Nothing is published, and nothing is found, where the folder is refused: the agent reads why.
-  expect_error(cellucid:::.agent_discover(), "absolute", class = "cellucid_agents_folder")
+  expect_identical(expect_error(cellucid:::.agent_discover(), class = "cellucid_agents_folder")$code, "agent-folder-path")
   expect_identical(cellucid:::.mcp_status(cellucid:::.mcp_session())$advice, "CELLUCID_AGENTS_DIR must be an absolute path")
   Sys.unsetenv("CELLUCID_AGENTS_DIR")
   default <- cellucid:::.agents_dir()
@@ -350,19 +396,27 @@ test_that("agent commands are checked and serialized as the viewer protocol has 
     expect_identical(jsonlite::fromJSON(frame, simplifyVector = FALSE), example, info = example$type)
   }
   frame <- cellucid:::.viewer_command_frame
-  connection <- list(id = "local-1", client = NULL)
-  expect_error(frame(list(type = "agent_list", requestId = "a", connection = list(id = "has space", client = NULL))), "connection id")
-  expect_error(frame(list(type = "agent_list", requestId = "a", connection = list(id = "x"))), "\\{id, client\\}")
-  expect_error(frame(list(type = "agent_list", requestId = "a", connection = list(id = "x", client = " padded"))), "exact text")
-  expect_error(frame(list(type = "agent_call", requestId = "a", tool = "color_by", args = list(), agent = "A", connection = connection)), "args must be one object")
-  expect_error(frame(list(type = "agent_call", requestId = "a", tool = "Color By", args = empty_object(), agent = "A", connection = connection)), "names its tool")
-  expect_error(frame(list(type = "agent_call", requestId = "a", tool = "color_by", args = empty_object(), agent = "two\nlines", connection = connection)), "exact text")
+  connection <- list(id = "local-1", client = NULL, summariesOnly = FALSE)
+  # Each refused by the code the viewer's own check gives the same rule.
+  expect_protocol_refusal(frame(list(type = "agent_list", requestId = "a", connection = list(id = "has space", client = NULL, summariesOnly = FALSE))),
+                          "protocol-agent-connection-id")
+  expect_protocol_refusal(frame(list(type = "agent_list", requestId = "a", connection = list(id = "x"))), "protocol-agent-connection")
+  expect_protocol_refusal(frame(list(type = "agent_list", requestId = "a", connection = list(id = "x", client = " padded", summariesOnly = FALSE))),
+                          "protocol-agent-connection-client")
+  expect_protocol_refusal(frame(list(type = "agent_list", requestId = "a", connection = list(id = "x", client = NULL, summariesOnly = NA))),
+                          "protocol-agent-connection-summaries")
+  expect_protocol_refusal(frame(list(type = "agent_call", requestId = "a", tool = "color_by", args = list(), agent = "A", connection = connection)),
+                          "protocol-agent-args")
+  expect_protocol_refusal(frame(list(type = "agent_call", requestId = "a", tool = "Color By", args = empty_object(), agent = "A", connection = connection)),
+                          "protocol-agent-tool")
+  expect_protocol_refusal(frame(list(type = "agent_call", requestId = "a", tool = "color_by", args = empty_object(), agent = "two\nlines",
+                                     connection = connection)), "protocol-agent-name")
   # Names of any length: no cap of this package's own.
   long <- strrep("a", 500)
   expect_match(frame(list(type = "agent_call", requestId = "a", tool = "color_by", args = empty_object(), agent = long,
-                          connection = list(id = "x", client = long))), long, fixed = TRUE)
-  expect_error(frame(list(type = "agent_answer", requestId = "a", allowed = "yes")), "allowed")
-  expect_error(frame(list(type = "agent_cancel", requestId = "")), "requestId")
+                          connection = list(id = "x", client = long, summariesOnly = FALSE))), long, fixed = TRUE)
+  expect_protocol_refusal(frame(list(type = "agent_answer", requestId = "a", allowed = "yes")), "protocol-agent-allowed")
+  expect_protocol_refusal(frame(list(type = "agent_cancel", requestId = "")), "protocol-agent-request-id")
   # An empty object stays an object.
   expect_match(frame(list(type = "agent_call", requestId = "a", tool = "history_get", args = empty_object(), agent = "A", connection = connection)),
                "\"args\":{}", fixed = TRUE)
@@ -379,18 +433,17 @@ test_that("agent events are read as the viewer protocol has them", {
     bytes <- charToRaw(header)
     c(cellucid:::.encode_uint32(length(bytes)), bytes, body)
   }
-  refused <- function(frame, pattern) {
-    expect_error(cellucid:::.parse_viewer_binary_event(frame), pattern, class = "cellucid_protocol_error")
-  }
-  refused(binary("{\"type\":\"agent_result\",\"requestId\":\"a\"}", charToRaw("{\"content\":\"no\",\"isError\":false}")), "MCP tool result")
-  refused(binary("{\"type\":\"agent_result\",\"requestId\":\"a\"}", charToRaw("{\"contentX\":[],\"isError\":false}")), "MCP tool result")
-  refused(binary("{\"type\":\"agent_tools\",\"requestId\":\"a\"}", as.raw(0xff)), "not UTF-8 JSON")
-  refused(binary("{\"type\":\"agent_tools\",\"requestId\":\"a\"}", charToRaw("[{\"title\":\"x\"}]")), "each with its name")
-  refused(binary("{\"type\":\"agent_tools\",\"requestId\":\"\"}", charToRaw("[]")), "requestId")
-  expect_error(cellucid:::.parse_viewer_event("{\"type\":\"agent_answered\",\"requestId\":\"a\",\"allowed\":\"yes\"}"), "allowed",
-               class = "cellucid_protocol_error")
-  expect_error(cellucid:::.parse_viewer_event("{\"type\":\"agent_asking\",\"requestId\":\"a\",\"message\":\"\",\"detail\":null}"), "message",
-               class = "cellucid_protocol_error")
+  refused <- function(frame, code) expect_protocol_refusal(cellucid:::.parse_viewer_binary_event(frame), code)
+  refused(binary("{\"type\":\"agent_result\",\"requestId\":\"a\"}", charToRaw("{\"content\":\"no\",\"isError\":false}")), "protocol-agent-result-body")
+  refused(binary("{\"type\":\"agent_result\",\"requestId\":\"a\"}", charToRaw("{\"contentX\":[],\"isError\":false}")), "protocol-agent-result-body")
+  refused(binary("{\"type\":\"agent_tools\",\"requestId\":\"a\"}", as.raw(0xff)), "protocol-body-json")
+  refused(binary("{\"type\":\"agent_tools\",\"requestId\":\"a\"}", charToRaw("[{\"title\":\"x\"}]")), "protocol-agent-tools-body")
+  refused(binary("{\"type\":\"agent_tools\",\"requestId\":\"\"}", charToRaw("[]")), "host-text")
+  expect_protocol_refusal(cellucid:::.parse_viewer_event("{\"type\":\"agent_answered\",\"requestId\":\"a\",\"allowed\":\"yes\"}"),
+                          "protocol-agent-allowed")
+  expect_protocol_refusal(cellucid:::.parse_viewer_event("{\"type\":\"agent_asking\",\"requestId\":\"a\",\"message\":\"\",\"detail\":null}"),
+                          "host-text")
+  expect_protocol_refusal(cellucid:::.parse_viewer_event("{\"type\":\"agent_progress\",\"requestId\":\"a\",\"message\":\"\"}"), "host-text")
 })
 
 # =============================================================================
@@ -401,24 +454,23 @@ test_that("a viewer is published, and its port carries calls both ways", {
   folder <- local_agents_dir()
   viewer <- agents_viewer()
   expect_false(cellucid:::.agent_port_connected(viewer))
-  expect_error(
-    cellucid:::.agent_port_start_call(viewer, "r1", "color_by", empty_object(), "Claude Code", list(id = "local-1", client = NULL), function(...) NULL),
-    paste0("No page shows the Cellucid viewer of Agents \\(served at http://127\\.0\\.0\\.1:", viewer$port, "\\) now\\."),
+  unshown <- expect_error(
+    cellucid:::.agent_port_start_call(viewer, "r1", "color_by", empty_object(), "Claude Code", list(id = "local-1", client = NULL, summariesOnly = FALSE), function(...) NULL),
     class = "cellucid_viewer_unavailable"
   )
+  expect_identical(unshown$code, "agent-viewer-not-shown")
   records <- cellucid:::.agent_discover()
   expect_length(records, 1L)
   record <- records[[1L]]
   expect_identical(sort(names(record)), cellucid:::.agent_record_fields)
   expect_identical(record$viewer, viewer$viewer_id)
   expect_identical(record$dataset, list(id = "agents", name = "Agents"))
-  expect_identical(record$pid, Sys.getpid())
+  expect_identical(record$owner, paste0(Sys.info()[["nodename"]], ".", cellucid:::.owner_namespace(), ".", Sys.getpid()))
   expect_identical(record$runtime, "r")
   # Where it is served, never its page address (which carries the viewer's token).
   expect_identical(record$url, viewer$url)
   expect_false(grepl(viewer$viewer_token, paste(unlist(record), collapse = " "), fixed = TRUE))
-  expect_identical(record$host, Sys.info()[["nodename"]])
-  expect_identical(record$schema, 2L)
+  expect_identical(record$schema, 3L)
   expect_identical(record$endpoint, paste0("http://127.0.0.1:", viewer$port, "/_cellucid/agent/", viewer$viewer_id))
   expect_match(record$started, "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{6}Z$")
   expect_match(record$token, "^[0-9a-f]{64}$")
@@ -429,7 +481,7 @@ test_that("a viewer is published, and its port carries calls both ways", {
   }
   page <- fake_page(viewer)
   expect_true(cellucid:::.agent_port_connected(viewer))
-  connection <- list(id = "local-abc", client = "claude-code")
+  connection <- list(id = "local-abc", client = "claude-code", summariesOnly = FALSE)
   listed <- NULL
   cellucid:::.agent_port_list(viewer, connection, 10, function(kind, value) listed <<- list(kind = kind, value = value))
   pump_until(function() !is.null(listed), list(function() page_pump(page)))
@@ -463,15 +515,19 @@ test_that("a viewer is published, and its port carries calls both ways", {
   heard <- listen()
   cellucid:::.agent_port_start_call(viewer, "local-abc-3", "slow", empty_object(), "Claude Code", connection, heard$listener)
   expect_identical(page_next(page, "agent_call")$requestId, "local-abc-3")
+  # A call that takes long says what it is doing.
+  ws_send_json(page$client, list(type = "agent_progress", requestId = "local-abc-3", message = "Marker genes: 34%"))
+  expect_identical(heard_next(heard), list(kind = "waiting", data = list(message = "Marker genes: 34%")))
   page_close(page)
   cellucid_stop(viewer)
   expect_identical(heard_next(heard), list(kind = "stopped", data = list(reason = "the viewer was stopped")))
   expect_false(file.exists(path))
   expect_identical(cellucid:::.agent_discover(), list())
-  expect_error(
+  stopped <- expect_error(
     cellucid:::.agent_port_start_call(viewer, "r9", "color_by", empty_object(), "A", connection, function(...) NULL),
-    "The Cellucid viewer stopped \\(the viewer was stopped\\)\\.", class = "cellucid_viewer_unavailable"
+    class = "cellucid_viewer_unavailable"
   )
+  expect_identical(stopped$code, "agent-viewer-stopped")
 })
 
 test_that("a refused agent command reaches its caller, never a hook or a warning", {
@@ -482,7 +538,8 @@ test_that("a refused agent command reaches its caller, never a hook or a warning
   heard <- listen()
   assign("r1", heard$listener, envir = cellucid:::.agent_port(viewer)$calls)
   expect_no_warning(cellucid:::.deliver_event(viewer, list(type = "command_error", payload = list(
-    command = "agent_call", requestId = "r1", reason = "This viewer does not know that host command; reload the page."
+    command = "agent_call", requestId = "r1", reason = "This viewer does not know that host command; reload the page.",
+    code = "host-command-unknown", kind = NULL
   ))))
   expect_identical(heard_next(heard), list(kind = "failed", data = list(reason = paste(
     "The Cellucid viewer page did not take the call: This viewer does not know that host command; reload the page.",
@@ -496,29 +553,34 @@ test_that("a refused agent command reaches its caller, never a hook or a warning
   slot$done <- function(kind, value) listed <<- list(kind, value)
   slot$cancel <- function() NULL
   assign("l1", slot, envir = cellucid:::.agent_port(viewer)$lists)
-  cellucid:::.deliver_event(viewer, list(type = "command_error", payload = list(command = "agent_list", requestId = "l1", reason = "Old page.")))
+  cellucid:::.deliver_event(viewer, list(type = "command_error", payload = list(command = "agent_list", requestId = "l1", reason = "Old page.", code = NULL, kind = NULL)))
   expect_identical(listed, list("failed", "The Cellucid viewer page did not take the call: Old page. Ask the person to reload the viewer's page."))
 })
 
-test_that("records are read only when whole, of this computer, and on its loopback", {
+test_that("records are read only when whole, of this computer and namespace, and on its loopback", {
   folder <- local_agents_dir(on = FALSE)
   dir.create(folder, recursive = TRUE, mode = "0700")
   host <- Sys.info()[["nodename"]]
+  machine <- paste0(host, ".", cellucid:::.owner_namespace())
   # A process id no system gives (2^31 - 2): a process that ended.
-  stale <- list(dataset = list(id = "d", name = "D"), endpoint = "http://127.0.0.1:1/_cellucid/agent/v", host = host,
-                pid = 2147483646L, runtime = "python", schema = 2L, started = "2026-01-01T00:00:00.000000Z", token = "t",
-                url = NULL, viewer = "v")
+  stale <- list(dataset = list(id = "d", name = "D"), endpoint = "http://127.0.0.1:1/_cellucid/agent/v",
+                owner = paste0(machine, ".2147483646"), runtime = "python", schema = 3L,
+                started = "2026-01-01T00:00:00.000000Z", token = "t", url = NULL, viewer = "v")
   write_record <- function(record, name) writeLines(cellucid:::.js_json(record), file.path(folder, name))
   write_record(stale, "v.json")
   writeLines("{not json", file.path(folder, "broken.json"))
   live <- stale
-  live$pid <- Sys.getpid()
+  live$owner <- paste0(machine, ".", Sys.getpid())
+  # The shape before owners, its process running: not read, and nothing said.
+  old <- c(live[setdiff(names(live), c("owner", "schema"))], list(host = host, pid = Sys.getpid(), schema = 2L))
+  write_record(old, "old.json")
   # Every field of its type, its endpoint on this computer's loopback.
   broken <- list(
     c(live[setdiff(names(live), "token")]),
-    replace(live, "schema", list(1L)),
+    old,
+    replace(live, "schema", list(2L)),
     replace(live, "token", list("")),
-    replace(live, "pid", list("1")),
+    replace(live, "owner", list(Sys.getpid())),
     replace(live, "url", list(7L)),
     replace(live, "dataset", list(list(id = "d"))),
     replace(live, "dataset", list(list(id = "", name = "D"))),
@@ -528,16 +590,20 @@ test_that("records are read only when whole, of this computer, and on its loopba
     replace(live, "endpoint", list("http://127.0.0.1.evil.example:1/_cellucid/agent/v"))
   )
   for (index in seq_along(broken)) write_record(broken[[index]], paste0("b", index, ".json"))
-  for (index in seq_along(broken)) expect_null(cellucid:::.agent_read_record(file.path(folder, paste0("b", index, ".json"))), info = index)
-  # Another computer's record (a home folder shared between machines): skipped, never removed, even with its process gone.
-  elsewhere <- replace(stale, "host", list(paste0(host, "-elsewhere")))
+  for (index in seq_along(broken)) expect_null(cellucid:::.agent_read_record(file.path(folder, paste0("b", index, ".json"))), info = paste0("b", index))
+  # Another computer's record (a home folder shared between machines), another
+  # container's of this computer (namespace "1"), or one naming no process:
+  # skipped, never removed, even with its process gone.
+  elsewhere <- replace(stale, "owner", list(paste0(host, "-elsewhere.", cellucid:::.owner_namespace(), ".2147483646")))
   write_record(elsewhere, "x.json")
+  write_record(replace(stale, "owner", list(paste0(host, ".1.2147483646"))), "c.json")
+  write_record(replace(stale, "owner", list(paste0(machine, "."))), "n.json")
   ok <- replace(live, "endpoint", list("http://[::1]:8/_cellucid/agent/v"))
   write_record(ok, "ok.json")
-  found <- cellucid:::.agent_discover()
+  found <- expect_silent(cellucid:::.agent_discover())
   expect_identical(vapply(found, `[[`, "", "endpoint"), "http://[::1]:8/_cellucid/agent/v")
   expect_false(file.exists(file.path(folder, "v.json")))
-  expect_true(file.exists(file.path(folder, "x.json")))
+  expect_true(all(file.exists(file.path(folder, c("x.json", "c.json", "n.json", "old.json")))))
   expect_true(file.exists(file.path(folder, "broken.json")))
 })
 
@@ -547,15 +613,19 @@ test_that("an agents folder others may write in is refused, said to the agent an
   dir.create(folder, recursive = TRUE)
   Sys.chmod(folder, "0777", use_umask = FALSE)
   sentence <- sub("{why}", "others may write in it", sub("{folder}", folder, cellucid:::.agent_folder_unsafe, fixed = TRUE), fixed = TRUE)
-  expect_error(cellucid:::.agent_discover(), sentence, fixed = TRUE, class = "cellucid_agents_folder")
-  expect_warning(viewer <- agents_viewer(), "not published to agents on this computer", fixed = TRUE)
+  refusal <- expect_error(cellucid:::.agent_discover(), class = "cellucid_agents_folder")
+  expect_identical(list(refusal$code, conditionMessage(refusal)), list("agent-folder-shared", sentence))
+  said <- expect_warning(viewer <- agents_viewer())
+  expect_match(conditionMessage(said), sentence, fixed = TRUE)
   expect_null(cellucid:::.agent_port(viewer)$published)
   expect_length(list.files(folder), 0L)
   session <- cellucid:::.mcp_session()
   status <- cellucid:::.mcp_status(session)
   expect_identical(status$advice, sentence)
   expect_identical(status$viewers, list())
-  expect_error(cellucid:::.mcp_start_call(session, "r", "color_by", empty_object(), function(...) NULL), sentence, fixed = TRUE)
+  refused <- expect_error(cellucid:::.mcp_start_call(session, "r", "color_by", empty_object(), function(...) NULL),
+                          class = "cellucid_viewer_unavailable")
+  expect_identical(list(refused$code, conditionMessage(refused)), list("agent-viewer-none", sentence))
 })
 
 test_that("the agents folder's owner is this process's user id, not a user name", {
@@ -597,7 +667,7 @@ test_that("a page that goes fails the calls it held with the page-gone sentence"
   viewer <- agents_viewer()
   page <- fake_page(viewer)
   page$hold <- "slow"
-  connection <- list(id = "local-abc", client = NULL)
+  connection <- list(id = "local-abc", client = NULL, summariesOnly = FALSE)
   heard <- listen()
   cellucid:::.agent_port_start_call(viewer, "local-abc-1", "slow", empty_object(), "A", connection, heard$listener)
   page_next(page, "agent_call")
@@ -622,7 +692,7 @@ test_that("a page that goes fails the calls it held with the page-gone sentence"
 test_that("a page's close frame is heard with its socket still open, and a page lost without one is heard too", {
   local_agents_dir()
   viewer <- agents_viewer()
-  connection <- list(id = "local-abc", client = NULL)
+  connection <- list(id = "local-abc", client = NULL, summariesOnly = FALSE)
   gone <- list(kind = "failed", data = list(reason = cellucid:::.agent_page_gone))
   # Its socket stays open here, as it stays open on Windows when a child
   # process started meanwhile inherited a handle on it: the frame alone ends
@@ -660,7 +730,7 @@ test_that("silent consumers are swept on a clock: their calls stopped in the pag
   good <- list(Authorization = paste0("Bearer ", record$token), `Content-Type` = "application/json")
   sent <- agent_http(paste0(record$endpoint, "/command"), "POST", good, agent_json(list(
     type = "agent_call", requestId = "local-gone-1", tool = "slow", args = empty_object(), agent = "A",
-    connection = list(id = "local-gone", client = NULL)
+    connection = list(id = "local-gone", client = NULL, summariesOnly = FALSE)
   )))
   expect_identical(sent$status, 202L)
   page_next(page, "agent_call")
@@ -682,7 +752,7 @@ test_that("the endpoint refuses browsers, other hosts and wrong tokens, and hold
   ask <- function(headers = good, path = "", method = "GET", body = NULL) agent_http(paste0(endpoint, path), method, headers, body)
   described <- ask()
   expect_identical(described$status, 200L)
-  expect_identical(described$json$schema, 2L)
+  expect_identical(described$json$schema, 3L)
   expect_identical(described$json$viewer, list(viewer = viewer$viewer_id, runtime = "r", dataset = list(id = "agents", name = "Agents"),
                                                url = viewer$url, connected = FALSE))
   expect_identical(ask(list(Authorization = "Bearer nope"))$status, 401L)
@@ -694,7 +764,7 @@ test_that("the endpoint refuses browsers, other hosts and wrong tokens, and hold
   expect_identical(ask(path = "/events")$status, 400L)
   expect_identical(agent_http(sub(viewer$viewer_id, "0000000000000000", endpoint), headers = good)$status, 404L)
   call <- agent_json(list(type = "agent_call", requestId = "r", tool = "color_by", args = empty_object(), agent = "A",
-                          connection = list(id = "local-x", client = NULL)))
+                          connection = list(id = "local-x", client = NULL, summariesOnly = FALSE)))
   closed <- ask(c(good, list(`Content-Type` = "application/json")), "/command", "POST", call)
   expect_identical(closed$status, 409L)
   expect_match(closed$json$error, paste0("No page shows the Cellucid viewer of Agents (served at ", viewer$url, ") now."), fixed = TRUE)
@@ -735,7 +805,7 @@ test_that("the endpoint refuses browsers, other hosts and wrong tokens, and hold
   # consumer's event, settles the request held for one.
   started <- Sys.time()
   listed <- ask(c(good, list(`Content-Type` = "application/json")), "/command", "POST",
-                agent_json(list(type = "agent_list", requestId = "l1", connection = list(id = "local-x", client = NULL))))
+                agent_json(list(type = "agent_list", requestId = "l1", connection = list(id = "local-x", client = NULL, summariesOnly = FALSE))))
   expect_identical(listed$status, 202L)
   page_next(page, "agent_list")
   pump_until(function() {
@@ -744,7 +814,7 @@ test_that("the endpoint refuses browsers, other hosts and wrong tokens, and hold
     !is.null(held)
   })
   expect_lt(as.numeric(Sys.time() - started, units = "secs"), 10)
-  events <- jsonlite::fromJSON(rawToChar(held$content), simplifyVector = FALSE)$events
+  events <- jsonlite::fromJSON(text_of(held$content), simplifyVector = FALSE)$events
   expect_length(events, 1L)
   expect_identical(events[[1L]]$type, "agent_tools")
   expect_identical(events[[1L]]$requestId, "l1")
@@ -758,14 +828,17 @@ test_that("the session chooses the newest viewer whose page is open and names it
                                                          advice = cellucid:::.mcp_no_viewer))
   cellucid:::.mcp_adopt_client(session, "claude-code")
   expect_identical(session$agent, "Claude Code")
-  expect_identical(cellucid:::.mcp_connection(session), list(id = session$connection_id, client = "claude-code"))
+  expect_identical(cellucid:::.mcp_connection(session), list(id = session$connection_id, client = "claude-code", summariesOnly = FALSE))
   tools <- NULL
-  cellucid:::.mcp_list_tools(session, function(listed) tools <<- listed)
+  cellucid:::.mcp_list_tools(session, TRUE, function(listed) tools <<- listed)
   names <- vapply(tools, function(text) jsonlite::fromJSON(text, simplifyVector = FALSE)$name, "", USE.NAMES = FALSE)
   document <- cellucid:::.mcp_tools_document()
-  expect_identical(names, c(vapply(document$tools, `[[`, "", "name"), "cellucid_status"))
-  expect_error(cellucid:::.mcp_start_call(session, "r", "color_by", empty_object(), function(...) NULL),
-               "No Cellucid viewer is open on this computer", class = "cellucid_viewer_unavailable")
+  expect_identical(names, c(vapply(document$tools, `[[`, "", "name"), "cellucid_guide", "cellucid_status"))
+  cellucid:::.mcp_list_tools(session, FALSE, function(listed) tools <<- listed)
+  expect_equal(lapply(tools, jsonlite::fromJSON, simplifyVector = FALSE), short_list(document))
+  none <- expect_error(cellucid:::.mcp_start_call(session, "r", "color_by", empty_object(), function(...) NULL),
+                       class = "cellucid_viewer_unavailable")
+  expect_identical(none$code, "agent-viewer-none")
   chosen <- cellucid:::.mcp_session(choice = "pbmc", discover = list)
   expect_identical(cellucid:::.mcp_status(chosen)$advice, sub("{choice}", "\"pbmc\"", cellucid:::.mcp_not_found, fixed = TRUE))
 
@@ -777,10 +850,10 @@ test_that("the session chooses the newest viewer whose page is open and names it
   session <- cellucid:::.mcp_session()
   cellucid:::.mcp_adopt_client(session, "cursor-vscode")
   tools <- NULL
-  cellucid:::.mcp_list_tools(session, function(listed) tools <<- listed)
+  cellucid:::.mcp_list_tools(session, TRUE, function(listed) tools <<- listed)
   pump_until(function() !is.null(tools), list(function() page_pump(page)))
-  expect_equal(lapply(tools, jsonlite::fromJSON, simplifyVector = FALSE), c(page$tools, list(document$statusTool)))
-  expect_identical(page_next(page, "agent_list")$connection, list(id = session$connection_id, client = "cursor-vscode"))
+  expect_equal(lapply(tools, jsonlite::fromJSON, simplifyVector = FALSE), c(page$tools, own_tools(document)))
+  expect_identical(page_next(page, "agent_list")$connection, list(id = session$connection_id, client = "cursor-vscode", summariesOnly = FALSE))
   status <- cellucid:::.mcp_status(session)
   expect_true(status$connected)
   expect_identical(status$viewer$viewer, viewer$viewer_id)
@@ -868,6 +941,18 @@ mcp_pump <- function(client) {
   invisible(NULL)
 }
 
+# All that a server that has ended wrote: its last lines can arrive after its
+# end (on Windows a pipe is read in the background).
+mcp_pump_rest <- function(client) {
+  process <- client$process
+  repeat {
+    mcp_pump(client)
+    if (!process$is_incomplete_output() && !process$is_incomplete_error()) break
+    process$poll_io(100L)
+  }
+  invisible(NULL)
+}
+
 # Bytes: given text, write_input() reads it as native whatever its mark.
 mcp_write <- function(client, text) {
   client$process$write_input(charToRaw(enc2utf8(text)))
@@ -880,7 +965,10 @@ mcp_send <- function(client, message) {
 mcp_next <- function(client, match, pumps = list(), timeout = 60) {
   found <- NULL
   pump_until(function() {
-    mcp_pump(client)
+    # Asked before its output is read: the answer can be the last thing a server
+    # wrote, so all of that is looked through before its end is an error.
+    ended <- !client$process$is_alive()
+    if (ended) mcp_pump_rest(client) else mcp_pump(client)
     for (index in seq_along(client$held)) {
       if (isTRUE(match(client$held[[index]]))) {
         found <<- client$held[[index]]
@@ -888,10 +976,7 @@ mcp_next <- function(client, match, pumps = list(), timeout = 60) {
         return(TRUE)
       }
     }
-    if (!client$process$is_alive()) {
-      mcp_pump(client)
-      stop("the server ended: ", paste(client$stderr, collapse = "\n"), call. = FALSE)
-    }
+    if (ended) stop("the server ended: ", paste(client$stderr, collapse = "\n"), call. = FALSE)
     FALSE
   }, pumps, timeout, "the server's message")
   found
@@ -918,7 +1003,7 @@ mcp_close <- function(client, pumps = list()) {
     mcp_pump(client)
     !client$process$is_alive()
   }, pumps, Inf, "the server to end")
-  mcp_pump(client)
+  mcp_pump_rest(client)
   client$process$get_exit_status()
 }
 
@@ -928,7 +1013,6 @@ expect_clean_streams <- function(client) {
 }
 
 test_that("the server without a viewer turns agent access on, lists the generated tools and says what is missing", {
-  testthat::skip_on_cran()
   folder <- local_agents_dir(on = FALSE)
   client <- mcp_client()
   on.exit(if (client$process$is_alive()) client$process$kill(), add = TRUE)
@@ -943,54 +1027,89 @@ test_that("the server without a viewer turns agent access on, lists the generate
   # The list never changes while the server runs, and it says so.
   expect_identical(answer$capabilities$tools, list(listChanged = FALSE))
   expect_identical(answer$instructions, document$instructions)
-  mcp_send(client, list(id = 2L, method = "tools/list"))
-  tools <- mcp_reply(client, 2L)$result$tools
-  expect_equal(tools, c(document$tools[seq_along(document$tools)], list(document$statusTool)))
+  mcp_send(client, list(id = 2L, method = "tools/list", params = searches()))
+  expect_equal(mcp_reply(client, 2L)$result$tools, c(document$tools[seq_along(document$tools)], own_tools(document)))
+  # An app that says no search of its own.
+  mcp_send(client, list(id = 20L, method = "tools/list"))
+  expect_equal(mcp_reply(client, 20L)$result$tools, short_list(document))
   mcp_send(client, list(id = 3L, method = "tools/call", params = list(name = "color_by", arguments = list(field = list(source = "obs", key = "x")))))
   expect_identical(mcp_reply(client, 3L)$result, text_result(cellucid:::.mcp_refusal_text(cellucid:::.mcp_no_viewer), TRUE))
+  called <- function(id, name, arguments) {
+    mcp_send(client, list(id = id, method = "tools/call", params = list(name = name, arguments = arguments)))
+    mcp_reply(client, id)$result
+  }
+  expect_identical(called(21L, "cellucid_guide", empty_object()), text_result(document$guide, FALSE))
+  found <- called(22L, "cellucid_find_tools", list(words = "marker genes of each cluster"))
+  expect_false(found$isError)
+  answer <- jsonlite::fromJSON(found$content[[1L]]$text, simplifyVector = FALSE)
+  expect_identical(answer$run_with, "cellucid_call")
+  expect_identical(answer$tools[[1L]]$name, "analysis_markers_set")
+  titles <- stats::setNames(lapply(document$tools, `[[`, "title"), vapply(document$tools, `[[`, "", "name"))
+  expect_length(answer$more, 15L)
+  expect_identical(answer$more, titles[names(answer$more)])
+  found <- called(23L, "cellucid_find_tools", list(names = list("analysis_run", "color_by")))
+  expect_identical(vapply(jsonlite::fromJSON(found$content[[1L]]$text, simplifyVector = FALSE)$tools, `[[`, "", "name"), c("analysis_run", "color_by"))
+  found <- called(29L, "cellucid_find_tools", list(names = list("color_by", "view_select")))
+  guessed <- jsonlite::fromJSON(found$content[[1L]]$text, simplifyVector = FALSE)
+  expect_identical(vapply(guessed$tools, `[[`, "", "name"), "color_by")
+  expect_identical(guessed$no_such_tool$view_select[[1L]], "view_focus")
+  expect_identical(
+    unlist(jsonlite::fromJSON(called(24L, "cellucid_find_tools", empty_object())$content[[1L]]$text)$names),
+    vapply(document$tools, `[[`, "", "name")
+  )
+  for (wrong in list(list(names = list("no_tool")), list(names = "color_by"), list(words = 3L))) {
+    expect_true(called(25L, "cellucid_find_tools", wrong)$isError)
+  }
+  for (wrong in list(empty_object(), list(name = "color_by", arguments = "red"))) expect_true(called(26L, "cellucid_call", wrong)$isError)
+  # The tool called is the page's, or one of the server's own.
+  expect_identical(called(27L, "cellucid_call", list(name = "color_by")), text_result(cellucid:::.mcp_refusal_text(cellucid:::.mcp_no_viewer), TRUE))
+  expect_false(called(28L, "cellucid_call", list(name = "cellucid_status"))$isError)
   mcp_send(client, list(id = 4L, method = "tools/call", params = list(name = "cellucid_status", arguments = empty_object())))
   status_text <- mcp_reply(client, 4L)$result$content[[1L]]$text
   tags <- document$resultData$tags
   expect_true(startsWith(status_text, tags$open) && endsWith(status_text, tags$close))
   status <- jsonlite::fromJSON(substr(status_text, nchar(tags$open) + 1L, nchar(status_text) - nchar(tags$close)), simplifyVector = FALSE)
   expect_identical(status, list(agent = "Claude Code", connected = FALSE, viewer = NULL, viewers = list(), advice = cellucid:::.mcp_no_viewer))
-  mcp_send(client, list(id = 5L, method = "no/such/method"))
-  expect_identical(mcp_reply(client, 5L)$error$code, -32601L)
-  mcp_send(client, list(id = 6L, method = "ping"))
-  expect_identical(mcp_reply(client, 6L)$result, empty_object())
-  mcp_send(client, list(id = "seven", method = "tools/call", params = list(arguments = empty_object())))
-  expect_identical(mcp_reply(client, "seven")$error$code, -32602L)
-  mcp_write(client, "{not json\n")
-  expect_identical(mcp_next(client, function(message) identical(message$error$code, -32700L))$id, NULL)
   # The per-request protocol: its version and capabilities in each request's _meta.
   meta <- list(`io.modelcontextprotocol/protocolVersion` = "2026-07-28", `io.modelcontextprotocol/clientCapabilities` = empty_object())
-  mcp_send(client, list(id = 8L, method = "server/discover", params = list(`_meta` = meta)))
-  discovered <- mcp_reply(client, 8L)$result
-  expect_identical(discovered$resultType, "complete")
-  expect_identical(unlist(discovered$supportedVersions), c("2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"))
-  expect_identical(discovered$`_meta`$`io.modelcontextprotocol/serverInfo`$name, "cellucid")
   mcp_send(client, list(id = 9L, method = "tools/list", params = list(`_meta` = meta)))
   listed <- mcp_reply(client, 9L)$result
   expect_identical(listed$resultType, "complete")
-  expect_length(listed$tools, length(document$tools) + 1L)
-  mcp_send(client, list(id = 10L, method = "ping", params = list(`_meta` = list(`io.modelcontextprotocol/protocolVersion` = "2099-01-01",
-                                                                               `io.modelcontextprotocol/clientCapabilities` = empty_object()))))
-  refused <- mcp_reply(client, 10L)$error
-  expect_identical(refused$code, -32022L)
-  expect_identical(refused$data$requested, "2099-01-01")
-  mcp_send(client, list(id = 11L, method = "server/discover"))
-  expect_identical(mcp_reply(client, 11L)$error$code, -32601L)
+  expect_identical(listed$`_meta`$`io.modelcontextprotocol/serverInfo`$name, "cellucid")
+  expect_length(listed$tools, length(short_list(document)))
   expect_identical(mcp_close(client), 0L)
   expect_true(any(grepl("No Cellucid viewer is open on this computer", client$stderr, fixed = TRUE)))
   expect_clean_streams(client)
 })
 
-test_that("an unknown protocol version is answered with the newest, and a last line without its newline is read", {
-  testthat::skip_on_cran()
+test_that("every message is answered as cellucid-python answers it", {
   local_agents_dir()
   client <- mcp_client()
   on.exit(if (client$process$is_alive()) client$process$kill(), add = TRUE)
-  expect_identical(mcp_initialize(client, version = "1999-01-01")$result$protocolVersion, "2025-11-25")
+  for (exchange in agents_fixture()$exchanges) {
+    mcp_write(client, paste0(exchange$line, "\n"))
+    # Answered after it, whatever became of it: the server read on.
+    mcp_send(client, list(id = "after", method = "ping"))
+    mcp_reply(client, "after", timeout = Inf)
+    heard <- client$held
+    client$held <- list()
+    expected <- exchange$answer
+    expect_length(heard, if (is.null(expected)) 0L else 1L)
+    if (is.null(expected) || length(heard) != 1L) next
+    answer <- heard[[1L]]
+    expect_identical(answer$id, expected$id, info = exchange$case)
+    expect_identical(answer$error, expected$error, info = exchange$case)
+    expect_identical(answer$result[names(expected$result)], expected$result, info = exchange$case)
+  }
+  expect_identical(mcp_close(client), 0L)
+  expect_clean_streams(client)
+})
+
+test_that("a last line without its newline is read", {
+  local_agents_dir()
+  client <- mcp_client()
+  on.exit(if (client$process$is_alive()) client$process$kill(), add = TRUE)
+  mcp_initialize(client)
   mcp_write(client, "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ping\"}")
   try(close(client$process$get_input_connection()), silent = TRUE)
   expect_identical(mcp_reply(client, 2L)$result, empty_object())
@@ -1005,15 +1124,14 @@ test_that("the tool list is the same whatever the page does, and is never said t
   # before a page opens, the same once a page (whatever its settings) took the
   # channel, reloaded or was replaced, and notifications/tools/list_changed is
   # never sent.
-  testthat::skip_on_cran()
   local_agents_dir()
   viewer <- agents_viewer()
   document <- cellucid:::.mcp_tools_document()
-  generated <- c(document$tools[seq_along(document$tools)], list(document$statusTool))
+  generated <- c(document$tools[seq_along(document$tools)], own_tools(document))
   client <- mcp_client()
   on.exit(if (client$process$is_alive()) client$process$kill(), add = TRUE)
   expect_identical(mcp_initialize(client)$result$capabilities$tools, list(listChanged = FALSE))
-  mcp_send(client, list(id = 2L, method = "tools/list"))
+  mcp_send(client, list(id = 2L, method = "tools/list", params = searches()))
   expect_equal(mcp_reply(client, 2L)$result$tools, generated)
   page <- fake_page(viewer, tools = document$tools)
   page_close(page)
@@ -1022,17 +1140,16 @@ test_that("the tool list is the same whatever the page does, and is never said t
   page <- fake_page(viewer, tools = document$tools)
   on.exit(page_close(page), add = TRUE)
   pumps <- list(function() page_pump(page))
-  mcp_send(client, list(id = 3L, method = "tools/list"))
+  mcp_send(client, list(id = 3L, method = "tools/list", params = searches()))
   expect_equal(mcp_reply(client, 3L, pumps)$result$tools, generated)
   page_next(page, "agent_list", pumps)
   is_list_changed <- function(message) identical(message$method, "notifications/tools/list_changed")
-  expect_error(mcp_next(client, is_list_changed, pumps, timeout = 2), "timed out")
+  expect_error(mcp_next(client, is_list_changed, pumps, timeout = 2), class = "timed_out")
   expect_identical(mcp_close(client, pumps), 0L)
   expect_clean_streams(client)
 })
 
 test_that("the server drives a published viewer, cancels, and asks in the app", {
-  testthat::skip_on_cran()
   local_agents_dir()
   viewer <- agents_viewer()
   page <- fake_page(viewer)
@@ -1040,8 +1157,8 @@ test_that("the server drives a published viewer, cancels, and asks in the app", 
   client <- mcp_client()
   on.exit(if (client$process$is_alive()) client$process$kill(), add = TRUE)
   mcp_initialize(client, capabilities = list(elicitation = empty_object()), name = "claude-code", pumps = pumps)
-  mcp_send(client, list(id = 2L, method = "tools/list"))
-  expect_identical(vapply(mcp_reply(client, 2L, pumps)$result$tools, `[[`, "", "name"), c("color_by", "cellucid_status"))
+  mcp_send(client, list(id = 2L, method = "tools/list", params = searches()))
+  expect_identical(vapply(mcp_reply(client, 2L, pumps)$result$tools, `[[`, "", "name"), c("color_by", "cellucid_guide", "cellucid_status"))
   connection <- page_next(page, "agent_list")$connection
   expect_identical(connection$client, "claude-code")
   expect_match(connection$id, agents_fixture()$server$connectionIdPattern)
@@ -1056,6 +1173,10 @@ test_that("the server drives a published viewer, cancels, and asks in the app", 
   page$hold <- "slow"
   mcp_send(client, list(id = 4L, method = "tools/call", params = list(name = "slow", arguments = empty_object(), `_meta` = list(progressToken = "p4"))))
   request_id <- page_next(page, "agent_call", pumps)$requestId
+  # What it is doing, as the page's cards say it, is told while it runs.
+  ws_send_json(page$client, list(type = "agent_progress", requestId = request_id, message = "Marker genes: 34%"))
+  expect_identical(mcp_next(client, function(message) identical(message$method, "notifications/progress"), pumps)$params,
+                   list(progressToken = "p4", progress = 1L, message = "Marker genes: 34%"))
   mcp_send(client, list(method = "notifications/cancelled", params = list(requestId = 4L, reason = "The person pressed Esc")))
   expect_identical(page_next(page, "agent_cancel", pumps)$requestId, request_id)
   # The person is asked: in the viewer's card, and in the app (an elicitation, and the progress the call asked for).
@@ -1066,7 +1187,7 @@ test_that("the server drives a published viewer, cancels, and asks in the app", 
   expect_match(progress$params$message, "^Claude Code \\(local\\) asks to save a copy\\.")
   asked <- mcp_next(client, function(message) identical(message$method, "elicitation/create"), pumps)
   expect_identical(asked$params$message, "Claude Code (local) asks to save a copy. It writes a file. (You can also answer in the Cellucid viewer.)")
-  expect_identical(asked$params$requestedSchema, list(type = "object", properties = empty_object()))
+  expect_mapequal(asked$params$requestedSchema, list(type = "object", properties = empty_object()))
   expect_null(asked$params$mode)
   mcp_send(client, list(id = asked$id, result = list(action = "accept", content = empty_object())))
   expect_true(page_next(page, "agent_answer", pumps)$allowed)
@@ -1096,8 +1217,52 @@ test_that("the server drives a published viewer, cancels, and asks in the app", 
   expect_clean_streams(client)
 })
 
+test_that("an app of the per-request protocol is named by each request, is handed the question and sends the answer", {
+  local_agents_dir()
+  viewer <- agents_viewer()
+  page <- fake_page(viewer)
+  pumps <- list(function() page_pump(page))
+  client <- mcp_client()
+  on.exit(if (client$process$is_alive()) client$process$kill(), add = TRUE)
+  page$ask <- "save_copy"
+  meta <- list(`io.modelcontextprotocol/protocolVersion` = "2026-07-28", `io.modelcontextprotocol/clientInfo` = list(name = "claude-code", version = "1"),
+               `io.modelcontextprotocol/clientCapabilities` = list(elicitation = list(form = empty_object())))
+  call <- function(id, tool, ...) {
+    mcp_send(client, list(id = id, method = "tools/call", params = list(name = tool, arguments = empty_object(), `_meta` = meta, ...)))
+  }
+  answer <- function(result) result[setdiff(names(result), "_meta")]
+  asked <- function(id) {
+    call(id, "save_copy")
+    question <- mcp_reply(client, id, pumps)$result
+    expect_identical(question$resultType, "input_required")
+    request <- question$inputRequests$permission
+    expect_identical(request$method, "elicitation/create")
+    expect_identical(request$params$mode, "form")
+    expect_match(request$params$message, "^Claude Code \\(local\\) asks to save a copy\\.")
+    question$requestState
+  }
+  state <- asked(1L)
+  call(2L, "save_copy", requestState = state, inputResponses = list(permission = list(action = "accept", content = empty_object())))
+  expect_true(page_next(page, "agent_answer", pumps)$allowed)
+  expect_identical(answer(mcp_reply(client, 2L, pumps)$result), c(list(resultType = "complete"), text_result("saved")))
+  state <- asked(3L)
+  call(4L, "save_copy", requestState = state, inputResponses = list(permission = list(action = "decline")))
+  expect_false(page_next(page, "agent_answer", pumps)$allowed)
+  expect_true(mcp_reply(client, 4L, pumps)$result$isError)
+  # Its question is answered once.
+  call(5L, "save_copy", requestState = state, inputResponses = list(permission = list(action = "accept")))
+  expect_identical(answer(mcp_reply(client, 5L, pumps)$result), c(list(resultType = "complete"), text_result(cellucid:::.mcp_question_gone, TRUE)))
+  # A call given up on is stopped in the page, and progress is told, as after the handshake.
+  page$hold <- "slow"
+  call(6L, "slow")
+  while (is.null(request_id <- page_next(page, "agent_call", pumps)) || !identical(request_id$tool, "slow")) NULL
+  mcp_send(client, list(method = "notifications/cancelled", params = list(requestId = 6L, `_meta` = meta)))
+  expect_identical(page_next(page, "agent_cancel", pumps)$requestId, request_id$requestId)
+  expect_identical(mcp_close(client), 0L)
+  expect_clean_streams(client)
+})
+
 test_that("a page reloaded mid-call fails the call with the page-gone sentence, and the next call reaches the new page", {
-  testthat::skip_on_cran()
   local_agents_dir()
   viewer <- agents_viewer()
   page <- fake_page(viewer)
@@ -1121,7 +1286,6 @@ test_that("a page reloaded mid-call fails the call with the page-gone sentence, 
 })
 
 test_that("a question the person answers in the viewer is withdrawn in the app, and progress grows", {
-  testthat::skip_on_cran()
   local_agents_dir()
   viewer <- agents_viewer()
   page <- fake_page(viewer)
@@ -1154,7 +1318,6 @@ test_that("a question the person answers in the viewer is withdrawn in the app, 
 })
 
 test_that("an app that takes URL elicitations only is never sent a form", {
-  testthat::skip_on_cran()
   local_agents_dir()
   viewer <- agents_viewer()
   page <- fake_page(viewer)
@@ -1174,7 +1337,6 @@ test_that("an app that takes URL elicitations only is never sent a form", {
 })
 
 test_that("with no viewer named, the server leaves a viewer whose page went for one whose page is open", {
-  testthat::skip_on_cran()
   local_agents_dir()
   older <- agents_viewer()
   newer <- agents_viewer()
@@ -1199,7 +1361,6 @@ test_that("with no viewer named, the server leaves a viewer whose page went for 
 })
 
 test_that("the server reports a viewer that stops while a call waits", {
-  testthat::skip_on_cran()
   local_agents_dir()
   viewer <- agents_viewer()
   page <- fake_page(viewer)
@@ -1222,7 +1383,6 @@ test_that("the server reports a viewer that stops while a call waits", {
 })
 
 test_that("open serves a file in the server's own viewer, and stops it when the app ends the server", {
-  testthat::skip_on_cran()
   folder <- local_agents_dir()
   store <- file.path(tempfile("cellucid-mcp-open-"), "agents.zarr")
   suppressMessages(cellucid_prepare(store, "zarr", embeddings = list(X_umap = matrix(c(0, 0, 1, 1), 2, 2, byrow = TRUE)),
@@ -1250,7 +1410,7 @@ test_that("open serves a file in the server's own viewer, and stops it when the 
   # Published too: its record names this child's viewer.
   record <- cellucid:::.agent_read_record(file.path(folder, paste0(served$viewer_id, ".json")))
   expect_identical(record$dataset, list(id = "opened", name = "Opened"))
-  expect_identical(record$pid, client$process$get_pid())
+  expect_identical(record$owner, paste0(cellucid:::.owner_machine(), ".", client$process$get_pid()))
   page <- fake_page(served)
   pumps <- list(function() page_pump(page))
   mcp_send(client, list(id = 2L, method = "tools/call", params = list(name = "color_by", arguments = empty_object())))
@@ -1271,9 +1431,10 @@ test_that("open serves a file in the server's own viewer, and stops it when the 
 })
 
 test_that("cellucid_mcp() refuses open with viewer, and a bad argument, by name", {
-  expect_error(cellucid_mcp(open = "data.h5ad", viewer = "pbmc"), "not both")
-  expect_error(cellucid_mcp(port = -1), "port")
-  expect_error(cellucid_mcp(browser = NA), "browser")
+  expect_argument_refusal(cellucid_mcp(open = "data.h5ad", viewer = "pbmc"), "argument-open-or-viewer")
+  expect_argument_refusal(cellucid_mcp(port = -1), "argument-port")
+  expect_argument_refusal(cellucid_mcp(browser = NA), "argument-flag")
+  expect_argument_refusal(cellucid_mcp(summaries_only = "yes"), "argument-flag")
 })
 
 # =============================================================================
@@ -1282,32 +1443,28 @@ test_that("cellucid_mcp() refuses open with viewer, and a bad argument, by name"
 
 test_that("cellucid-python's cellucid mcp drives an R viewer through its endpoint", {
   python <- require_python(
-    "import mcp.server.lowlevel.server, cellucid.mcp, cellucid._agent_link",
-    c("CELLUCID_MCP_PYTHON", "CELLUCID_PYTHON"), "cellucid mcp (cellucid[mcp], the current cellucid-python)"
+    "import cellucid._mcp_wire", "CELLUCID_PYTHON", "cellucid mcp (the current cellucid-python)"
   )
   testthat::skip_if_not_installed("processx")
   local_agents_dir()
   viewer <- agents_viewer()
   page <- fake_page(viewer)
   pumps <- list(function() page_pump(page))
-  client <- mcp_client(command = python, args = c("-m", "cellucid.cli", "mcp"))
+  client <- mcp_client(command = python, args = c("-m", "cellucid", "mcp"))
   on.exit(if (client$process$is_alive()) client$process$kill(), add = TRUE)
   mcp_initialize(client, capabilities = list(elicitation = empty_object()), pumps = pumps)
-  mcp_send(client, list(id = 2L, method = "tools/list"))
-  expect_identical(vapply(mcp_reply(client, 2L, pumps)$result$tools, `[[`, "", "name"), c("color_by", "cellucid_status"))
-  # The same result (the SDK writes its keys in its own order).
-  same_result <- function(actual, expected) {
-    expect_identical(lapply(actual$content, function(item) item[c("type", "text")]), expected$content)
-    expect_identical(actual$isError, expected$isError)
-  }
+  mcp_send(client, list(id = 2L, method = "tools/list", params = searches()))
+  document <- cellucid:::.mcp_tools_document()
+  expect_identical(vapply(mcp_reply(client, 2L, pumps)$result$tools, `[[`, "", "name"),
+                   c("color_by", vapply(c(list(document$guideTool), document$localTools, list(document$statusTool)), `[[`, "", "name")))
   mcp_send(client, list(id = 3L, method = "tools/call", params = list(name = "color_by", arguments = empty_object())))
-  same_result(mcp_reply(client, 3L, pumps)$result, text_result("ran color_by as Claude Code"))
+  expect_identical(mcp_reply(client, 3L, pumps)$result, text_result("ran color_by as Claude Code"))
   page$ask <- "save_copy"
   mcp_send(client, list(id = 4L, method = "tools/call", params = list(name = "save_copy", arguments = empty_object())))
   asked <- mcp_next(client, function(message) identical(message$method, "elicitation/create"), pumps)
   mcp_send(client, list(id = asked$id, result = list(action = "accept", content = empty_object())))
   expect_true(page_next(page, "agent_answer", pumps)$allowed)
-  same_result(mcp_reply(client, 4L, pumps)$result, text_result("saved"))
+  expect_identical(mcp_reply(client, 4L, pumps)$result, text_result("saved"))
   page$hold <- "slow"
   page$commands <- list()
   mcp_send(client, list(id = 5L, method = "tools/call", params = list(name = "slow", arguments = empty_object())))

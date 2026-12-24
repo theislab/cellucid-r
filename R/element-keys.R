@@ -14,7 +14,7 @@
 
 .validate_element_key <- function(key, what) {
   if (!is.character(key) || length(key) != 1L || is.na(key) || !nzchar(key)) {
-    .abort(what, " names must be non-empty strings.")
+    .argument_refused("argument-key-name", what, " names must be non-empty strings.")
   }
   problem <- NULL
   if (grepl(.element_key_forbidden, key, perl = TRUE)) {
@@ -39,13 +39,60 @@
     }
   }
   if (!is.null(problem)) {
-    .abort(
+    .argument_refused(
+      "argument-key-path",
       what, " '", key, "' ", problem, ". It becomes a path in the Zarr ",
       "store, so rename it, for example with names(x)[names(x) == '", key,
       "'] <- 'new_name'."
     )
   }
   invisible(key)
+}
+
+# Names the data gave, side by side in one group, each a name a store holds
+# once (the web app's portableNames, cellucid-python's portable_names): a name
+# that is one, and is no other's, stays as it is wherever it stands; in the
+# others each forbidden character and each space or dot at the end is "_", "_"
+# begins a reserved one or none at all, the end is cut to
+# .max_element_name_bytes, and one that is taken ends "_2", "_3", ... (NK/T
+# beside NK_T is NK_T_2).
+.portable_names <- function(names) {
+  names <- enc2utf8(names)
+  taken <- character()
+  take <- function(name) {
+    free <- !tolower(name) %in% taken
+    taken <<- c(taken, tolower(name))
+    free
+  }
+  is_key <- function(name) {
+    tryCatch({
+      .validate_element_key(name, "A name")
+      TRUE
+    }, error = function(error) FALSE)
+  }
+  ends <- function(text) {
+    kept <- sub("[ .]+$", "", text, perl = TRUE)
+    paste0(kept, strrep("_", nchar(text) - nchar(kept)))
+  }
+  made <- function(name) {
+    base <- ends(gsub(.element_key_forbidden, "_", name, perl = TRUE))
+    device <- toupper(sub("[.].*$", "", base))
+    if (base %in% c("", .zarr_metadata_names) || device %in% c("CON", "PRN", "AUX", "NUL") || grepl("^(COM|LPT)[1-9]$", device)) {
+      base <- paste0("_", base)
+    }
+    number <- 1L
+    repeat {
+      tail <- if (number == 1L) "" else paste0("_", number)
+      stem <- base
+      while (nzchar(stem) && nchar(paste0(stem, tail), type = "bytes") > .max_element_name_bytes) stem <- substr(stem, 1L, nchar(stem) - 1L)
+      candidate <- paste0(ends(stem), tail)
+      if (take(candidate)) return(candidate)
+      number <- number + 1L
+    }
+  }
+  kept <- vapply(names, function(name) is_key(name) && take(name), TRUE, USE.NAMES = FALSE)
+  for (at in which(!kept)) names[[at]] <- made(names[[at]])
+  names
 }
 
 # Names that live side by side in one group must differ by more than letter
@@ -60,9 +107,10 @@
     later <- repeated[[1L]]
     first <- match(folded[[later]], folded)
     if (identical(keys[[first]], keys[[later]])) {
-      .abort(what, " name '", keys[[later]], "' is used twice.")
+      .argument_refused("argument-key-twice", what, " name '", keys[[later]], "' is used twice.")
     }
-    .abort(
+    .argument_refused(
+      "argument-key-case",
       what, " names '", keys[[first]], "' and '", keys[[later]], "' differ ",
       "only in letter case. They become folders of one Zarr group, and on ",
       "macOS and Windows those are the same folder, so rename one of them."
@@ -71,19 +119,69 @@
   invisible(keys)
 }
 
-.validate_frame_columns <- function(frame, what) {
-  columns <- names(frame)
-  for (column in columns) {
-    .validate_element_key(column, what)
+# The name of a column, which the viewer lists as a field: a name a store
+# holds (above), every character of it seen where it is read, so that the name
+# read there is the one that finds the column.
+.validate_column_name <- function(name, what) {
+  .validate_element_key(name, what)
+  defect <- .display_text_defect(enc2utf8(name))
+  if (!is.null(defect)) {
+    .argument_refused(
+      "argument-text-character",
+      what, " ", .escape_display_text(enc2utf8(name)), " ", defect, ", which is not seen where the name is shown. Rename it."
+    )
   }
+  invisible(name)
+}
+
+# Every column of a frame of a name the store and the viewer take (above); a
+# refusal of one gives the line that renames all of them: what is not seen
+# taken out, then what a store cannot hold (.portable_names). `called`: the
+# frame as the person's R names it (data@meta.data of a Seurat object), and
+# `ending` what each name ends in there (`x_ADT` is the ADT assay's column x).
+.validate_frame_columns <- function(frame, what, called, ending = "") {
+  columns <- names(frame)
+  named <- function(check) {
+    withCallingHandlers(check, cellucid_argument_error = function(error) {
+      if (!error$code %in% c("argument-key-path", "argument-key-case", "argument-text-character")) return()
+      to <- .portable_names(.seen_text(columns))
+      changed <- to != enc2utf8(columns)
+      text <- function(names) paste0("c(", paste(vapply(names, .r_string, ""), collapse = ", "), ")")
+      .argument_refused(
+        error$code, conditionMessage(error), " Every such column at once: names(", called, ")[match(",
+        text(paste0(columns[changed], ending)), ", names(", called, "))] <- ", text(paste0(to[changed], ending)), "."
+      )
+    })
+  }
+  named(for (column in columns) .validate_column_name(column, what))
   if ("_index" %in% columns) {
-    .abort(
+    .argument_refused(
+      "argument-frame-index-column",
       what, " '_index' is reserved: AnnData stores the row names under ",
       "that name. Rename the column."
     )
   }
-  .require_distinct_element_keys(columns, what)
+  named(.require_distinct_element_keys(columns, what))
   invisible(columns)
+}
+
+# No column of obs or var holds an infinity, its rows named as they were given
+# (the store holds the cells in priority order).
+.require_finite_columns <- function(frame, what) {
+  for (column in names(frame)) {
+    values <- frame[[column]]
+    infinite <- if (is.double(values)) which(is.infinite(values))
+    if (length(infinite) > 0L) {
+      .argument_refused(
+        "argument-column-infinite",
+        what, " '", column, "' holds ", .format_count(length(infinite)), " infinite ",
+        .plural(length(infinite), "value", "values"), " (first at row ",
+        infinite[[1L]], "). A color scale has no position for an infinity; ",
+        "replace it with NA, which is written as a missing value."
+      )
+    }
+  }
+  invisible(NULL)
 }
 
 # --- The vector-field key rule ---------------------------------------------

@@ -5,12 +5,13 @@
 \alias{cellucid_history_squash}
 \title{Merge steps into one}
 \usage{
-cellucid_history_squash(viewer, from, to)
+cellucid_history_squash(viewer, from, to, ...)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
 \item{from}{The first step to merge. Text. Required.}
 \item{to}{The last step to merge. Text. Required.}
+\item{...}{Nothing: the action takes no other argument.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.

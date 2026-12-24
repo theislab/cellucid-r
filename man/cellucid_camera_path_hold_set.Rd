@@ -5,11 +5,12 @@
 \alias{cellucid_camera_path_hold_set}
 \title{Set a camera path hold}
 \usage{
-cellucid_camera_path_hold_set(viewer, seconds, keyframe)
+cellucid_camera_path_hold_set(viewer, seconds, ..., keyframe)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
 \item{seconds}{Seconds the camera rests at the keyframe before moving on (a pause in the shot); 0 for none. A number (at least 0). Required.}
+\item{...}{Nothing: the arguments after it are given by name.}
 \item{keyframe}{The keyframe the camera rests at; omitted, every keyframe. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
 }
 \value{

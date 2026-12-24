@@ -5,15 +5,16 @@
 \alias{cellucid_compute_options}
 \title{List a method's options}
 \usage{
-cellucid_compute_options(viewer, method)
+cellucid_compute_options(viewer, method, ...)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
-\item{method}{A method, by its id. One of \code{"qc-metrics"}, \code{"qc-flags"}, \code{"normalize-total"}, \code{"highly-variable-genes"}, \code{"pca"}, \code{"neighbors"}, \code{"umap"}, \code{"tsne"}, \code{"draw-graph"}, \code{"embedding-density"}, \code{"diffmap"}, \code{"palantir-diffmap"}, \code{"leiden"}, \code{"dendrogram"}, \code{"label-propagation"}, \code{"label-agreement"}, \code{"dpt"}, \code{"paga"}, \code{"palantir"}, \code{"gene-trends"}, \code{"score-genes"}, \code{"score-genes-cell-cycle"}, \code{"scrublet"}, \code{"layout-quality"}, \code{"label-purity"}, \code{"batch-mixing"}, \code{"condition-enrichment"}, \code{"ingest"}. Required.}
+\item{method}{A method, by its id. One of \code{"qc-metrics"}, \code{"qc-flags"}, \code{"scrublet"}, \code{"normalize-total"}, \code{"dsb"}, \code{"highly-variable-genes"}, \code{"pca"}, \code{"harmony"}, \code{"bbknn"}, \code{"combat"}, \code{"neighbors"}, \code{"weighted-neighbors"}, \code{"umap"}, \code{"tsne"}, \code{"draw-graph"}, \code{"value-axes"}, \code{"embedding-density"}, \code{"diffmap"}, \code{"palantir-diffmap"}, \code{"tissue-neighbors"}, \code{"neighborhood-enrichment"}, \code{"co-occurrence"}, \code{"neighborhood-change"}, \code{"spatial-genes"}, \code{"niches"}, \code{"arrange-sections"}, \code{"leiden"}, \code{"dendrogram"}, \code{"label-propagation"}, \code{"label-agreement"}, \code{"dpt"}, \code{"paga"}, \code{"palantir"}, \code{"gene-trends"}, \code{"velocity"}, \code{"velocity-fates"}, \code{"score-genes"}, \code{"score-genes-cell-cycle"}, \code{"ulm"}, \code{"copy-number"}, \code{"gene-programs"}, \code{"hashtags"}, \code{"decontx"}, \code{"layout-quality"}, \code{"label-purity"}, \code{"batch-mixing"}, \code{"condition-enrichment"}, \code{"edistance"}, \code{"mixscape"}, \code{"liana"}, \code{"celltypist"}, \code{"ingest"}. Required.}
+\item{...}{Nothing: the action takes no other argument.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
-\code{\link{cellucid_action_result}(request)} returns what it read: a list of \code{method} (A method, by its id), \code{options} (In the form's order, the options every method has last). Cells in it are original positions (0-based rows of the dataset's obs).
+\code{\link{cellucid_action_result}(request)} returns what it read: a list of \code{method} (A method, by its id), \code{options} (In the form's order, the options methods share last). Cells in it are original positions (0-based rows of the dataset's obs).
 }
 \description{
 Every option of a method: its default, the values it takes and its help. An option its tool does not list is passed by the same name in the method's call.

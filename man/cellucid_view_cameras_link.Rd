@@ -5,11 +5,12 @@
 \alias{cellucid_view_cameras_link}
 \title{Link cameras}
 \usage{
-cellucid_view_cameras_link(viewer, linked)
+cellucid_view_cameras_link(viewer, linked, ...)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
 \item{linked}{true to link, false to unlink. \code{TRUE} or \code{FALSE}. Required.}
+\item{...}{Nothing: the action takes no other argument.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.

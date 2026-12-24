@@ -5,10 +5,11 @@
 \alias{cellucid_history_branch_cancel}
 \title{Cancel a new branch}
 \usage{
-cellucid_history_branch_cancel(viewer)
+cellucid_history_branch_cancel(viewer, ...)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
+\item{...}{Nothing: the action takes no other argument.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.

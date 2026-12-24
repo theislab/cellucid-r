@@ -5,11 +5,12 @@
 \alias{cellucid_highlight_page_switch}
 \title{Show a highlight page}
 \usage{
-cellucid_highlight_page_switch(viewer, page)
+cellucid_highlight_page_switch(viewer, page, ...)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
 \item{page}{A highlight page, by its name as its tab shows it. Text (at least 1 character). Required.}
+\item{...}{Nothing: the action takes no other argument.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
@@ -19,7 +20,7 @@ A \code{cellucid_action_request}, at once and invisibly: the action is sent now,
 Show another highlight page: its groups are the highlighted cells.
 }
 \details{
-The viewer's action \code{highlight.page.switch} (Highlights). It changes the viewer's state: one step of the viewer's history, labeled as R's, undone like any other. The state it can change: \code{highlights}.
+The viewer's action \code{highlight.page.switch} (Highlights). It changes what the viewer shows: one step of the viewer's history, labeled as R's, undone like any other. The state it can change: \code{highlights}.
 }
 \seealso{
 \code{\link{cellucid_act}()} sends any action by its type, and \code{\link{cellucid_action_result}()}

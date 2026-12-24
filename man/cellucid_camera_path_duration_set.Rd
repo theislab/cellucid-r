@@ -5,11 +5,12 @@
 \alias{cellucid_camera_path_duration_set}
 \title{Set a camera path transition time}
 \usage{
-cellucid_camera_path_duration_set(viewer, seconds, keyframe)
+cellucid_camera_path_duration_set(viewer, seconds, ..., keyframe)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
 \item{seconds}{Seconds of the transition to the next keyframe, at least 0.1; null paces it automatically. A number or \code{NULL} (at least 0.1). Required.}
+\item{...}{Nothing: the arguments after it are given by name.}
 \item{keyframe}{The keyframe the transition starts at; omitted, every keyframe. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
 }
 \value{

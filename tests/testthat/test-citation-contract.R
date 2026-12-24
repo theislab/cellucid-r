@@ -84,7 +84,6 @@ test_that("generated citations match this checkout's CITATION.cff", {
   block <- cellucid_citation_block(
     file.path(cellucid_repository_root(), "CITATION.cff")
   )
-  placeholder <- !grepl("(^|\n)  doi:", block)
   for (surface in cellucid_generated_citations()) {
     region <- cellucid_citation_region(
       cellucid_text_bytes(surface$path), surface$open, surface$close
@@ -97,11 +96,10 @@ test_that("generated citations match this checkout's CITATION.cff", {
         "the citation sync script"
       )
     )
-    expect_identical(grepl("Placeholder citation", region$body), placeholder)
   }
 })
 
-test_that("citation() lists the Cellucid preprint first, then the package", {
+test_that("citation() lists Cellucid first, by the version in use, then the package", {
   entries <- utils::readCitationFile(
     file.path(cellucid_repository_root(), "inst", "CITATION"),
     meta = list(Version = cellucid_description_version(), Encoding = "UTF-8")
@@ -110,6 +108,9 @@ test_that("citation() lists the Cellucid preprint first, then the package", {
   records <- unclass(entries)
   expect_identical(attr(records[[1L]], "key"), "cellucid")
   expect_identical(attr(records[[2L]], "bibtype"), "Manual")
-  preprint <- format(entries[1L], style = "text")
-  expect_match(preprint, "Inecik", fixed = TRUE)
+  for (entry in list(entries[1L], entries[2L])) {
+    text <- format(entry, style = "text")
+    expect_match(text, "Inecik", fixed = TRUE)
+    expect_match(text, cellucid_description_version(), fixed = TRUE)
+  }
 })

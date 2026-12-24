@@ -1,4 +1,4 @@
-# Reading a .cellucid-session file (session format 4):
+# Reading a .cellucid-session file (session format 5):
 # the history of what was done in the viewer, the file the viewer's Save
 # session writes and cellucid_session_result() collects. The web app's
 # app/session/README.md (what the manifest and chunks say), bundle/format.js
@@ -9,19 +9,25 @@
 # Cellucid wrote, whose records this package does not know, is said to be
 # newer, never damaged.
 #
-#   CELLUCID_SESSION/4\n          the signature
+#   CELLUCID_SESSION/5\n          the signature
 #   u32 LE, manifest JSON         createdAt, app, actions, scope,
 #                                 datasetFingerprint, source, requires,
 #                                 chrome (page chrome outside the history),
 #                                 cells? (a subsample), genes? (a gene
-#                                 sample), computed (the computed results
+#                                 sample), fieldValues? (a digest of each
+#                                 obs column the shown state rests on),
+#                                 citation? (the dataset's, one line),
+#                                 computed (the computed results
 #                                 its values name: each with its scope and
 #                                 its elements, and, when the file carries
 #                                 their values, each element's literals and
 #                                 its arrays as digests of array chunks on
 #                                 the scope's rows; scopes: the cells of
-#                                 each scope), activeTracker, trackers (each the
-#                                 model's Tracker, its steps, journal and
+#                                 each scope), library? (the person's own
+#                                 library files its steps name,
+#                                 each with the array chunk of its content),
+#                                 activeHistory, histories (each the
+#                                 model's History, its steps, journal and
 #                                 conversations as chunk ids), chunks
 #   [u32 LE, chunk bytes] ...     one frame per chunk, in the manifest's
 #                                 order: every eager one before any lazy one,
@@ -29,8 +35,8 @@
 #                                 order below
 #
 # Chunks:
-# - steps (steps/<n>/<k>, eager): a run of one tracker's Step records, in id
-#   order; a tracker lists its steps chunks, read as one list;
+# - steps (steps/<n>/<k>, eager): a run of one history's Step records, in id
+#   order; a history lists its steps chunks, read as one list;
 # - parts (parts/<priority>/<k>): name -> skeleton, sub-values stored once;
 # - array (array/<digest>): one typed array, stored once by its digest
 #   <type>:<length>:<sha256 of its little-endian bytes>: its elements, or a
@@ -39,9 +45,9 @@
 #   values the active head shows (with the parts and arrays they name), lazy:
 #   every other one; at least one eager chunk, none in a file shared as its
 #   steps only (scope.content "steps");
-# - journal (journal/<n>, lazy): one tracker's JournalEntry records;
+# - journal (journal/<n>, lazy): one history's JournalEntry records;
 # - chat (chat/<n>/<m>, lazy): a conversation.
-# - figure (figure/<n>/<m>/<figure>, lazy; tracker, conversation, figure,
+# - figure (figure/<n>/<m>/<figure>, lazy; history, conversation, figure,
 #   mimeType): the picture of one figure of a conversation the file holds (an
 #   id among its transcript's figures), the encoded image's bytes
 #   (image/jpeg); kept as read, ignored by an apply.
@@ -64,7 +70,7 @@
 # part or array nothing refers to, none a step needs that the file lacks, no
 # trailing bytes.
 
-.session_format_version <- 4L
+.session_format_version <- 5L
 .session_signature_prefix <- "CELLUCID_SESSION/"
 .session_magic <- charToRaw(paste0(.session_signature_prefix, .session_format_version, "\n"))
 .not_a_session_file_message <- paste0(
@@ -81,28 +87,19 @@
 )
 
 # The web app's sentence for a session file of another format version
-# (bundle/format.js otherSessionFormatMessage): saved by an earlier Cellucid
-# (one state, where this version keeps the history of every step), or by a
-# newer one.
+# (bundle/format.js otherSessionFormatMessage).
 .other_session_format_message <- function(version) {
-  if (version < .session_format_version) {
-    paste0(
-      "This session was saved by an earlier version of Cellucid (session format ", version, "), ",
-      "which this version no longer reads: a session file now holds the history of every step ",
-      "(session format ", .session_format_version, "). It was not opened. Open it in the version ",
-      "of Cellucid that saved it, or re-create the session in this version."
-    )
-  } else {
-    paste0(
-      "This session was saved by a newer version of Cellucid (session format ", version, "), ",
-      "which this version cannot read. Open it in that version of Cellucid."
-    )
-  }
+  paste0(
+    "This is a Cellucid session file of format ", version, ", and this version of Cellucid reads ",
+    "session format ", .session_format_version, ". It was not opened. ",
+    "Open it in the version of Cellucid that saved it."
+  )
 }
 
 # Why a file whose first bytes are `magic` (as many as this format's
 # signature holds, fewer for a shorter file) is not read: another session
-# format's signature, or none (bundle/format.js sessionSignatureRefusal).
+# format's signature ("bundle-other-format"), or none ("bundle-signature";
+# bundle/format.js sessionSignatureRefusal), as list(code, message).
 .session_signature_refusal <- function(magic) {
   text <- rawToChar(magic[magic != as.raw(0L)])
   prefix <- .session_signature_prefix
@@ -110,9 +107,9 @@
   digits <- if (is.na(rest)) character() else regmatches(rest, regexpr("^[0-9]+(?=\n|$)", rest, perl = TRUE))
   version <- if (length(digits) == 1L) as.numeric(digits) else NA_real_
   if (is.na(version) || version == 0 || version == .session_format_version) {
-    .not_a_session_file_message
+    list(code = "bundle-signature", message = .not_a_session_file_message)
   } else {
-    .other_session_format_message(version)
+    list(code = "bundle-other-format", message = .other_session_format_message(version))
   }
 }
 
@@ -122,14 +119,24 @@
 # The largest integer the web app reads exactly from JSON (2^53 - 1).
 .session_max_safe_integer <- 9007199254740991
 
-# A file that breaks the format, in the web app's words: one sentence, ending
-# with its full stop (as cellucid-python says it).
-.session_damaged <- function(...) {
-  text <- paste0(...)
-  .abort("This session file is damaged: ", text, if (!grepl("[.?]$", text)) ".")
+# A session file this package does not read, and why: an error of class
+# cellucid_session_error whose `code` names the rule, as the web app's reader
+# names it ("session-chunk-twice", "history-unknown-field",
+# "bundle-signature"), so the web app, cellucid-python and cellucid-r refuse
+# one file by the same code; a rule only the packages check has a code of
+# theirs ("session-too-deep", tests/testthat/fixtures/refusal_codes.json).
+.session_refused <- function(code, ...) {
+  stop(.coded_error("cellucid_session_error", code, ...))
 }
 
-.session_manifest_error <- function(...) .session_damaged("its manifest ", ...)
+# A file that breaks the format, in the web app's words: one sentence, ending
+# with its full stop (as cellucid-python says it).
+.session_damaged <- function(code, ...) {
+  text <- paste0(...)
+  .session_refused(code, "This session file is damaged: ", text, if (!grepl("[.?]$", text)) ".")
+}
+
+.session_manifest_error <- function(code, ...) .session_damaged(code, "its manifest ", ...)
 
 .is_safe_integer <- function(value) {
   is.numeric(value) && length(value) == 1L && !is.na(value) && is.finite(value) &&
@@ -140,12 +147,7 @@
 
 # .is_text (agent-link.R): one nonempty string.
 .require_session_text <- function(value, label) {
-  if (!.is_text(value)) .session_damaged(label, " must be a non-empty text.")
-  value
-}
-
-.require_nullable_text <- function(value, label) {
-  if (!is.null(value)) .require_session_text(value, label)
+  if (!.is_text(value)) .session_damaged("session-text-empty", label, " must be a non-empty text.")
   value
 }
 
@@ -159,9 +161,9 @@
 }
 
 .require_session_keys <- function(value, expected, label) {
-  if (!.is_json_object(value)) .session_damaged(label, " must be a record.")
+  if (!.is_json_object(value)) .session_damaged("record-type", label, " must be a record.")
   if (anyDuplicated(names(value)) || !setequal(names(value), expected) || length(value) != length(expected)) {
-    .session_damaged(label, " must hold exactly ", paste(expected, collapse = ", "), " (",
+    .session_damaged("record-keys", label, " must hold exactly ", paste(expected, collapse = ", "), " (",
                      .session_key_report(names(value), expected), ").")
   }
   value
@@ -179,11 +181,11 @@
 .require_session_json <- function(value, label) {
   if (is.null(value) || is.character(value) || is.logical(value)) return(invisible(value))
   if (is.numeric(value)) {
-    if (!all(is.finite(value))) .session_damaged(label, " must be JSON.")
+    if (!all(is.finite(value))) .session_damaged("history-value", label, " must be JSON.")
     return(invisible(value))
   }
-  if (!is.list(value)) .session_damaged(label, " must be JSON.")
-  if (!is.null(names(value)) && anyDuplicated(names(value))) .session_damaged(label, " names a key twice.")
+  if (!is.list(value)) .session_damaged("history-value", label, " must be JSON.")
+  if (!is.null(names(value)) && anyDuplicated(names(value))) .session_damaged("session-key-twice", label, " names a key twice.")
   for (item in value) .require_session_json(item, label)
   invisible(value)
 }
@@ -191,24 +193,24 @@
 # --- The dataset part of the manifest (app/session/session-context.js) ---------
 
 .require_session_integer <- function(value, label, maximum) {
-  if (!.is_safe_integer(value)) .session_manifest_error(label, " must be an integer")
-  if (value < 0) .session_manifest_error(label, " must be non-negative")
-  if (value > maximum) .session_manifest_error(label, " exceeds ", format(maximum, scientific = FALSE))
+  if (!.is_safe_integer(value)) .session_manifest_error("session-safe-integer", label, " must be an integer")
+  if (value < 0) .session_manifest_error("session-safe-integer", label, " must be non-negative")
+  if (value > maximum) .session_manifest_error("session-safe-integer", label, " exceeds ", format(maximum, scientific = FALSE))
   as.numeric(value)
 }
 
 # The fingerprint that ties a session to one dataset and data mapping;
 # returns it with its mapping in canonical form.
 .validate_session_fingerprint <- function(value) {
-  if (!.is_json_object(value)) .session_manifest_error("datasetFingerprint must be an object")
+  if (!.is_json_object(value)) .session_manifest_error("record-type", "datasetFingerprint must be an object")
   expected <- c("datasetId", "name", "cellCount", "varCount", "cellOrder", "dataMapping")
   if (!setequal(names(value), expected) || anyDuplicated(names(value))) {
-    .session_manifest_error("datasetFingerprint fields: ", .session_key_report(names(value), expected))
+    .session_manifest_error("record-keys", "datasetFingerprint fields: ", .session_key_report(names(value), expected))
   }
   for (key in c("datasetId", "name")) {
     item <- value[[key]]
     if (!is.null(item) && !.is_trimmed_text(item)) {
-      .session_manifest_error("datasetFingerprint.", key, " must be a non-empty trimmed string or null")
+      .session_manifest_error("session-trimmed-text", "datasetFingerprint.", key, " must be a non-empty trimmed string or null")
     }
   }
   for (key in c("cellCount", "varCount")) {
@@ -216,32 +218,34 @@
   }
   mapping <- tryCatch(
     .validate_data_mapping(value[["dataMapping"]], "datasetFingerprint.dataMapping"),
-    cellucid_data_mapping_error = function(error) .session_manifest_error(conditionMessage(error))
+    cellucid_data_mapping_error = function(error) .session_manifest_error(error$code, conditionMessage(error))
   )
   order <- value[["cellOrder"]]
-  if (!.is_json_object(order)) .session_manifest_error("datasetFingerprint.cellOrder must be an object")
+  if (!.is_json_object(order)) .session_manifest_error("record-type", "datasetFingerprint.cellOrder must be an object")
   if (!setequal(names(order), c("embedding", "dimension", "digest"))) {
-    .session_manifest_error("datasetFingerprint.cellOrder fields: ", .session_key_report(names(order), c("embedding", "dimension", "digest")))
+    .session_manifest_error("record-keys", "datasetFingerprint.cellOrder fields: ", .session_key_report(names(order), c("embedding", "dimension", "digest")))
   }
   # The digest is over an embedding the file stores, or, with embedding and
   # dimension both null, over the cells' obs names as stored (a session of a
   # dataset whose mapping enables no embedding the file stores).
+  # In the web app's order (assertCellOrder): the digest, then the pair.
+  digest <- order[["digest"]]
+  if (!.is_json_string(digest) || !grepl("^[0-9a-f]{16}$", digest)) {
+    .session_manifest_error("session-digest", "datasetFingerprint.cellOrder.digest must be 16 lowercase hexadecimal characters")
+  }
   dimension <- order[["dimension"]]
   if (is.null(order[["embedding"]]) != is.null(dimension)) {
     .session_manifest_error(
+      "session-embedding-pair",
       "datasetFingerprint.cellOrder.embedding and dimension must both be null (a digest over the obs names) or both be set"
     )
   }
   if (!is.null(dimension) && (!is.integer(dimension) || length(dimension) != 1L || is.na(dimension) || !dimension %in% 1:3)) {
-    .session_manifest_error("datasetFingerprint.cellOrder.dimension must be exactly 1, 2, or 3")
-  }
-  digest <- order[["digest"]]
-  if (!.is_json_string(digest) || !grepl("^[0-9a-f]{16}$", digest)) {
-    .session_manifest_error("datasetFingerprint.cellOrder.digest must be 16 lowercase hexadecimal characters")
+    .session_manifest_error("session-safe-integer", "datasetFingerprint.cellOrder.dimension must be exactly 1, 2, or 3")
   }
   embedding <- if (!is.null(dimension)) tryCatch(
     .validate_embedding_ref(order[["embedding"]], dimension, "datasetFingerprint.cellOrder.embedding"),
-    cellucid_data_mapping_error = function(error) .session_manifest_error(conditionMessage(error))
+    cellucid_data_mapping_error = function(error) .session_manifest_error(error$code, conditionMessage(error))
   )
   value[["cellOrder"]] <- list(embedding = embedding, dimension = dimension, digest = digest)
   value[["dataMapping"]] <- mapping
@@ -256,17 +260,21 @@
   )
   kind <- if (.is_json_object(value)) value[["kind"]] else NULL
   if (!.is_json_string(kind) || !kind %in% names(keys)) {
-    .session_manifest_error('source kind must be "sample", "link", "remote" or "file"')
+    .session_manifest_error("session-source-kind", 'source kind must be "sample", "link", "remote" or "file"')
   }
   expected <- keys[[kind]]
   if (!setequal(names(value), expected) || anyDuplicated(names(value))) {
-    .session_manifest_error("source fields must be exactly ", paste(sort(expected, method = "radix"), collapse = ", "))
+    .session_manifest_error("record-keys", "source fields must be exactly ", paste(sort(expected, method = "radix"), collapse = ", "))
   }
   for (key in sort(setdiff(expected, "kind"), method = "radix")) {
-    if (!.is_text(value[[key]])) .session_manifest_error("source.", key, " must be a non-empty text")
+    # Unpadded, with no control character (dataset-source-record.js requireText).
+    text <- value[[key]]
+    if (!.is_trimmed_text(text) || grepl("[\\x01-\\x1f\\x7f]", text, perl = TRUE)) {
+      .session_manifest_error("session-source-text", "source.", key, " must be a non-empty, unpadded string")
+    }
   }
   if (identical(kind, "remote") && !grepl("^https?://[^/?#]", value[["url"]])) {
-    .session_manifest_error("source.url must be an http(s) address")
+    .session_manifest_error("session-source-url", "source.url must be an http(s) address")
   }
   value
 }
@@ -275,24 +283,51 @@
 # sorted as JavaScript sorts strings and without repeats.
 .validate_session_requires <- function(value) {
   if (!.is_json_object(value) || !setequal(names(value), c("obs", "var")) || length(value) != 2L) {
-    .session_manifest_error("requires must have exactly obs and var")
+    .session_manifest_error("record-keys", "requires must have exactly obs and var")
   }
   out <- list()
   for (source in c("obs", "var")) {
     keys <- value[[source]]
-    if (!.is_json_array(keys)) .session_manifest_error("requires.", source, " must be an array")
+    if (!.is_json_array(keys)) .session_manifest_error("session-field-keys", "requires.", source, " must be an array")
     for (index in seq_along(keys)) {
       if (!.is_text(keys[[index]])) {
-        .session_manifest_error("requires.", source, "[", index - 1L, "] must be a non-empty string")
+        .session_manifest_error("session-text-empty", "requires.", source, "[", index - 1L, "] must be a non-empty text")
       }
     }
     keys <- vapply(keys, identity, character(1L))
     if (length(keys) > 1L && (!identical(.utf16_order(keys), seq_along(keys)) || anyDuplicated(keys))) {
-      .session_manifest_error("requires.", source, " must be sorted and without duplicates")
+      .session_manifest_error("session-field-keys-order", "requires.", source, " must be sorted and without duplicates")
     }
     out[[source]] <- keys
   }
   out
+}
+
+# What the cells it was saved on carried in each obs column the shown state
+# rests on (assertFieldValues): {key, kind, digest} a column, sorted by key as
+# JavaScript sorts strings and each once.
+.validate_session_field_values <- function(value) {
+  if (!.is_json_array(value)) .session_manifest_error("session-field-values", "fieldValues must be an array")
+  for (index in seq_along(value)) {
+    entry <- value[[index]]
+    label <- paste0("fieldValues[", index - 1L, "]")
+    if (!.is_json_object(entry)) .session_manifest_error("record-type", label, " must be an object")
+    if (!setequal(names(entry), c("key", "kind", "digest")) || length(entry) != 3L) {
+      .session_manifest_error("record-keys", label, " fields: ", .session_key_report(names(entry), c("key", "kind", "digest")))
+    }
+    if (!.is_text(entry$key)) .session_manifest_error("session-text-empty", label, ".key must be a non-empty text")
+    if (!.is_json_string(entry$kind) || !entry$kind %in% c("category", "continuous")) {
+      .session_manifest_error("session-field-values", label, ".kind must be category or continuous")
+    }
+    if (!.is_json_string(entry$digest) || !grepl("^[0-9a-f]{16}$", entry$digest)) {
+      .session_manifest_error("session-digest", label, ".digest must be 16 lowercase hexadecimal characters")
+    }
+  }
+  keys <- vapply(value, function(entry) entry$key, "")
+  if (length(keys) > 1L && (!identical(.utf16_order(keys), seq_along(keys)) || anyDuplicated(keys))) {
+    .session_manifest_error("session-field-keys-order", "fieldValues must be sorted by key and without duplicates")
+  }
+  value
 }
 
 # The page chrome a session carries outside its history (history-file.js
@@ -304,14 +339,14 @@
 }
 
 .validate_session_chrome <- function(chrome) {
-  if (!.is_json_object(chrome) || !identical(names(chrome), "pressed")) .session_damaged("its page chrome must be exactly {pressed}.")
+  if (!.is_json_object(chrome) || !identical(names(chrome), "pressed")) .session_damaged("session-chrome-keys", "its page chrome must be exactly {pressed}.")
   pressed <- chrome$pressed
-  if (!.is_json_object(pressed)) .session_damaged("its page chrome must map pressed-button groups to their pressed button.")
+  if (!.is_json_object(pressed)) .session_damaged("session-chrome-pressed", "its page chrome must map pressed-button groups to their pressed button.")
   for (at in seq_along(pressed)) {
     group <- names(pressed)[[at]]
     # The web app's rule for an id it puts back (utils/stable-id.js): nonempty, no white space around it.
     if (!.is_stable_id(group) || !.is_stable_id(pressed[[at]])) {
-      .session_damaged("its page chrome must name the pressed button of the group \"", group, "\" by its id.")
+      .session_damaged("session-chrome-button-id", "its page chrome must name the pressed button of the group \"", group, "\" by its id.")
     }
   }
   invisible(chrome)
@@ -329,7 +364,7 @@
 # The dataset part of a manifest, checked; returns the fingerprint with its
 # mapping in canonical form (the manifest itself is kept as the file says).
 .validate_session_header <- function(manifest) {
-  if (!.is_canonical_time(manifest[["createdAt"]])) .session_manifest_error("createdAt must be a canonical ISO time.")
+  if (!.is_canonical_time(manifest[["createdAt"]])) .session_manifest_error("session-created-at", "createdAt must be a canonical ISO time.")
   fingerprint <- .validate_session_fingerprint(manifest[["datasetFingerprint"]])
   .validate_session_source(manifest[["source"]])
   .validate_session_requires(manifest[["requires"]])
@@ -340,6 +375,8 @@
   if ("genes" %in% names(manifest)) {
     .session_genes(manifest[["genes"]], manifest[["datasetFingerprint"]][["cellCount"]])
   }
+  if ("fieldValues" %in% names(manifest)) .validate_session_field_values(manifest[["fieldValues"]])
+  if ("citation" %in% names(manifest)) .require_session_text(manifest[["citation"]], "its manifest citation")
   fingerprint
 }
 
@@ -379,13 +416,13 @@
 
 .session_chunk_base_keys <- c("id", "kind", "priority", "codec", "storedBytes", "uncompressedBytes")
 .session_chunk_keys <- list(
-  steps = c(.session_chunk_base_keys, "tracker"),
+  steps = c(.session_chunk_base_keys, "history"),
   parts = .session_chunk_base_keys,
   array = c(.session_chunk_base_keys, "digest", "encoding"),
   values = .session_chunk_base_keys,
-  journal = c(.session_chunk_base_keys, "tracker"),
-  chat = c(.session_chunk_base_keys, "tracker", "conversation"),
-  figure = c(.session_chunk_base_keys, "tracker", "conversation", "figure", "mimeType")
+  journal = c(.session_chunk_base_keys, "history"),
+  chat = c(.session_chunk_base_keys, "history", "conversation"),
+  figure = c(.session_chunk_base_keys, "history", "conversation", "figure", "mimeType")
 )
 # The kinds in the order a file holds them within a priority (history-file.js KIND_ORDER).
 .session_kind_order <- c("steps", "parts", "array", "values", "journal", "chat", "figure")
@@ -395,9 +432,9 @@
 # The longest skeleton text, in UTF-16 code units, one value may expand to
 # (value-parts.js MAX_VALUE_TEXT: V8's longest string).
 .session_max_value_text <- 2^29 - 24
-# A manifest tracker: the model's Tracker, its steps, journal and
+# A manifest history: the model's History, its steps, journal and
 # conversations as chunk ids.
-.session_tracker_keys <- vapply(.history_fields$Tracker, function(field) field$key, "")
+.session_history_keys <- vapply(.history_fields$History, function(field) field$key, "")
 
 # The typed arrays a value may hold, by the name their digest starts with,
 # and the bytes of one element (app/history/value-parts.js ARRAY_TYPES).
@@ -415,19 +452,19 @@
   }
   if (length(parts) != 4L || !parts[[2L]] %in% names(.session_array_types) ||
       as.numeric(parts[[3L]]) > .session_max_safe_integer) {
-    .session_damaged("\"", substr(as.character(digest)[1L], 1L, 80L), "\" is not the digest of an array a state value may hold.")
+    .session_damaged("value-array-digest", "\"", substr(as.character(digest)[1L], 1L, 80L), "\" is not the digest of an array a state value may hold.")
   }
   list(type = parts[[2L]], length = as.numeric(parts[[3L]]), sha256 = parts[[4L]])
 }
 
-.validate_tracker_record <- function(record, index) {
-  label <- paste0("tracker ", index)
-  .require_session_keys(record, .session_tracker_keys, paste0("its manifest ", label))
+.validate_history_record <- function(record, index) {
+  label <- paste0("history ", index)
+  .require_session_keys(record, .session_history_keys, paste0("its manifest ", label))
   .require_session_text(record$id, paste(label, "id"))
-  if (!.is_json_array(record$steps) || length(record$steps) == 0L) .session_damaged(label, " steps must list its steps chunks.")
+  if (!.is_json_array(record$steps) || length(record$steps) == 0L) .session_damaged("session-history-steps", label, " steps must list its steps chunks.")
   for (at in seq_along(record$steps)) .require_session_text(record$steps[[at]], paste0(label, " steps[", at - 1L, "]"))
   if (!is.null(record$journal)) .require_session_text(record$journal, paste(label, "journal"))
-  if (!.is_json_array(record$chats)) .session_damaged(label, " chats must be a list of chunk ids.")
+  if (!.is_json_array(record$chats)) .session_damaged("session-history-chats", label, " chats must be a list of chunk ids.")
   for (at in seq_along(record$chats)) .require_session_text(record$chats[[at]], paste0(label, " chats[", at - 1L, "]"))
 }
 
@@ -435,111 +472,124 @@
   label <- paste0("chunk ", index)
   kind <- if (.is_json_object(entry)) entry$kind else NULL
   if (!.is_json_string(kind) || is.null(.session_chunk_keys[[kind]])) {
-    .session_damaged(label, " kind must be one of ", paste(.session_kind_order, collapse = ", "), ".")
+    .session_damaged("session-chunk-kind", label, " kind must be one of ", paste(.session_kind_order, collapse = ", "), ".")
   }
   .require_session_keys(entry, .session_chunk_keys[[kind]], paste0("its manifest ", label))
   .require_session_text(entry$id, paste(label, "id"))
   if (!.is_json_string(entry$priority) || !entry$priority %in% c("eager", "lazy")) {
-    .session_damaged(label, " priority must be eager or lazy.")
+    .session_damaged("session-chunk-priority", label, " priority must be eager or lazy.")
   }
-  if (!.is_json_string(entry$codec) || !entry$codec %in% c("gzip", "none")) .session_damaged(label, " codec must be gzip or none.")
+  if (!.is_json_string(entry$codec) || !entry$codec %in% c("gzip", "none")) .session_damaged("session-chunk-codec", label, " codec must be gzip or none.")
   if (!.is_safe_integer(entry$storedBytes) || entry$storedBytes < 0 || entry$storedBytes > .session_max_frame_bytes) {
-    .session_damaged(label, " storedBytes must be a frame length.")
+    .session_damaged("session-chunk-stored-bytes", label, " storedBytes must be a frame length.")
   }
   if (!.is_safe_integer(entry$uncompressedBytes) || entry$uncompressedBytes < 0) {
-    .session_damaged(label, " uncompressedBytes must be a byte count.")
+    .session_damaged("session-chunk-uncompressed-bytes", label, " uncompressedBytes must be a byte count.")
   }
   if (identical(entry$codec, "none") && entry$storedBytes != entry$uncompressedBytes) {
-    .session_damaged(label, " is stored as it is, at another size.")
+    .session_damaged("session-chunk-raw-size", label, " is stored as it is, at another size.")
   }
-  if (kind %in% c("steps", "chat", "journal", "figure")) .require_session_text(entry$tracker, paste(label, "tracker"))
-  if (identical(kind, "steps") && !identical(entry$priority, "eager")) .session_damaged(label, ": steps are read first.")
-  if (kind %in% c("chat", "journal", "figure") && !identical(entry$priority, "lazy")) .session_damaged(label, ": a ", kind, " is read last.")
+  if (identical(kind, "steps") && !identical(entry$priority, "eager")) .session_damaged("session-chunk-steps-eager", label, ": steps are read first.")
+  if (kind %in% c("chat", "journal", "figure") && !identical(entry$priority, "lazy")) .session_damaged("session-chunk-lazy", label, ": a ", kind, " is read last.")
+  if (kind %in% c("steps", "chat", "journal", "figure") && !.history_is_id("history", entry$history)) {
+    .session_damaged("session-chunk-history-id", label, " history must be a history id.")
+  }
   if (kind %in% c("chat", "figure")) .require_session_text(entry$conversation, paste(label, "conversation"))
   if (identical(kind, "figure")) {
-    if (!.is_json_string(entry$figure) || !grepl("^f[1-9][0-9]*$", entry$figure)) .session_damaged(label, " figure must be a figure id (f1, f2, \u2026).")
+    if (!.is_json_string(entry$figure) || !grepl("^f[1-9][0-9]*$", entry$figure)) .session_damaged("session-figure-id", label, " figure must be a figure id (f1, f2, \u2026).")
     if (!.is_json_string(entry$mimeType) || is.null(.session_figure_image_types[[entry$mimeType]])) {
-      .session_damaged(label, " mimeType must be one of ", paste(names(.session_figure_image_types), collapse = ", "), ".")
+      .session_damaged("session-figure-type", label, " mimeType must be one of ", paste(names(.session_figure_image_types), collapse = ", "), ".")
     }
   }
   if (identical(kind, "array")) {
     digest <- .parse_array_digest(entry$digest)
     if (!.is_json_string(entry$encoding) || !entry$encoding %in% c("raw", "cell-set") ||
         (identical(entry$encoding, "cell-set") && !identical(digest$type, "Uint32Array"))) {
-      .session_damaged(label, " encoding must be raw, or cell-set for a Uint32Array.")
+      .session_damaged("session-chunk-array-encoding", label, " encoding must be raw, or cell-set for a Uint32Array.")
     }
   }
 }
 
 .session_model_record <- function(name, value, label) {
   tryCatch(.history_check_record(name, value, label),
-           cellucid_history_model_error = function(error) .session_damaged(conditionMessage(error), "."))
+           cellucid_history_model_error = function(error) .session_damaged(error$code, conditionMessage(error), "."))
   value
 }
 
-# A manifest with what a file may leave out, as every file written before
-# these existed does: it names no computed result, no step stale at a head,
+# A manifest with what a file leaves out when it names none filled in: no
+# computed result, no library file of a person's own, no step stale at a head,
 # and what was computed on the way to a result is computed again. A file says
-# which steps are stale only when one is.
+# which steps are stale, or lists a person's own files, only when there is one.
 .session_manifest_whole <- function(manifest) {
   if ("stale" %in% names(manifest) && (!.is_json_array(manifest$stale) || length(manifest$stale) == 0L)) {
-    .session_damaged("its manifest names the steps stale at the head as a list of at least one, or leaves it out.")
+    .session_damaged("session-stale-list", "its manifest names the steps stale at the head as a list of at least one, or leaves it out.")
   }
   if (!("stale" %in% names(manifest))) manifest["stale"] <- list(list())
   if (!("computed" %in% names(manifest))) {
-    manifest$computed <- list(results = list(), scopes = structure(list(), names = character()))
+    none <- structure(list(), names = character())
+    manifest$computed <- list(results = list(), scopes = none, genes = none)
   }
+  if ("library" %in% names(manifest) && (!.is_json_array(manifest$library) || length(manifest$library) == 0L)) {
+    .session_damaged("session-library-list", "its manifest lists the person's own library files it carries, at least one, or leaves the list out.")
+  }
+  if (!("library" %in% names(manifest))) manifest["library"] <- list(list())
   if (.is_json_object(manifest$scope) && !("intermediates" %in% names(manifest$scope))) {
     manifest$scope$intermediates <- "recompute"
+  }
+  if (.is_json_object(manifest$scope) && !("library" %in% names(manifest$scope))) {
+    manifest$scope$library <- "include"
   }
   manifest
 }
 
-# A whole format-4 manifest, checked before any chunk is read; returns the
+# A whole format-5 manifest, checked before any chunk is read; returns the
 # dataset's fingerprint, its mapping in canonical form.
 .validate_history_manifest <- function(manifest) {
-  if (!.is_json_object(manifest)) .session_damaged("its manifest must be a record.")
+  if (!.is_json_object(manifest)) .session_damaged("bundle-manifest-object", "its manifest must be a record.")
   header <- c("createdAt", "app", "actions", "scope", "datasetFingerprint", "source", "requires", "chrome",
-              if ("cells" %in% names(manifest)) "cells", if ("genes" %in% names(manifest)) "genes")
-  .require_session_keys(manifest, c(header, "computed", "activeTracker", "trackers", "stale", "chunks"), "its manifest")
+              intersect(c("cells", "genes", "fieldValues", "citation"), names(manifest)))
+  .require_session_keys(manifest, c(header, "computed", "library", "activeHistory", "histories", "stale", "chunks"), "its manifest")
   .session_model_record("AppStamp", manifest$app, "session.app")
-  if (!.is_json_array(manifest$actions)) .session_damaged("session.actions must be a list.")
+  if (!.is_json_array(manifest$actions)) .session_damaged("history-value", "session.actions must be a list.")
   for (at in seq_along(manifest$actions)) .session_model_record("ActionStamp", manifest$actions[[at]], paste0("session.actions[", at - 1L, "]"))
   scope <- .session_model_record("Scope", manifest$scope, "session.scope")
   fingerprint <- .validate_session_header(manifest)
   if (identical(scope$source, "name") && !is.null(manifest$source)) {
-    .session_damaged("it was shared with the dataset's name only (scope.source), and names where it opens from.")
+    .session_damaged("session-source-left-out", "it was shared with the dataset's name only (scope.source), and names where it opens from.")
   }
-  if (!.is_json_array(manifest$trackers) || length(manifest$trackers) == 0L) .session_damaged("it holds no tracker.")
-  if (!.is_json_array(manifest$chunks)) .session_damaged("its manifest has no chunk list.")
-  for (at in seq_along(manifest$trackers)) .validate_tracker_record(manifest$trackers[[at]], at - 1L)
+  if (identical(scope$source, "name") && !is.null(manifest$citation)) {
+    .session_damaged("session-source-left-out", "it was shared with the dataset's name only (scope.source), and holds its citation.")
+  }
+  if (!.is_json_array(manifest$histories) || length(manifest$histories) == 0L) .session_damaged("session-no-histories", "it holds no history.")
+  if (!.is_json_array(manifest$chunks)) .session_damaged("session-no-chunk-list", "its manifest has no chunk list.")
+  for (at in seq_along(manifest$histories)) .validate_history_record(manifest$histories[[at]], at - 1L)
   for (at in seq_along(manifest$chunks)) .validate_chunk_record(manifest$chunks[[at]], at - 1L)
-  tracker_ids <- vapply(manifest$trackers, function(tracker) tracker$id, "")
-  if (anyDuplicated(tracker_ids)) .session_damaged("it holds the tracker \"", tracker_ids[anyDuplicated(tracker_ids)], "\" twice.")
-  for (tracker in manifest$trackers) {
-    if (!is.null(tracker$journal) && !isTRUE(scope$journal)) {
-      .session_damaged("tracker \"", tracker$id, "\" keeps its journal, which the share left out (scope.journal).")
+  history_ids <- vapply(manifest$histories, function(history) history$id, "")
+  if (anyDuplicated(history_ids)) .session_damaged("session-history-twice", "it holds the history \"", history_ids[anyDuplicated(history_ids)], "\" twice.")
+  for (history in manifest$histories) {
+    if (!is.null(history$journal) && !isTRUE(scope$journal)) {
+      .session_damaged("history-scope-journal", "history \"", history$id, "\" keeps its journal, which the share left out (scope.journal).")
     }
-    if (length(tracker$chats) > 0L && !isTRUE(scope$chats)) {
-      .session_damaged("tracker \"", tracker$id, "\" keeps conversations, which the share left out (scope.chats).")
+    if (length(history$chats) > 0L && !isTRUE(scope$chats)) {
+      .session_damaged("history-scope-chats", "history \"", history$id, "\" keeps conversations, which the share left out (scope.chats).")
     }
   }
-  if (!.is_json_string(manifest$activeTracker) || !manifest$activeTracker %in% tracker_ids) {
-    .session_damaged("its active tracker is not one it holds.")
+  if (!.is_json_string(manifest$activeHistory) || !manifest$activeHistory %in% history_ids) {
+    .session_damaged("session-active-history", "its active history is not one it holds.")
   }
   chunk_ids <- vapply(manifest$chunks, function(entry) entry$id, "")
-  if (anyDuplicated(chunk_ids)) .session_damaged("it lists the chunk \"", chunk_ids[anyDuplicated(chunk_ids)], "\" twice.")
+  if (anyDuplicated(chunk_ids)) .session_damaged("session-chunk-twice", "it lists the chunk \"", chunk_ids[anyDuplicated(chunk_ids)], "\" twice.")
   priorities <- vapply(manifest$chunks, function(entry) entry$priority, "")
   kinds <- vapply(manifest$chunks, function(entry) entry$kind, "")
   # Eager before lazy, and within a priority the kinds in their order.
   rank <- (priorities == "lazy") * length(.session_kind_order) + match(kinds, .session_kind_order)
   back <- which(diff(rank) < 0)
   if (length(back) > 0L) {
-    .session_damaged("its chunk \"", chunk_ids[[back[[1L]] + 1L]], "\" is out of order (eager before lazy; ",
+    .session_damaged("session-chunk-order", "its chunk \"", chunk_ids[[back[[1L]] + 1L]], "\" is out of order (eager before lazy; ",
                      paste(.session_kind_order, collapse = ", "), ").")
   }
   digests <- vapply(manifest$chunks[kinds == "array"], function(entry) entry$digest, "")
-  if (anyDuplicated(digests)) .session_damaged("it stores one array twice.")
+  if (anyDuplicated(digests)) .session_damaged("session-array-twice", "it stores one array twice.")
   # What it says of its computed results: the model's ComputedCarried, every
   # array it names a chunk of the file, the cells of each scope a
   # Uint32Array among the first chunks (what a restore mounts on).
@@ -549,71 +599,79 @@
     digest <- computed$scopes[[scope_name]]
     if (!grepl("^[0-9a-f]{16}$", scope_name) || !.is_json_string(digest) || !digest %in% eager_arrays ||
         !identical(.parse_array_digest(digest)$type, "Uint32Array")) {
-      .session_damaged("the cells of a scope its computed results name are not a Uint32Array among its first chunks.")
+      .session_damaged("session-computed-scope-chunk", "the cells of a scope its computed results name are not a Uint32Array among its first chunks.")
     }
   }
   for (result in computed$results) {
     for (element in result$elements) {
       for (digest in element$arrays) {
         if (!.is_json_string(digest) || !digest %in% digests) {
-          .session_damaged("its computed result ", substr(result$id, 1L, 12L), "... names an array the file does not hold.")
+          .session_damaged("session-computed-array-missing", "its computed result ", substr(result$id, 1L, 12L), "... names an array the file does not hold.")
         }
       }
     }
   }
+  # The person's own library files it lists, each a chunk of the file.
+  tryCatch(.history_validate_library_files(manifest$library, scope),
+           cellucid_history_model_error = function(error) .session_damaged(error$code, conditionMessage(error), "."))
+  for (library_file in manifest$library) {
+    if (!library_file$array %in% digests) {
+      .session_damaged("session-library-array-missing", "it names the content of \"", library_file$file, "\" and does not hold it.")
+    }
+  }
   if (identical(scope$content, "steps")) {
-    if (any(kinds == "values")) .session_damaged("it was shared as its steps only (scope.content), and holds values.")
+    if (any(kinds == "values")) .session_damaged("session-steps-only-values", "it was shared as its steps only (scope.content), and holds values.")
   } else if (!any(kinds == "values" & priorities == "eager")) {
-    .session_damaged("it holds no values of the step it shows.")
+    .session_damaged("session-no-head-values", "it holds no values of the step it shows.")
   }
   chunk_of <- function(id) {
     at <- match(id, chunk_ids)
     if (is.na(at)) NULL else manifest$chunks[[at]]
   }
   named <- character()
-  for (tracker in manifest$trackers) {
-    for (id in unlist(tracker$steps)) {
+  for (history in manifest$histories) {
+    for (id in unlist(history$steps)) {
       steps <- chunk_of(id)
-      if (!identical(steps$kind, "steps") || !identical(steps$tracker, tracker$id) || id %in% named) {
-        .session_damaged("tracker \"", tracker$id, "\" names a steps chunk that is not its own.")
+      if (!identical(steps$kind, "steps") || !identical(steps$history, history$id) || id %in% named) {
+        .session_damaged("session-history-steps-chunk", "history \"", history$id, "\" names a steps chunk that is not its own.")
       }
       named <- c(named, id)
     }
-    # A tracker's steps are read as one list, in the order it names its chunks: the file holds them in that order.
-    if (is.unsorted(match(unlist(tracker$steps), chunk_ids))) {
-      .session_damaged("tracker \"", tracker$id, "\" names its steps chunks in another order than the file holds them.")
+    # A history's steps are read as one list, in the order it names its chunks: the file holds them in that order.
+    if (is.unsorted(match(unlist(history$steps), chunk_ids))) {
+      .session_damaged("session-history-steps-order", "history \"", history$id, "\" names its steps chunks in another order than the file holds them.")
     }
-    if (!is.null(tracker$journal)) {
-      journal <- chunk_of(tracker$journal)
-      if (!identical(journal$kind, "journal") || !identical(journal$tracker, tracker$id) || tracker$journal %in% named) {
-        .session_damaged("tracker \"", tracker$id, "\" names a journal chunk that is not its own.")
+    if (!is.null(history$journal)) {
+      journal <- chunk_of(history$journal)
+      if (!identical(journal$kind, "journal") || !identical(journal$history, history$id) || history$journal %in% named) {
+        .session_damaged("session-history-journal-chunk", "history \"", history$id, "\" names a journal chunk that is not its own.")
       }
-      named <- c(named, tracker$journal)
+      named <- c(named, history$journal)
     }
     conversations <- character()
-    for (id in unlist(tracker$chats)) {
+    for (id in unlist(history$chats)) {
       chat <- chunk_of(id)
-      if (!identical(chat$kind, "chat") || !identical(chat$tracker, tracker$id) || chat$conversation %in% conversations ||
+      if (!identical(chat$kind, "chat") || !identical(chat$history, history$id) || chat$conversation %in% conversations ||
           id %in% named) {
-        .session_damaged("tracker \"", tracker$id, "\" names a conversation chunk that is not its own.")
+        .session_damaged("session-history-chat-chunk", "history \"", history$id, "\" names a conversation chunk that is not its own.")
       }
       conversations <- c(conversations, chat$conversation)
       named <- c(named, id)
     }
   }
   for (id in chunk_ids[kinds %in% c("steps", "chat", "journal")]) {
-    if (!id %in% named) .session_damaged("its chunk \"", id, "\" belongs to no tracker.")
+    if (!id %in% named) .session_damaged("session-chunk-no-history", "its chunk \"", id, "\" belongs to no history.")
   }
   # A figure's picture belongs to a conversation the file holds, once.
   held <- vapply(Filter(function(entry) identical(entry$kind, "chat"), manifest$chunks),
-                 function(entry) paste(entry$tracker, entry$conversation, sep = "\r"), "")
+                 function(entry) paste(entry$history, entry$conversation, sep = "\r"), "")
   pictured <- character()
   for (entry in Filter(function(entry) identical(entry$kind, "figure"), manifest$chunks)) {
-    if (!paste(entry$tracker, entry$conversation, sep = "\r") %in% held) {
-      .session_damaged("its chunk \"", entry$id, "\" is a figure of a conversation it does not hold.")
+    if (!paste(entry$history, entry$conversation, sep = "\r") %in% held) {
+      .session_damaged("session-figure-no-conversation", "its chunk \"", entry$id, "\" is a figure of a conversation it does not hold.")
     }
-    key <- paste(entry$tracker, entry$conversation, entry$figure, sep = "\r")
-    if (key %in% pictured) .session_damaged("it holds the picture of figure ", entry$figure, " of a conversation twice.")
+    key <- paste(entry$history, entry$conversation, entry$figure, sep = "\r")
+    if (key %in% pictured) .session_damaged("session-figure-twice", "it holds the picture of figure ", entry$figure, " of a conversation twice.")
     pictured <- c(pictured, key)
   }
   fingerprint
@@ -624,18 +682,21 @@
 # A canonical uvarint at the start of `bytes` (codecs/varint.js decodeUvarint):
 # its value and the bytes it took.
 .read_uvarint <- function(bytes, label) {
+  # At most eight bytes, its rules in the order codecs/varint.js (and
+  # cellucid-python's decode_uvarint) checks them.
   value <- 0
-  for (at in seq_len(min(10L, length(bytes)))) {
+  for (at in seq_len(8L)) {
+    if (at > length(bytes)) .session_damaged("varint-truncated", label, ": a varint is truncated.")
     byte <- as.integer(bytes[[at]])
     group <- bitwAnd(byte, 127L)
     value <- value + group * 2^(7 * (at - 1L))
-    if (value > .session_max_safe_integer) .session_damaged(label, ": a varint exceeds the exact integer range.")
     if (bitwAnd(byte, 128L) == 0L) {
-      if (at > 1L && group == 0L) .session_damaged(label, ": a varint is not canonical.")
+      if (value > .session_max_safe_integer) .session_damaged("varint-unsafe", label, ": a varint exceeds the exact integer range.")
+      if (at > 1L && group == 0L) .session_damaged("varint-non-canonical", label, ": a varint is not canonical.")
       return(list(value = value, length = at))
     }
   }
-  .session_damaged(label, ": a varint is truncated or too long.")
+  .session_damaged("varint-too-long", label, ": a varint is too long.")
 }
 
 # The values of `count` little-endian elements of a typed array, as R holds
@@ -684,18 +745,18 @@
     bound <- .read_uvarint(bytes, paste0("the array chunk \"", entry$id, "\""))
     cells <- tryCatch(
       .native_decode_cell_set(bytes[-seq_len(bound$length)], bound$value),
-      error = function(error) .session_damaged("the array chunk \"", entry$id, "\": ", conditionMessage(error))
+      cellucid_codec_error = function(error) .session_damaged(error$code, "the array chunk \"", entry$id, "\": ", conditionMessage(error))
     )
-    if (length(cells) != digest$length) .session_damaged("the array chunk \"", entry$id, "\" does not match its digest.")
+    if (length(cells) != digest$length) .session_damaged("session-array-digest", "the array chunk \"", entry$id, "\" does not match its digest.")
     raw_bytes <- .encode_uint32(cells)
     values <- cells
   } else {
-    if (length(bytes) != digest$length * size) .session_damaged("the array chunk \"", entry$id, "\" has the wrong length.")
+    if (length(bytes) != digest$length * size) .session_damaged("session-array-length", "the array chunk \"", entry$id, "\" has the wrong length.")
     raw_bytes <- bytes
     values <- .decode_typed_values(bytes, digest$type, digest$length)
   }
   if (!identical(.native_sha256(raw_bytes), digest$sha256)) {
-    .session_damaged("the array chunk \"", entry$id, "\" does not match its digest.")
+    .session_damaged("session-array-digest", "the array chunk \"", entry$id, "\" does not match its digest.")
   }
   attr(values, "cellucid_array") <- digest$type
   values
@@ -729,10 +790,10 @@
       logical = ifelse(values, 4, 5),
       character = .utf16_lengths(.js_strings(values)),
       integer = , double = {
-        if (!all(is.finite(values))) .session_damaged(label, ": a stored value has a non-finite number.")
+        if (!all(is.finite(values))) .session_damaged("value-number-not-finite", label, ": a stored value has a non-finite number.")
         nchar(.js_numbers(values), type = "chars")
       },
-      .session_damaged(label, ": a stored value is not JSON.")
+      .session_damaged("value-not-json", label, ": a stored value is not JSON.")
     )
   }
   out
@@ -757,15 +818,32 @@
 
 .parse_session_json <- function(bytes, what) {
   text <- .utf8_text(bytes)
-  if (is.na(text)) .session_damaged(what, " is not JSON.")
+  if (is.na(text)) .session_damaged("session-chunk-json", what, " is not JSON.")
   tryCatch(
     jsonlite::parse_json(text, simplifyVector = FALSE),
-    error = function(error) .session_damaged(what, " is not JSON.")
+    error = function(error) .session_damaged("session-chunk-json", what, " is not JSON.")
   )
 }
 
 .read_le_u32 <- function(bytes, at) {
   sum(as.numeric(bytes[at + 0:3]) * c(1, 256, 65536, 16777216))
+}
+
+# One gzip member inflated to exactly `expected` bytes. Its header and
+# trailer are checked before it is inflated, in the order the web app's
+# codecs/gzip.js checks them, so a member both refuse is refused by the same
+# code (cellucid-python's _inflate_exact).
+.session_inflate <- function(frame, expected, id) {
+  chunk <- paste0("the chunk \"", id, "\"")
+  if (length(frame) < 18L) .session_damaged("gzip-truncated", chunk, " is a gzip member cut short of its header and trailer.")
+  if (!identical(frame[1:2], as.raw(c(0x1f, 0x8b)))) .session_damaged("gzip-magic", chunk, " is not a gzip member (its magic number).")
+  if (frame[[3L]] != as.raw(8L)) .session_damaged("gzip-method", chunk, " is a gzip member of compression method ", as.integer(frame[[3L]]), ", not deflate.")
+  if (bitwAnd(as.integer(frame[[4L]]), 0xE0L) != 0L) .session_damaged("gzip-flags", chunk, " is a gzip member that sets reserved flag bits.")
+  if (.read_le_u32(frame, length(frame) - 3L) != expected %% 2^32) {
+    .session_damaged("gzip-isize", chunk, " is a gzip member whose size (ISIZE) is not its manifest's.")
+  }
+  tryCatch(.native_inflate(frame, TRUE, expected),
+           cellucid_codec_error = function(error) .session_damaged(error$code, chunk, ": ", conditionMessage(error), "."))
 }
 
 # Every time field of a record and the records in it.
@@ -787,51 +865,54 @@
 }
 
 # What the share left out is absent; its times are as it chose them.
-.session_check_share <- function(trackers, scope) {
-  for (tracker in trackers) {
-    label <- paste0("tracker \"", tracker$id, "\"")
+.session_check_share <- function(histories, scope) {
+  for (history in histories) {
+    label <- paste0("history \"", history$id, "\"")
     visit <- function(time, path) {
       if (identical(scope$times, "none") && !is.null(time)) {
-        .session_damaged(label, " holds a time at ", path, ", and the share left times out (scope.times).")
+        .session_damaged("session-time-left-out", label, " holds a time at ", path, ", and the share left times out (scope.times).")
       }
       # A note never edited has no edit time, whatever the share kept.
       if (!identical(scope$times, "none") && is.null(time) && !endsWith(path, ".editedAt")) {
-        .session_damaged(label, " has no time at ", path, ", and the share kept times (scope.times).")
+        .session_damaged("session-time-missing", label, " has no time at ", path, ", and the share kept times (scope.times).")
       }
       if (identical(scope$times, "dates") && !is.null(time) && time %% 86400000 != 0) {
-        .session_damaged(label, " holds a time of day at ", path, ", and the share kept dates only (scope.times).")
+        .session_damaged("session-time-of-day", label, " holds a time of day at ", path, ", and the share kept dates only (scope.times).")
       }
     }
-    .session_walk_times("Tracker", tracker, visit, "tracker")
+    .session_walk_times("History", history, visit, "history")
   }
 }
 
 cellucid_read_session <- function(path) {
   if (!is.character(path) || length(path) != 1L || is.na(path)) {
-    .abort("A session is the path of a .cellucid-session file.")
+    .argument_refused("argument-path", "A session is the path of a .cellucid-session file.")
   }
   file <- path.expand(path)
-  if (!file.exists(file) || dir.exists(file)) .abort("No session file at ", path, ".")
+  if (!file.exists(file) || dir.exists(file)) .session_refused("session-file-missing", "No session file at ", path, ".")
   size <- file.size(file)
   bytes <- readBin(file, "raw", n = size)
   if (length(bytes) != size) .abort("Could not read the whole session file ", path, ".")
 
   # The framing (bundle/reader.js).
   magic_length <- length(.session_magic)
-  if (size < magic_length) .abort(.not_a_session_file_message)
-  if (!identical(bytes[seq_len(magic_length)], .session_magic)) .abort(.session_signature_refusal(bytes[seq_len(magic_length)]))
+  if (size < magic_length) .session_refused("bundle-signature", .not_a_session_file_message)
+  if (!identical(bytes[seq_len(magic_length)], .session_magic)) {
+    refusal <- .session_signature_refusal(bytes[seq_len(magic_length)])
+    .session_refused(refusal$code, refusal$message)
+  }
   at <- magic_length + 1
-  if (size < at + 3) .abort("Unexpected end of file.")
+  if (size < at + 3) .session_refused("bundle-file-ended", "Unexpected end of file.")
   manifest_length <- .read_le_u32(bytes, at)
   at <- at + 4
-  if (manifest_length <= 0) .abort("Invalid manifest length: 0 bytes.")
+  if (manifest_length <= 0) .session_refused("bundle-manifest-empty", "Invalid manifest length: 0 bytes.")
   if (manifest_length > size - at + 1) {
-    .abort("Invalid manifest length: ", format(manifest_length, scientific = FALSE), " ", .plural(manifest_length, "byte"),
+    .session_refused("bundle-manifest-truncated", "Invalid manifest length: ", format(manifest_length, scientific = FALSE), " ", .plural(manifest_length, "byte"),
            " is more than the session file holds (session file truncated?).")
   }
   manifest_text <- .utf8_text(bytes[at:(at + manifest_length - 1)])
   manifest <- if (is.na(manifest_text)) NULL else tryCatch(jsonlite::parse_json(manifest_text, simplifyVector = FALSE), error = function(error) NULL)
-  if (is.null(manifest)) .abort("Invalid session file (manifest JSON parse failed).")
+  if (is.null(manifest)) .session_refused("bundle-manifest-json", "Invalid session file (manifest JSON parse failed).")
   newer <- .session_newer_than_package(manifest)
   withCallingHandlers(
     # R's own limit on what the reader follows (its expression and C stacks,
@@ -839,17 +920,17 @@ cellucid_read_session <- function(path) {
     # file it cannot read is (cellucid-python's TOO_DEEP_SESSION_MESSAGE).
     tryCatch(
       .read_session_body(file, bytes, size, at + manifest_length, manifest),
-      stackOverflowError = function(error) .abort(.session_too_deep_message)
+      stackOverflowError = function(error) .session_refused("session-too-deep", .session_too_deep_message)
     ),
     error = function(error) {
-      if (!is.null(newer)) .abort(.newer_session_message(newer, .session_package_version()))
+      if (!is.null(newer)) .session_refused("session-newer", .newer_session_message(newer, .session_package_version()))
     }
   )
 }
 
 .read_session_body <- function(file, bytes, size, at, manifest) {
-  if (!.is_json_object(manifest)) .abort("Invalid session file (manifest must be a JSON object).")
-  if (!.is_json_array(manifest$chunks)) .abort("Invalid session file (manifest.chunks must be an array).")
+  if (!.is_json_object(manifest)) .session_refused("bundle-manifest-object", "Invalid session file (manifest must be a JSON object).")
+  if (!.is_json_array(manifest$chunks)) .session_refused("bundle-manifest-chunks", "Invalid session file (manifest.chunks must be an array).")
   manifest <- .session_manifest_whole(manifest)
   fingerprint <- .validate_history_manifest(manifest)
   scope <- manifest$scope
@@ -858,32 +939,26 @@ cellucid_read_session <- function(path) {
   payloads <- vector("list", length(manifest$chunks))
   for (index in seq_along(manifest$chunks)) {
     entry <- manifest$chunks[[index]]
-    if (size - at + 1 < 4) .abort("Unexpected end of file.")
+    if (size - at + 1 < 4) .session_refused("bundle-file-ended", "Unexpected end of file.")
     stored <- .read_le_u32(bytes, at)
     at <- at + 4
     if (stored != entry$storedBytes) {
-      .abort("Chunk length mismatch for ", entry$id, ": header=", format(stored, scientific = FALSE),
+      .session_refused("bundle-chunk-length", "Chunk length mismatch for ", entry$id, ": header=", format(stored, scientific = FALSE),
              ", manifest=", format(entry$storedBytes, scientific = FALSE))
     }
     if (stored > size - at + 1) {
-      .abort("Invalid chunk length for ", entry$id, ": ", format(stored, scientific = FALSE), " > remaining ",
+      .session_refused("bundle-chunk-truncated", "Invalid chunk length for ", entry$id, ": ", format(stored, scientific = FALSE), " > remaining ",
              format(size - at + 1, scientific = FALSE), " (session file truncated?)")
     }
     frame <- if (stored == 0) raw(0) else bytes[at:(at + stored - 1)]
     at <- at + stored
-    payload <- if (identical(entry$codec, "gzip")) {
-      tryCatch(.native_inflate(frame, TRUE, entry$uncompressedBytes), error = function(error) {
-        .session_damaged("the chunk \"", entry$id, "\" holds another size than its manifest says (", conditionMessage(error), ").")
-      })
-    } else {
-      frame
-    }
+    payload <- if (identical(entry$codec, "gzip")) .session_inflate(frame, entry$uncompressedBytes, entry$id) else frame
     if (length(payload) != entry$uncompressedBytes) {
-      .session_damaged("the chunk \"", entry$id, "\" holds another size than its manifest says.")
+      .session_damaged("session-chunk-size", "the chunk \"", entry$id, "\" holds another size than its manifest says.")
     }
     payloads[[index]] <- payload
   }
-  if (at <= size) .abort("Invalid session file: trailing bytes after declared chunks.")
+  if (at <= size) .session_refused("bundle-trailing-bytes", "Invalid session file: trailing bytes after declared chunks.")
   sha256 <- .native_sha256(bytes)
   rm(bytes)
 
@@ -897,18 +972,18 @@ cellucid_read_session <- function(path) {
   skeletons <- new.env(parent = emptyenv())
   eager_hashes <- character()
   lazy_hashes <- character()
-  # A tracker's steps chunks are pieces of one list, in the file's order.
-  step_pieces <- stats::setNames(lapply(manifest$trackers, function(tracker) list()), vapply(manifest$trackers, function(tracker) tracker$id, ""))
+  # A history's steps chunks are pieces of one list, in the file's order.
+  step_pieces <- stats::setNames(lapply(manifest$histories, function(history) list()), vapply(manifest$histories, function(history) history$id, ""))
   journal_of <- list()
   chats <- list()
-  # The figures' pictures, by "<tracker>\r<conversation>": figure id -> list(mime_type, bytes).
+  # The figures' pictures, by "<history>\r<conversation>": figure id -> list(mime_type, bytes).
   figures <- list()
   take_map <- function(target, record, label, lazy) {
-    if (!.is_json_object(record)) .session_damaged(label, " must map names to skeletons.")
+    if (!.is_json_object(record)) .session_damaged("session-chunk-skeleton-map", label, " must map names to skeletons.")
     keys <- names(record)
-    if (anyDuplicated(keys) || !all(grepl("^[0-9a-f]{64}$", keys))) .session_damaged(label, " holds a name twice or malformed.")
+    if (anyDuplicated(keys) || !all(grepl("^[0-9a-f]{64}$", keys))) .session_damaged("session-chunk-skeleton-name", label, " holds a name twice or malformed.")
     for (at in seq_along(record)) {
-      if (exists(keys[[at]], envir = target, inherits = FALSE)) .session_damaged(label, " holds a name twice or malformed.")
+      if (exists(keys[[at]], envir = target, inherits = FALSE)) .session_damaged("session-chunk-skeleton-name", label, " holds a name twice or malformed.")
       assign(keys[[at]], record[at], envir = target)
       if (!is.null(lazy)) assign(keys[[at]], TRUE, envir = lazy)
     }
@@ -920,14 +995,14 @@ cellucid_read_session <- function(path) {
     lazy <- identical(entry$priority, "lazy")
     switch(entry$kind,
       steps = {
-        label <- paste0("the steps of tracker \"", entry$tracker, "\"")
+        label <- paste0("the steps of history \"", entry$history, "\"")
         piece <- .parse_session_json(payload, label)
-        if (!.is_json_array(piece)) .session_damaged(label, " must be a list.")
-        # Pieces of one list, in the file's order (the order the tracker names them).
-        step_pieces[[entry$tracker]][[length(step_pieces[[entry$tracker]]) + 1L]] <- piece
+        if (!.is_json_array(piece)) .session_damaged("session-steps-list", label, " must be a list.")
+        # Pieces of one list, in the file's order (the order the history names them).
+        step_pieces[[entry$history]][[length(step_pieces[[entry$history]]) + 1L]] <- piece
       },
       parts = take_map(parts, .parse_session_json(payload, "its parts"), "its parts", if (lazy) lazy_parts),
-      journal = journal_of[[entry$tracker]] <- .parse_session_json(payload, paste0("the journal of tracker \"", entry$tracker, "\"")),
+      journal = journal_of[[entry$history]] <- .parse_session_json(payload, paste0("the journal of history \"", entry$history, "\"")),
       array = {
         assign(entry$digest, .decode_session_array(entry, payload), envir = arrays)
         if (lazy) assign(entry$digest, TRUE, envir = lazy_arrays)
@@ -939,23 +1014,23 @@ cellucid_read_session <- function(path) {
       chat = {
         label <- paste0("the conversation \"", entry$conversation, "\"")
         chats[[entry$id]] <- list(
-          tracker = entry$tracker, conversation = entry$conversation,
+          history = entry$history, conversation = entry$conversation,
           transcript = .require_session_json(.parse_session_json(payload, label), label)
         )
       },
       figure = {
         # Its conversation is read by now: every chat comes before the figures.
-        chat <- Find(function(each) identical(each$tracker, entry$tracker) && identical(each$conversation, entry$conversation), chats)
+        chat <- Find(function(each) identical(each$history, entry$history) && identical(each$conversation, entry$conversation), chats)
         kept <- if (.is_json_object(chat$transcript) && .is_json_array(chat$transcript$figures)) chat$transcript$figures else list()
         label <- paste0("its chunk \"", entry$id, "\"")
         if (!any(vapply(kept, function(figure) .is_json_object(figure) && identical(figure$id, entry$figure), TRUE))) {
-          .session_damaged(label, " is of figure ", entry$figure, ", which its conversation does not keep.")
+          .session_damaged("session-figure-not-kept", label, " is of figure ", entry$figure, ", which its conversation does not keep.")
         }
         signature <- .session_figure_image_types[[entry$mimeType]]
         if (length(payload) < length(signature) || !identical(payload[seq_along(signature)], signature)) {
-          .session_damaged(label, " is not an image of type ", entry$mimeType, ".")
+          .session_damaged("session-figure-image", label, " is not an image of type ", entry$mimeType, ".")
         }
-        key <- paste(entry$tracker, entry$conversation, sep = "\r")
+        key <- paste(entry$history, entry$conversation, sep = "\r")
         if (is.null(figures[[key]])) figures[[key]] <- list()
         figures[[key]][[entry$figure]] <- list(mime_type = entry$mimeType, bytes = payload)
       }
@@ -971,7 +1046,8 @@ cellucid_read_session <- function(path) {
   # While the values the active head shows are walked, a part or an array
   # only the lazy chunks hold is refused: the web app shows the head from the
   # eager chunks alone.
-  # The arrays the computed results name are theirs, whatever else names them.
+  # The arrays the computed results and the library files name are theirs, whatever else names them.
+  for (library_file in manifest$library) assign(library_file$array, TRUE, envir = referenced_arrays)
   for (digest in unlist(manifest$computed$scopes)) assign(digest, TRUE, envir = referenced_arrays)
   for (result in manifest$computed$results) {
     for (element in result$elements) for (digest in unlist(element$arrays)) assign(digest, TRUE, envir = referenced_arrays)
@@ -981,23 +1057,23 @@ cellucid_read_session <- function(path) {
   visiting <- new.env(parent = emptyenv())
   refer_array <- function(digest) {
     if (!nzchar(digest) || !exists(digest, envir = arrays, inherits = FALSE)) {
-      .session_damaged("a value names an array the file does not hold (", substr(digest, 1L, 40L), "...).")
+      .session_damaged("session-array-missing", "a value names an array the file does not hold (", substr(digest, 1L, 40L), "...).")
     }
     if (eager_only && exists(digest, envir = lazy_arrays, inherits = FALSE)) {
-      .session_damaged("a value of the step it shows names an array that is not among its first chunks (", substr(digest, 1L, 40L), "...).")
+      .session_damaged("session-array-missing", "a value of the step it shows names an array that is not among its first chunks (", substr(digest, 1L, 40L), "...).")
     }
     assign(digest, TRUE, envir = referenced_arrays)
   }
   part_length <- function(name, label) {
     if (!exists(name, envir = parts, inherits = FALSE)) {
-      .session_damaged("a value names a part the file does not hold (", substr(name, 1L, 12L), "...).")
+      .session_damaged("session-part-missing", "a value names a part the file does not hold (", substr(name, 1L, 12L), "...).")
     }
     known <- part_lengths[[name]]
     if (!is.null(known)) return(known)
     if (eager_only && exists(name, envir = lazy_parts, inherits = FALSE)) {
-      .session_damaged("a value of the step it shows names a part that is not among its first chunks (", substr(name, 1L, 12L), "...).")
+      .session_damaged("session-part-missing", "a value of the step it shows names a part that is not among its first chunks (", substr(name, 1L, 12L), "...).")
     }
-    if (exists(name, envir = visiting, inherits = FALSE)) .session_damaged(label, ": a stored value names a part inside itself.")
+    if (exists(name, envir = visiting, inherits = FALSE)) .session_damaged("value-part-cycle", label, ": a stored value names a part inside itself.")
     assign(name, TRUE, envir = visiting)
     size <- walk(get(name, envir = parts)[[1L]], label)
     rm(list = name, envir = visiting)
@@ -1011,21 +1087,21 @@ cellucid_read_session <- function(path) {
     count <- length(node)
     size <- 2 + max(count - 1, 0)
     if (!is.null(keys)) {
-      if (anyDuplicated(keys)) .session_damaged(label, ": a stored value names a key twice.")
+      if (anyDuplicated(keys)) .session_damaged("session-key-twice", label, ": a stored value names a key twice.")
       placeholder <- keys %in% .session_placeholder_keys
       if (any(placeholder)) {
-        if (count != 1L) .session_damaged(label, ": a stored value has a malformed placeholder.")
+        if (count != 1L) .session_damaged("value-placeholder", label, ": a stored value has a malformed placeholder.")
         name <- node[[1L]]
         if (identical(keys, "$part")) {
           # The placeholder's shape is checked before the part is looked for.
-          if (!.is_json_string(name) || !grepl("^[0-9a-f]{64}$", name)) .session_damaged(label, ": a stored value names a part wrongly.")
+          if (!.is_json_string(name) || !grepl("^[0-9a-f]{64}$", name)) .session_damaged("value-part-name", label, ": a stored value names a part wrongly.")
           return(part_length(name, label))
         }
         if (identical(keys, "$array")) {
-          if (!.is_json_string(name)) .session_damaged(label, ": a stored value names an array wrongly.")
+          if (!.is_json_string(name)) .session_damaged("value-array-name", label, ": a stored value names an array wrongly.")
           refer_array(name)
         } else if (!.is_json_string(name) || !name %in% names(.session_special_numbers)) {
-          .session_damaged(label, ": a stored value has an unknown number.")
+          .session_damaged("value-number-unknown", label, ": a stored value has an unknown number.")
         }
       }
       size <- size + sum(.utf16_lengths(.js_strings(keys))) + count
@@ -1042,7 +1118,7 @@ cellucid_read_session <- function(path) {
   measure <- function(skeleton, label) {
     size <- walk(skeleton, label)
     if (size > .session_max_value_text) {
-      .session_damaged(label, ": a stored value expands to ", format(size, scientific = FALSE), " ", .plural(size, "character"),
+      .session_damaged("value-text-too-long", label, ": a stored value expands to ", format(size, scientific = FALSE), " ", .plural(size, "character"),
                        " of text, more than a page can hold (", format(.session_max_value_text, scientific = FALSE), ").")
     }
     size
@@ -1067,7 +1143,7 @@ cellucid_read_session <- function(path) {
     for (hash in hashes) {
       skeleton <- get(hash, envir = skeletons)[[1L]]
       measure(skeleton, label)
-      if (!identical(.value_hash(skeleton, part_text), hash)) .session_damaged(label, " holds a value that does not match its hash.")
+      if (!identical(.value_hash(skeleton, part_text), hash)) .session_damaged("session-value-hash", label, " holds a value that does not match its hash.")
     }
   }
   values_shared <- !identical(scope$content, "steps")
@@ -1077,7 +1153,7 @@ cellucid_read_session <- function(path) {
   check_values(lazy_hashes, "its other values")
 
   joined_step <- function(step, label) {
-    if (!.is_json_object(step)) .session_damaged(label, " must be a Step record.")
+    if (!.is_json_object(step)) .session_damaged("session-step-record", label, " must be a Step record.")
     for (key in intersect(c("params", "outcome"), names(step))) {
       measure(step[[key]], label)
       step[key] <- list(.join_value(step[[key]], arrays, part_of))
@@ -1089,17 +1165,17 @@ cellucid_read_session <- function(path) {
     patch$steps <- lapply(seq_along(patch$steps), function(at) joined_step(patch$steps[[at]], paste0(label, ".steps[", at - 1L, "]")))
     patch
   }
-  trackers <- lapply(manifest$trackers, function(record) {
+  histories <- lapply(manifest$histories, function(record) {
     stored <- do.call(c, step_pieces[[record$id]])
-    record$steps <- lapply(seq_along(stored), function(at) joined_step(stored[[at]], paste0("tracker \"", record$id, "\" step ", at - 1L)))
+    record$steps <- lapply(seq_along(stored), function(at) joined_step(stored[[at]], paste0("history \"", record$id, "\" step ", at - 1L)))
     journal <- list()
     if (!is.null(record$journal)) {
       entries <- journal_of[[record$id]]
-      if (!.is_json_array(entries)) .session_damaged("the journal of tracker \"", record$id, "\" must be a list.")
+      if (!.is_json_array(entries)) .session_damaged("session-journal-list", "the journal of history \"", record$id, "\" must be a list.")
       journal <- lapply(seq_along(entries), function(at) {
         entry <- entries[[at]]
-        label <- paste0("tracker \"", record$id, "\" journal entry ", at - 1L)
-        if (!.is_json_object(entry)) .session_damaged(label, " must be a JournalEntry record.")
+        label <- paste0("history \"", record$id, "\" journal entry ", at - 1L)
+        if (!.is_json_object(entry)) .session_damaged("history-record", label, " must be a JournalEntry record.")
         for (part in intersect(c("before", "after"), names(entry))) entry[part] <- list(joined_patch(entry[[part]], paste0(label, ".", part)))
         entry
       })
@@ -1111,30 +1187,31 @@ cellucid_read_session <- function(path) {
   session_record <- list(
     createdAt = manifest$createdAt, app = manifest$app, actions = manifest$actions, scope = scope,
     datasetFingerprint = manifest$datasetFingerprint, source = manifest$source, requires = manifest$requires,
-    cells = manifest$cells, genes = manifest$genes, computed = manifest$computed,
-    activeTracker = manifest$activeTracker, trackers = trackers, stale = manifest$stale
+    cells = manifest$cells, genes = manifest$genes, fieldValues = manifest$fieldValues %||% list(), citation = manifest$citation,
+    computed = manifest$computed, library = manifest$library,
+    activeHistory = manifest$activeHistory, histories = histories, stale = manifest$stale
   )
   # cells and genes are present (null when absent), as the model reads a session.
   session_record["cells"] <- list(manifest$cells)
   session_record["genes"] <- list(manifest$genes)
   session_record["source"] <- list(manifest$source)
   tryCatch(.history_validate_session(session_record),
-           cellucid_history_model_error = function(error) .session_damaged(conditionMessage(error), "."))
-  .session_check_share(trackers, scope)
+           cellucid_history_model_error = function(error) .session_damaged(error$code, conditionMessage(error), "."))
+  .session_check_share(histories, scope)
 
   referenced <- new.env(parent = emptyenv())
   refer_step <- function(step) {
     for (hash in c(unlist(step$before), unlist(step$after))) assign(hash, TRUE, envir = referenced)
   }
-  for (tracker in trackers) {
-    for (step in tracker$steps) refer_step(step)
-    for (entry in tracker$journal) {
+  for (history in histories) {
+    for (step in history$steps) refer_step(step)
+    for (entry in history$journal) {
       if (isTRUE(entry$purged)) next
       for (step in c(entry$before$steps, entry$after$steps)) refer_step(step)
     }
   }
   if (values_shared) {
-    active <- Filter(function(tracker) identical(tracker$id, manifest$activeTracker), trackers)[[1L]]
+    active <- Filter(function(history) identical(history$id, manifest$activeHistory), histories)[[1L]]
     by_id <- new.env(parent = emptyenv(), size = length(active$steps))
     for (step in active$steps) assign(step$id, step, envir = by_id)
     # The values at the head: each domain's after-value nearest the head on its path from the root.
@@ -1145,22 +1222,27 @@ cellucid_read_session <- function(path) {
       head <- c(head, after[setdiff(names(after), names(head))])
       id <- by_id[[id]]$parent
     }
-    if (!all(unlist(head) %in% eager_hashes)) .session_damaged("the values of the step it shows are not among its first chunks.")
+    if (!all(unlist(head) %in% eager_hashes)) .session_damaged("session-head-values-lazy", "the values of the step it shows are not among its first chunks.")
     held <- ls(skeletons, all.names = TRUE)
     wanted <- ls(referenced, all.names = TRUE)
-    if (!all(wanted %in% held)) .session_damaged("a step refers to a value the file does not hold.")
-    if (!all(held %in% wanted)) .session_damaged("it holds a value no step refers to.")
+    if (!all(wanted %in% held)) .session_damaged("session-value-missing", "a step refers to a value the file does not hold.")
+    if (!all(held %in% wanted)) .session_damaged("session-value-unused", "it holds a value no step refers to.")
   }
-  if (!all(ls(parts, all.names = TRUE) %in% ls(part_lengths, all.names = TRUE))) .session_damaged("it holds a part nothing refers to.")
-  if (!all(ls(arrays, all.names = TRUE) %in% ls(referenced_arrays, all.names = TRUE))) .session_damaged("it holds an array nothing refers to.")
+  if (!all(ls(parts, all.names = TRUE) %in% ls(part_lengths, all.names = TRUE))) .session_damaged("session-part-unused", "it holds a part nothing refers to.")
+  if (!all(ls(arrays, all.names = TRUE) %in% ls(referenced_arrays, all.names = TRUE))) .session_damaged("session-array-unused", "it holds an array nothing refers to.")
 
   cells <- if (is.null(manifest$cells)) NULL else .session_cells(manifest$cells, fingerprint$cellCount)
   genes <- if (is.null(manifest$genes)) NULL else .session_genes(manifest$genes, fingerprint$cellCount)
   computed <- .session_computed(manifest$computed, arrays, if (is.null(cells)) fingerprint$cellCount else cells$spec$nObs)
+  library <- lapply(manifest$library, function(library_file) {
+    list(kind = library_file$kind, name = library_file$file, content = as.raw(get(library_file$array, envir = arrays)))
+  })
+  names(library) <- vapply(manifest$library, function(library_file) library_file$sha256, "")
   facts <- list(
     name = fingerprint$name,
     cells = if (is.null(cells)) fingerprint$cellCount else cells$spec$nObs,
     genes = fingerprint$varCount,
+    citation = manifest$citation,
     open_cells = if (is.null(cells)) NULL else list(open = cells$spec$k, of = cells$spec$nObs, method = cells$spec$method, seed = cells$spec$seed),
     version = manifest$app$version
   )
@@ -1169,10 +1251,10 @@ cellucid_read_session <- function(path) {
     values_included = values_shared,
     dataset = facts
   )
-  built <- lapply(trackers, function(tracker) {
-    .history_tracker(tracker, reading = reading, stale = Filter(function(entry) identical(entry$tracker, tracker$id), manifest$stale))
+  built <- lapply(histories, function(history) {
+    .history_build_tree(history, reading = reading, stale = Filter(function(entry) identical(entry$history, history$id), manifest$stale))
   })
-  names(built) <- vapply(trackers, function(tracker) tracker$id, "")
+  names(built) <- vapply(histories, function(history) history$id, "")
   structure(
     list(
       path = normalizePath(file, winslash = "/"),
@@ -1189,20 +1271,43 @@ cellucid_read_session <- function(path) {
       chrome = manifest$chrome,
       cells = cells,
       genes = genes,
-      # The computed results its states name, by id, with the values the file carries of them.
+      # What the cells it was saved on carried in each obs column the shown state rests on (FieldValues).
+      field_values = lapply(manifest$fieldValues, function(entry) .history_build("FieldValues", entry)),
+      # How the dataset is to be cited (cellucid_history_methods() quotes it), or NULL.
+      citation = manifest$citation,
+      # The computed results its states name, by their id and code, with the values the file carries of them.
       computed = computed,
-      # The figures' pictures the file carries, by "<tracker>\r<conversation>" (cellucid_conversations()).
+      # The person's own library files it carries, by the SHA-256 of their content, which is how its
+      # steps name them: list(kind, name, content), the content raw bytes.
+      library = library,
+      # The figures' pictures the file carries, by "<history>\r<conversation>" (cellucid_conversations()).
       figures = figures,
-      active_tracker = manifest$activeTracker,
-      trackers = built,
-      # Every step stale at its tracker's head (StaleStep): the web app's reading when it wrote the file.
+      active_history = manifest$activeHistory,
+      histories = built,
+      # Every step stale at its history's head (StaleStep): the web app's reading when it wrote the file.
       stale = lapply(manifest$stale, function(entry) .history_build("StaleStep", entry))
     ),
     class = "cellucid_session"
   )
 }
 
-# The computed results a file names, by id: list(id, cells, elements). `cells`
+# What names the values of a computed result: its id, and the code behind them
+# (each method it was computed by, with the fingerprint of the version that
+# ran). A mend of a method changes the values and not the id, so an object, a
+# file and a step mean the same values where both are the same.
+.computed_values_name <- function(id, code) paste(id, code)
+
+# What a file carries of a result a step mounts: the values the step names,
+# else those of the result the browser that saved it held (by another version
+# of a method: the step's were not kept). NULL when the file names none.
+.computed_carried_of <- function(result, carried) {
+  exact <- carried[[.computed_values_name(result$id, result$code)]]
+  if (!is.null(exact)) return(exact)
+  Find(function(one) identical(one$id, result$id), carried)
+}
+
+# The computed results a file names, by their values' name
+# (.computed_values_name): list(id, code, cells, elements). `cells`
 # is the scope it was computed on, ascending 0-based original positions
 # (NULL: every cell), checked against the digest that names it; `elements`,
 # when the file carries its values, is each element by its name (slot/key):
@@ -1213,7 +1318,7 @@ cellucid_read_session <- function(path) {
   if (!is.list(value)) return(value)
   if (identical(names(value), "$number")) {
     if (!.is_json_string(value[[1L]]) || !value[[1L]] %in% names(.session_special_numbers)) {
-      .session_damaged("a computed element names a number that is none.")
+      .session_damaged("session-computed-number", "a computed element names a number that is none.")
     }
     return(.session_special_numbers[[value[[1L]]]])
   }
@@ -1230,7 +1335,7 @@ cellucid_read_session <- function(path) {
     cells <- as.vector(get(carried$scopes[[name]], envir = arrays))
     ascending <- length(cells) > 0L && !is.unsorted(cells, strictly = TRUE) && cells[[length(cells)]] < n_cells
     if (!ascending || !identical(.subsample_digest(n_cells, cells), name)) {
-      .session_damaged("the cells of the scope ", name, " are not the cells its digest names.")
+      .session_damaged("session-computed-scope-cells", "the cells of the scope ", name, " are not the cells its digest names.")
     }
     scopes[[name]] <- cells
   }
@@ -1243,11 +1348,13 @@ cellucid_read_session <- function(path) {
         elements[[.computed_element_name(element$slot, element$key, element$modality)]] <- list(
           slot = element$slot, key = element$key, modality = element$modality, role = element$role,
           literals = .session_literals(element$literals),
-          parts = lapply(element$arrays, function(digest) get(digest, envir = arrays))
+          parts = lapply(element$arrays, function(digest) get(digest, envir = arrays)),
+          # Whose rows are genes: the digest of their names in their order.
+          genes = carried$genes[[.gene_axis(element$slot, element$modality) %||% ""]]
         )
       }
     }
-    out[[result$id]] <- list(id = result$id, cells = if (is.null(result$scope)) NULL else scopes[[result$scope]], elements = elements)
+    out[[.computed_values_name(result$id, result$code)]] <- list(id = result$id, code = result$code, cells = if (is.null(result$scope)) NULL else scopes[[result$scope]], elements = elements)
   }
   out
 }
@@ -1256,13 +1363,13 @@ cellucid_read_session <- function(path) {
 
 .require_session <- function(session) {
   if (!inherits(session, "cellucid_session")) {
-    .abort("session must be what cellucid_read_session() or cellucid_session_result() returned.")
+    .argument_refused("argument-session", "session must be what cellucid_read_session() or cellucid_session_result() returned.")
   }
   session
 }
 
-cellucid_conversations <- function(session, tracker = NULL) {
-  found <- if (inherits(tracker, "cellucid_tracker")) tracker else cellucid_tracker(session, tracker)
+cellucid_conversations <- function(session, history = NULL) {
+  found <- if (inherits(history, "cellucid_history")) history else cellucid_history(session, history)
   lapply(found$chats, function(pair) {
     pictures <- session$figures[[paste(found$id, pair[[1L]], sep = "\r")]]
     list(conversation = pair[[1L]], transcript = pair[[2L]], figures = if (is.null(pictures)) structure(list(), names = character()) else pictures)
@@ -1271,14 +1378,14 @@ cellucid_conversations <- function(session, tracker = NULL) {
 
 print.cellucid_session <- function(x, ...) {
   fingerprint <- x$dataset_fingerprint
-  active <- x$trackers[[x$active_tracker]]
+  active <- x$histories[[x$active_history]]
   head <- cellucid_step(active, active$head_id)
   cat(
     "<Cellucid session> ", fingerprint$name %||% fingerprint$datasetId %||% "a dataset", " (",
     fingerprint$datasetId %||% "no id", "), ", format(fingerprint$cellCount, scientific = FALSE), " ",
     .plural(fingerprint$cellCount, "cell"), if (!is.null(x$cells)) paste0(" of ", x$cells$spec$nObs), "\n",
     "  saved:    ", x$created_at, " by Cellucid ", x$app$version, "\n",
-    "  trackers: ", paste(vapply(x$trackers, function(item) {
+    "  histories: ", paste(vapply(x$histories, function(item) {
       paste0(item$name, " (", length(item$steps), " ", .plural(length(item$steps), "step"), if (!is.null(item$removed)) ", removed", ")")
     }, ""), collapse = ", "), "\n",
     "  shown:    ", active$name, ", step ", head$id, ": ", head$label, "\n",

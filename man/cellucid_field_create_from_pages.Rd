@@ -9,6 +9,7 @@ cellucid_field_create_from_pages(
   viewer,
   key,
   pages,
+  ...,
   intersection_labels,
   overlap = "first",
   overlap_label = "Overlap",
@@ -20,10 +21,11 @@ cellucid_field_create_from_pages(
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
 \item{key}{The new column's name. Text (at least 1 character). Required.}
 \item{pages}{The pages, in order (first and last refer to it), each with its category label. A vector or list of a named list (at least 1 item). Required.}
+\item{...}{Nothing: the arguments after it are given by name.}
 \item{intersection_labels}{With overlap "intersections": the label of each combination of pages that has cells. A vector or list of a named list. Left out unless given (the viewer then chooses as its own control does).}
 \item{overlap}{Cells on several pages: the first page's label, the last's, the overlap label, or one label per combination of pages. One of \code{"first"}, \code{"last"}, \code{"overlap-label"}, \code{"intersections"}. Default \code{"first"}, the viewer's own.}
 \item{overlap_label}{The label of cells on several pages when overlap is "overlap-label". Text. Default \code{"Overlap"}, the viewer's own.}
-\item{rest}{A categorical column whose category the cells on no page keep (split one label: a page per new label, every other cell keeps its label in one call). A page label that is one of its categories is that category. A named list. Left out unless given (the viewer then chooses as its own control does). \describe{\item{\code{key}}{The column name as the app shows it. Text (at least 1 character). Required.}\item{\code{source}}{Exactly \code{"obs"}. Required.}}}
+\item{rest}{A categorical column whose category the cells on no page keep (split one label: a page per new label, every other cell keeps its label in one call). A page label that is one of its categories is that category. The name of a column of the cells or a named list. Left out unless given (the viewer then chooses as its own control does). \describe{\item{\code{key}}{The column name as the app shows it. Text (at least 1 character). Required.}\item{\code{source}}{Exactly \code{"obs"}. Required.}}}
 \item{uncovered_label}{The category of cells on no page (with rest: of those with no category there); empty leaves them without one. Text. Default \code{"Unassigned"}, the viewer's own.}
 }
 \value{

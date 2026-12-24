@@ -5,13 +5,14 @@
 \alias{cellucid_color_category}
 \title{Color one category}
 \usage{
-cellucid_color_category(viewer, field, category, color)
+cellucid_color_category(viewer, field, category, color, ...)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
-\item{field}{A categorical column of the cells by name (source "obs"). A named list. Required. \describe{\item{\code{key}}{The column name as the app shows it. Text (at least 1 character). Required.}\item{\code{source}}{Exactly \code{"obs"}. Required.}}}
+\item{field}{A categorical column of the cells by name (source "obs"). The name of a column of the cells or a named list. Required. \describe{\item{\code{key}}{The column name as the app shows it. Text (at least 1 character). Required.}\item{\code{source}}{Exactly \code{"obs"}. Required.}}}
 \item{category}{A category label as the legend shows it. Text (at least 1 character). Required.}
 \item{color}{A color as six hex digits, "#e41a1c". Text. Required.}
+\item{...}{Nothing: the action takes no other argument.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.

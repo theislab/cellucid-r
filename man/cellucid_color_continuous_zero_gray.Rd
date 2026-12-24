@@ -5,12 +5,13 @@
 \alias{cellucid_color_continuous_zero_gray}
 \title{Gray for zero}
 \usage{
-cellucid_color_continuous_zero_gray(viewer, field, enabled)
+cellucid_color_continuous_zero_gray(viewer, field, enabled, ...)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
-\item{field}{The continuous field or gene the view in focus is colored by, by name. A named list. Required. \describe{\item{\code{key}}{The field or gene name as the app shows it; a column of an obsm element is X_pca[0] (from 0) or <table>[<column>]. Text (at least 1 character). Required.}\item{\code{source}}{"obs" for a column of the cells, "var" for a gene. One of \code{"obs"}, \code{"var"}. Required.}}}
+\item{field}{The numeric field or gene the view in focus is colored by, by name. The name of a column of the cells or a named list. Required. \describe{\item{\code{key}}{The field or gene name as the app shows it; a column of an obsm element is X_pca[0] (from 0) or <table>[<column>]; a feature of a modality not mapped is <modality>:<feature> ("var"). Text (at least 1 character). Required.}\item{\code{source}}{"obs" for a column of the cells, "var" for a gene. One of \code{"obs"}, \code{"var"}. Required.}}}
 \item{enabled}{\code{TRUE} or \code{FALSE}. Required.}
+\item{...}{Nothing: the action takes no other argument.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.

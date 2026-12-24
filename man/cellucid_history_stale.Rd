@@ -5,15 +5,16 @@
 \alias{cellucid_history_stale}
 \title{List stale results}
 \usage{
-cellucid_history_stale(viewer, tracker)
+cellucid_history_stale(viewer, ..., history)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
-\item{tracker}{A tracker by its name or its id (history_summary lists them); the tracker in use when left out. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
+\item{...}{Nothing: the arguments after it are given by name.}
+\item{history}{A history by its name or its id (history_summary lists them); the history in use when left out. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
-\code{\link{cellucid_action_result}(request)} returns what it read: a list of \code{stale}, \code{tracker}. Cells in it are original positions (0-based rows of the dataset's obs).
+\code{\link{cellucid_action_result}(request)} returns what it read: a list of \code{history}, \code{stale}. Cells in it are original positions (0-based rows of the dataset's obs).
 }
 \description{
 Steps whose result no longer matches its inputs (the cells, the mapping, a highlight changed since), each with the step that made it stale and why.

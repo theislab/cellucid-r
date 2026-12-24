@@ -5,12 +5,13 @@
 \alias{cellucid_analysis_pages_set}
 \title{Choose the pages of an analysis}
 \usage{
-cellucid_analysis_pages_set(viewer, analysis, pages, in_ = "panel")
+cellucid_analysis_pages_set(viewer, analysis, pages, ..., in_ = "panel")
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
-\item{analysis}{The analysis: markers (marker genes), differential (differential expression), dotplot, signature (gene signature), composition, quick, detailed, correlation. One of \code{"markers"}, \code{"differential"}, \code{"dotplot"}, \code{"signature"}, \code{"composition"}, \code{"quick"}, \code{"detailed"}, \code{"correlation"}. Required.}
+\item{analysis}{An analysis that compares the highlight pages chosen in it. One of \code{"signature"}, \code{"quick"}, \code{"detailed"}, \code{"correlation"}. Required.}
 \item{pages}{A vector or list of text (at least 1 character) (each once). Required.}
+\item{...}{Nothing: the arguments after it are given by name.}
 \item{in_}{Either exactly \code{"panel"} (The Analysis panel); or a whole number (at least 1) (A floating analysis window, by its number (1 is the first open)). Default \code{"panel"}, the viewer's own. Sent as the parameter \code{in}.}
 }
 \value{
@@ -18,7 +19,7 @@ A \code{cellucid_action_request}, at once and invisibly: the action is sent now,
 \code{\link{cellucid_action_result}(request)} returns its outcome (what it did, as names, counts and ids), or \code{NULL} when it had nothing to report; \code{request$step} is the history step it made.
 }
 \description{
-The highlight pages an analysis compares (by name, "Rest of <page>" for the rest of a page's cells); nothing runs.
+The highlight pages an analysis compares (by name, "Rest of <page>" for the rest of a page's cells); nothing runs. Detailed and Gene signature read them while they group by no field; Quick takes no "Rest of" page, and given none follows the active page.
 }
 \details{
 The viewer's action \code{analysis.pages.set} (Analysis). It changes the viewer's state: one step of the viewer's history, labeled as R's, undone like any other. The state it can change: \code{analysis}.
@@ -31,7 +32,7 @@ collects its answer.
 if (interactive() && requireNamespace("SeuratObject", quietly = TRUE)) {
   data("pbmc_small", package = "SeuratObject")
   viewer <- cellucid_view(SeuratObject::UpdateSeuratObject(pbmc_small))
-  request <- cellucid_analysis_pages_set(viewer, analysis = "markers",
+  request <- cellucid_analysis_pages_set(viewer, analysis = "signature",
       pages = list())
   print(request)
   # cellucid_action_result(request) waits for its outcome.

@@ -5,11 +5,12 @@
 \alias{cellucid_field_purge}
 \title{Delete a deleted field for good}
 \usage{
-cellucid_field_purge(viewer, field, which)
+cellucid_field_purge(viewer, field, ..., which)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
-\item{field}{The deleted field by the name it had when deleted. A named list. Required. \describe{\item{\code{key}}{The field or gene name as the app shows it; a column of an obsm element is X_pca[0] (from 0) or <table>[<column>]. Text (at least 1 character). Required.}\item{\code{source}}{"obs" for a column of the cells, "var" for a gene. One of \code{"obs"}, \code{"var"}. Required.}}}
+\item{field}{The deleted field by the name it had when deleted. The name of a column of the cells or a named list. Required. \describe{\item{\code{key}}{The field or gene name as the app shows it; a column of an obsm element is X_pca[0] (from 0) or <table>[<column>]; a feature of a modality not mapped is <modality>:<feature> ("var"). Text (at least 1 character). Required.}\item{\code{source}}{"obs" for a column of the cells, "var" for a gene. One of \code{"obs"}, \code{"var"}. Required.}}}
+\item{...}{Nothing: the arguments after it are given by name.}
 \item{which}{Only when several deleted fields have this name: which, 1 the first of them as Deleted fields lists them. A whole number (at least 1). Left out unless given (the viewer then chooses as its own control does).}
 }
 \value{
@@ -17,7 +18,7 @@ A \code{cellucid_action_request}, at once and invisibly: the action is sent now,
 \code{\link{cellucid_action_result}(request)} returns its outcome (what it did, as names, counts and ids), or \code{NULL} when it had nothing to report; \code{request$step} is the history step it made.
 }
 \description{
-Delete a deleted field for good (Deleted fields \ifelse{latex}{<U+203A>}{›} Delete for good\ldots): it leaves Deleted fields and can no longer be restored there (undo still brings it back).
+Delete a deleted field for good (Deleted fields \ifelse{latex}{\eqn{>}}{›} Delete for good\ldots): it leaves Deleted fields and can no longer be restored there (undo still brings it back).
 }
 \details{
 The viewer's action \code{field.purge} (Fields). It changes the viewer's state: one step of the viewer's history, labeled as R's, undone like any other. The state it can change: \code{field-overlays}, \code{filters}.

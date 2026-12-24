@@ -18,7 +18,8 @@ cellucid_read_gmt(file)
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or
 \code{\link{cellucid_serve}()} returned.}
 \item{values}{The column: one value per cell in order, or a vector named by
-cell (some or all cells; the others get no value). A factor, characters or
+cell (some or all cells, in any order; the others get no value). A viewer of a
+file takes no names, which R does not hold for it. A factor, characters or
 \code{TRUE}/\code{FALSE} become a categorical field (\code{NA}: no category;
 a logical column's labels are \code{"false"} and \code{"true"}, as
 cellucid-python pushes a bool column); numbers a continuous field (\code{NA}:
@@ -35,8 +36,12 @@ given.}
 \code{cellucid_push()}: the request of the viewer's \code{field.push} action
 (\code{\link{cellucid_act}()}), at once and invisibly: the column is sent now, or when the
 viewer's channel opens, so a notebook run top to bottom is fine.
-\code{\link{cellucid_action_result}(request)} returns the field's name, kind
-and id once the viewer added it (one step of its history, labeled as R's),
+\code{\link{cellucid_action_result}(request)} returns the field's \code{name},
+\code{kind} and \code{id} once the viewer added it (one step of its history,
+labeled as R's), and how the values were \code{matched} to its cells:
+\code{"name"}, or \code{"position"} for one value per cell in order (a vector
+of another object of as many cells fits, and only you can tell that it is of
+these),
 or stops with the viewer's reason when it refused the column (one that does
 not fit the dataset); \code{\link{cellucid_results}()} lists it once the
 viewer added it (in a notebook, from the next cell).
@@ -60,6 +65,18 @@ exports and imports, and what cellucid-python's \code{write_gmt()} and
 breaks in a name, description or gene is written as one space; a line
 without a name reads as \code{"Set <n>"}; a name used again is
 \code{"name (2)"}, \code{"name (3)"}...; each gene is kept once.
+
+A column that cannot be sent (one value too few, an infinity, a number
+beyond the float32 range, a cell the viewer does not hold, names where
+several of the viewer's cells share one or where the viewer shows a file) stops at once with an error of class
+\code{cellucid_round_trip_error} whose \code{code} names the rule
+(\code{"push-cell-count"}, \code{"push-column-infinite"},
+\code{"push-column-float32"}, \code{"push-cell-unknown"},
+\code{"push-viewer-names-twice"}, \code{"push-viewer-names-unknown"}).
+\code{cellucid_read_gmt()} of a file that is not there stops with
+\code{"pull-file-missing"}, and \code{cellucid_write_gmt()} into a folder that is
+not there with an error of class \code{cellucid_write_error},
+\code{"write-folder-missing"}.
 }
 \examples{
 sets <- list(`T cells` = c("CD3E", "CD3D"), `B cells` = "MS4A1")

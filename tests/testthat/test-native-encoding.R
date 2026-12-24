@@ -46,11 +46,37 @@ test_that("messages, warnings and errors carry their text exactly in a session t
   expect_null(conditionCall(tryCatch(cellucid:::.warn("x"), warning = identity)))
 })
 
+test_that("a line to paste holds its names so that they read back the same in every session", {
+  skip_if_not_installed("Matrix")
+  texts <- c("plain", "", "T\"x\\y'z", "caf\u00e9", "\u7d30\u80de", "a\U{1F600}b", "\ufeffbatch", "a\u200bb\tc", "\u0001\u00e9\u007f", "\u00a0edge",
+             "\a\b\t\n\v\f\r\"\\\U{1F600}\"")
+  read_back <- function(texts) vapply(texts, function(text) enc2utf8(eval(parse(text = cellucid:::.r_string(text)))), "", USE.NAMES = FALSE)
+  renamed <- function() {
+    # Named as the refusal names it: the line renames the columns of `obs`.
+    obs <- stats::setNames(data.frame(1:6, 1:6, 1:6), c("caf\u00e9/1", "\ufeffbatch", "kept"))
+    args <- prepare_fixture(store_path())
+    args$obs <- obs
+    said <- conditionMessage(expect_argument_refusal(suppressMessages(do.call(cellucid_prepare, args)), "argument-key-path"))
+    eval(parse(text = sub("[.]$", "", sub("^.*at once: ", "", said))))
+    enc2utf8(names(obs))
+  }
+  expect_identical(read_back(texts), texts)
+  expect_identical(renamed(), c("caf\u00e9_1", "batch", "kept"))
+  with_non_utf8_session({
+    expect_identical(read_back(texts), texts)
+    expect_identical(renamed(), c("caf\u00e9_1", "batch", "kept"))
+  })
+  # A character nobody sees is written out; one with a glyph stays as it is
+  # where the session can print every character.
+  expect_identical(cellucid:::.r_string("\ufeffcaf\u00e9"),
+                   if (l10n_info()[["UTF-8"]]) "\"\\ufeffcaf\u00e9\"" else "\"\\ufeffcaf\\u00e9\"")
+})
+
 test_that("every message, warning and error of the package is raised as a condition object", {
   root <- test_path("..", "..", "R")
   skip_if_not(dir.exists(root), "the package sources are not beside the tests")
   constructors <- c("simpleError", "simpleWarning", "simpleMessage", ".data_mapping_error", ".protocol_error",
-                    ".history_model_error", ".classed_warning", ".classed_message")
+                    ".action_refused", ".history_model_error", ".coded_error", ".classed_warning", ".classed_message")
   offenders <- character()
   for (file in sort(list.files(root, pattern = "\\.R$", full.names = TRUE))) {
     data <- utils::getParseData(parse(file, keep.source = TRUE), includeText = TRUE)
@@ -201,12 +227,28 @@ test_that("an object's column named in Greek is served from memory in a session 
   })
 })
 
-test_that("a file httpuv streams is named in UTF-8, whatever the name's encoding", {
-  # httpuv opens a body file by its name's bytes read as UTF-8.
+test_that("an address names its file in UTF-8 in a session that is not UTF-8, however it is written", {
+  local_mocked_bindings(curl_fetch_memory = function(url, handle) list(status_code = 200L, type = "application/octet-stream", content = raw(1)),
+                        .package = "curl")
+  name <- "caf\u00e9 \u03b1.cellucid-session"
+  named <- function(address) enc2utf8(cellucid:::.downloaded_session(address)$name)
+  opened <- function(address) conditionMessage(expect_argument_refusal(cellucid:::.classify_path(address), "argument-file-missing"))
+  with_non_utf8_session({
+    expect_identical(named("https://example.org/caf%C3%A9%20%CE%B1.cellucid-session"), name)
+    expect_identical(named(paste0("https://example.org/", name)), name)
+    expect_identical(named(latin1("https://example.org/caf\u00e9.cellucid-session")), "caf\u00e9.cellucid-session")
+  })
+  # In the session's own encoding: a Latin-1 one wrote the byte %E9 (Windows R before 4.2).
+  expect_match(opened(latin1("https://example.org/caf\u00e9.h5ad")), "caf%C3%A9.h5ad", fixed = TRUE)
+})
+
+test_that("a file httpuv streams is named by the bytes httpuv opens it by, whatever the name's encoding", {
+  # httpuv reads them as UTF-8 on Windows; elsewhere they are the name on the disk, which R writes in its native encoding.
+  opened_by <- function(path) charToRaw(if (.Platform$OS.type == "windows") enc2utf8(path) else enc2native(path))
   path <- latin1(file.path(tempfile("cellucid_"), "caf\u00e9.bin"))
   expect_identical(Encoding(path), "latin1")
   body <- cellucid:::.file_body(path, owned = TRUE)
-  expect_identical(charToRaw(body$file), charToRaw(enc2utf8(path)))
+  expect_identical(charToRaw(body$file), opened_by(path))
   expect_true(body$owned)
   # A latin1 session on a UTF-8 file system (macOS) cannot name the file.
   dir.create(dirname(path))
@@ -217,20 +259,29 @@ test_that("a file httpuv streams is named in UTF-8, whatever the name's encoding
   skip_if_not(made, "this session cannot name a file with an e-acute")
   response <- cellucid:::.file_response(list(), path, FALSE)
   expect_identical(response$status, 200L)
-  expect_true(validUTF8(response$body$file))
-  expect_identical(charToRaw(response$body$file), charToRaw(enc2utf8(path)))
+  expect_identical(charToRaw(response$body$file), opened_by(path))
   expect_false(response$body$owned)
+})
+
+test_that("a file whose name is not ASCII is served in a session that is not UTF-8", {
+  skip_on_os("windows")
+  folder <- folder_of(list("caf\u00e9.txt" = "x"))
+  with_non_utf8_session({
+    path <- list.files(folder, full.names = TRUE)
+    port <- httpuv::randomPort(host = "127.0.0.1")
+    server <- httpuv::startServer("127.0.0.1", port, list(call = function(req) cellucid:::.file_response(req, path, FALSE)))
+    on.exit(server$stop())
+    answer <- http_request(paste0("http://127.0.0.1:", port, "/"))
+    expect_identical(list(answer$status, rawToChar(answer$body)), list(200L, "x"))
+  })
 })
 
 test_that("code points are read from a string whatever its encoding", {
   expect_identical(cellucid:::.code_points(latin1("caf\u00e9")), c(99L, 97L, 102L, 233L))
   expect_identical(cellucid:::.compare_code_points(latin1("\u00e9"), "\u03b1"), -1L)
   expect_identical(cellucid:::.compare_code_points("\u03b1", latin1("\u00e9")), 1L)
-  expect_error(
-    cellucid:::.validate_display_text(latin1("Caf\u00e9 "), "dataset_name"),
-    "glyph: 'Caf\u00e9 ' ends with U+0020 SPACE.",
-    fixed = TRUE
-  )
+  refusal <- expect_argument_refusal(cellucid:::.validate_display_text(latin1("Caf\u00e9 "), "dataset_name"), "argument-text-character")
+  expect_match(conditionMessage(refusal), "glyph: 'Caf\u00e9 ' ends with U+0020 SPACE.", fixed = TRUE)
   expect_identical(cellucid:::.sort_code_points(c("\u03b1", latin1("\u00e9"), "a")), c("a", "\u00e9", "\u03b1"))
 })
 
@@ -240,15 +291,15 @@ test_that("a stream is inflated whole however long its output, and a declared si
   expect_identical(cellucid:::.native_inflate(member, FALSE), raw(1e6))
   expect_identical(cellucid:::.native_inflate(member, FALSE, NA), raw(1e6))
   expect_identical(cellucid:::.native_inflate(member, FALSE, 1e6), raw(1e6))
-  expect_error(cellucid:::.native_inflate(member, FALSE, 10.5), "whole number of bytes")
-  expect_error(cellucid:::.native_inflate(member, FALSE, 2^53), "more than one R raw vector holds")
+  expect_native_refusal(cellucid:::.native_inflate(member, FALSE, 10.5), "value-whole-number")
+  expect_native_refusal(cellucid:::.native_inflate(member, FALSE, 2^53), "value-raw-vector-long")
 })
 
 test_that("a chunk longer than one R raw vector is refused before its byte count can wrap", {
   # A length R_xlen_t holds whose bytes it does not: 2^30 four-byte values on
   # 32-bit R (an int R_xlen_t), 2^51 on 64-bit (R_XLEN_T_MAX is 2^52).
   n_values <- if (.Machine$sizeof.pointer == 4L) 2^30 else 2^51
-  expect_error(cellucid:::.native_encode_values(1, 1, 1, n_values, "<f4"), "more than one R raw vector holds")
-  expect_error(cellucid:::.native_encode_values(1, 1, 1, 2^60, "<f4"), "whole number from 0 to")
-  expect_error(cellucid:::.native_raw_slice(as.raw(1:4), 0, 2, -1), "whole number from 0 to")
+  expect_native_refusal(cellucid:::.native_encode_values(1, 1, 1, n_values, "<f4"), "value-raw-vector-long")
+  expect_native_refusal(cellucid:::.native_encode_values(1, 1, 1, 2^60, "<f4"), "value-whole-number")
+  expect_native_refusal(cellucid:::.native_raw_slice(as.raw(1:4), 0, 2, -1), "value-whole-number")
 })

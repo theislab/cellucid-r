@@ -1,8 +1,8 @@
 # Cellucid's own category colors: the color the viewer gives category i of a
 # field that brings no colors of its own (no Scanpy <key>_colors, no
 # palette), as "#rrggbb". The web app's getCategoryColor
-# (cellucid/assets/js/data/palettes.js): its 72 designed colors (the category
-# palette, then the color picker's), then hues fanned out around the color
+# (cellucid/assets/js/data/palettes.js): its 66 designed colors (the category
+# palette, then the color picker's but its grays, which mean "no value"), then hues fanned out around the color
 # wheel by the golden angle, each channel the byte it is drawn in
 # (round(channel x 255), halves up: utils/hex-color.js hexOfRgb01).
 # cellucid-python keeps the same rule (src/cellucid/_category_colors.py); the
@@ -21,8 +21,8 @@
   "#32cd32", "#90ee90", "#006400", "#2e8b57", "#d62728", "#ff0000", "#ff6347", "#ff7f50",
   "#dc143c", "#b22222", "#ff7f0e", "#ffa500", "#ffd700", "#ffff00", "#bdb76b", "#ffe4b5",
   "#9467bd", "#800080", "#8a2be2", "#ee82ee", "#e377c2", "#ff69b4", "#8c564b", "#d2691e",
-  "#a0522d", "#8b4513", "#deb887", "#f5deb3", "#7f7f7f", "#a9a9a9", "#d3d3d3", "#696969",
-  "#2f4f4f", "#000000", "#17becf", "#00ced1", "#40e0d0", "#00ffff", "#48d1cc", "#5f9ea0"
+  "#a0522d", "#8b4513", "#deb887", "#f5deb3",
+  "#17becf", "#00ced1", "#40e0d0", "#00ffff", "#48d1cc", "#5f9ea0"
 )
 
 .category_golden_angle <- 137.50776405003785
@@ -31,7 +31,7 @@
 # brings none, as "#rrggbb".
 .default_category_colors <- function(count) {
   if (!is.numeric(count) || length(count) != 1L || is.na(count) || count < 0 || count != floor(count)) {
-    .abort("A count of categories is a non-negative whole number.")
+    .argument_refused("argument-category-count", "A count of categories is a non-negative whole number.")
   }
   if (count == 0) return(character())
   index <- seq_len(count) - 1

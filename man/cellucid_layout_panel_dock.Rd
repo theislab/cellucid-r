@@ -5,11 +5,12 @@
 \alias{cellucid_layout_panel_dock}
 \title{Dock a section}
 \usage{
-cellucid_layout_panel_dock(viewer, panel)
+cellucid_layout_panel_dock(viewer, panel, ...)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
 \item{panel}{A sidebar section by its title (Visualization, Navigation, \ldots) or its id. Text (at least 1 character). Required.}
+\item{...}{Nothing: the action takes no other argument.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.

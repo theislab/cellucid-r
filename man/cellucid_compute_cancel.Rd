@@ -5,10 +5,11 @@
 \alias{cellucid_compute_cancel}
 \title{Stop a computation}
 \usage{
-cellucid_compute_cancel(viewer, run = NULL)
+cellucid_compute_cancel(viewer, ..., run = NULL)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
+\item{...}{Nothing: the arguments after it are given by name.}
 \item{run}{Its place in the queue, as compute_list gives it (null: the running one). A whole number or \code{NULL} (at least 1). Default \code{NULL}, the viewer's own.}
 }
 \value{

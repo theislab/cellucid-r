@@ -7,28 +7,30 @@
 \usage{
 cellucid_history_get(
   viewer,
+  ...,
   all_branches = FALSE,
   branch,
   cursor,
   fields,
+  history,
   limit = 150,
-  since,
-  tracker
+  since
 )
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
+\item{...}{Nothing: the arguments after it are given by name.}
 \item{all_branches}{Every branch, not only the path to the step shown. \code{TRUE} or \code{FALSE}. Default \code{FALSE}, the viewer's own.}
 \item{branch}{The path to this branch's tip (by its name or id) instead of the path to the step shown; not with all_branches. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
 \item{cursor}{Where the page starts: the next of the last page (its last step's id); the first page when left out. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
 \item{fields}{What to add to each step: params (each parameter in words), notes, bookmark. A vector or list of one of \code{"params"}, \code{"notes"}, \code{"bookmark"} (each once). Left out unless given (the viewer then chooses as its own control does).}
+\item{history}{A history by its name or its id (history_summary lists them); the history in use when left out. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
 \item{limit}{The steps of one page (150 when left out: well under what a tool result carries). A whole number (at least 1). Default \code{150}, the viewer's own.}
 \item{since}{Only the steps recorded at or after this time (milliseconds since 1970: a step's "at"), so a second read lists what came since. A number. Left out unless given (the viewer then chooses as its own control does).}
-\item{tracker}{A tracker by its name or its id (history_summary lists them); the tracker in use when left out. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
-\code{\link{cellucid_action_result}(request)} returns what it read: a list of \code{branches}, \code{head} (The step shown now), \code{next} (The cursor of the next page; null on the last), \code{steps} (One page: root first; parents before children), \code{total} (Steps on every page (the path to the step shown, or every branch)), \code{tracker}, \code{trackers}. Cells in it are original positions (0-based rows of the dataset's obs).
+\code{\link{cellucid_action_result}(request)} returns what it read: a list of \code{branches}, \code{head} (The step shown now), \code{histories}, \code{history}, \code{next} (The cursor of the next page; null on the last), \code{now} (The time of this answer, in milliseconds since 1970 as a step's "at"), \code{steps} (One page, root first: a path in the order the work was computed (a step that landed after later changes stands where it read its inputs, read_at); every branch as recorded, parents before children), \code{total} (Steps on every page (the path to the step shown, or every branch)). Cells in it are original positions (0-based rows of the dataset's obs).
 }
 \description{
 The steps taken on this dataset, who took each (person, agent, notebook), branches and the step shown.

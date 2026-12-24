@@ -22,6 +22,7 @@ cellucid_pull(
   field_prefix = "",
   on_conflict = "error",
   prune = TRUE,
+  renames = TRUE,
   return_summary = FALSE
 )
 
@@ -35,8 +36,10 @@ cellucid_gene_sets(viewer, symbols = FALSE)
 \item{data}{The object the viewer shows, cells in the same order: a Seurat
 object (columns go to \code{meta.data}), a SingleCellExperiment or
 SummarizedExperiment (\code{colData}), or a data frame with one row per cell
-named by cell. From a viewer, an object holding the viewer's cells in another
-order is refused (nothing is written), as is one in a Cellucid-ready file's
+named by cell. The names given to the categories of a Seurat object's
+\code{active_ident} are given to its \code{Idents()}. From a viewer, an object
+with fewer or more cells, or the viewer's cells in another
+order, is refused (nothing is written), as is one in a Cellucid-ready file's
 stored order (its \code{cellucid$priority} record describes its cells;
 \code{\link{cellucid_restore_original_order}()} puts it back).}
 \item{source}{An open viewer (\code{\link{cellucid_view}()}): what it holds,
@@ -56,8 +59,7 @@ does not list \code{NA}), \code{.gmt} gene sets and
 \code{.cellucid-session} files; one file, several, or a folder of them.}
 \item{...}{For a session file: the arguments \code{\link{cellucid_view}()} was
 given that choose what is shown (as \code{\link{cellucid_apply_session}()}
-takes them; \code{dataset_id}: the id the object was shown under, when the
-viewer was given another than the one it declares).}
+takes them).}
 \item{highlights}{Write the highlight groups.}
 \item{fields}{Write the user-defined fields (labels, annotations, clusters)
 and the obs columns computed in the viewer (Leiden's labels, a QC metric, a
@@ -82,11 +84,22 @@ same column again, suffix and all. Session files follow the same rule.}
 \item{prune}{For a viewer: remove the columns, and the gene sets, an earlier
 viewer pull wrote whose result the viewer no longer holds (a highlight
 deleted since). A result left out of this pull (\code{highlights = FALSE}, a
-pushed field) keeps its column, and files never remove anything.}
+pushed field) keeps its column, and files never remove anything. A name an
+earlier pull gave, and the viewer no longer says, is taken back.}
+\item{renames}{For a viewer: rename the object's own columns and their
+categories as they are called there (see Details).}
 \item{return_summary}{\code{TRUE} returns \code{list(data, summary)}: the
-columns written (\code{columns}) and removed (\code{removed}), the gene sets
-brought (\code{gene_sets}) and removed (\code{removed_gene_sets}), and the
-results left out (\code{skipped}).}
+columns written (\code{columns}), renamed (\code{renamed_columns}, each new name
+by the old one, and \code{renamed_categories}, the same of a column's
+categories, by column) and removed (\code{removed}), the gene sets
+brought (\code{gene_sets}) and removed (\code{removed_gene_sets}), and what the
+viewer holds and was not written, with why and what writes it (\code{skipped}):
+a pushed field, a new name another column has, a
+computed embedding, graph or gene statistic, a computed column whose values are
+not in the browser, a copy of a column or gene the object does not have.
+\code{FALSE} returns the object alone, and messages name
+what was renamed and what was not written, but for a pushed field, which the
+object holds already.}
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or
 \code{\link{cellucid_serve}()} returned.}
 \item{which}{A highlight group, by id (\code{"highlight_3"}) or by its label;
@@ -118,7 +131,9 @@ replaces what an older page sent -- (it stops with what to do before the
 viewer sent them all once, and while the viewer shows a dataset this viewer
 did not serve, opened in it instead), each a list of
 \code{kind} (\code{"highlight"}, \code{"categorical"}, \code{"continuous"},
-\code{"geneSet"}, \code{"visibility"}, \code{"subset"}), \code{id},
+\code{"geneSet"}, \code{"visibility"}, \code{"subset"}, \code{"names"} (the
+names given to the dataset's columns and their categories), or \code{"unsent"}:
+what the viewer holds and does not send, \code{meta$reason} saying why), \code{id},
 \code{revision}, \code{n_obs}, \code{meta} (a categorical's: its \code{key},
 \code{categories}, the \code{colors} its view in focus shows them in and its
 \code{origin}), \code{cells} (1-based, \code{NULL}
@@ -126,14 +141,15 @@ for every cell), \code{values} and, for an object, \code{cell_names}.
 
 \code{cellucid_subset()}: those cells of \code{data}.
 \code{cellucid_gene_sets()}: a named list of character vectors, one per gene
-set (the R session's, the shown marker genes', the shown gene signature's),
+set (the R session's, the shown marker genes', those scored in the viewer),
 by identifier or by symbol (\code{symbols}).
 }
 \description{
 Everything a person made in the viewer -- every highlight group, every
 user-defined categorical field (labels, annotations, clusters), every
 continuous field and score, every obs column a computation made in it (under
-its key, as the viewer lists it), every gene set -- written onto the object as
+its key, as the viewer lists it), every gene set, every name given to a column
+of the object or a category of it -- written onto the object as
 metadata columns in one call, from a live viewer or from the web app's
 exports. cellucid-python's \code{viewer.pull(adata)} and
 \code{cellucid.pull(adata, source)} write the same columns.
@@ -142,11 +158,28 @@ exports. cellucid-python's \code{viewer.pull(adata)} and
 \code{\link{cellucid_apply_session}()} writes a saved session's highlight
 groups and fields with the same column rules; \code{cellucid_pull()} of a
 \code{.cellucid-session} file writes the highlight groups and user-defined
-fields of the state it shows (its active tracker's head), checked against
+fields of the state it shows (its active history's head), checked against
 the object as an apply checks it (the dataset, the cells and their order, the
 fields that state uses), keeps its gene sets, and names the columns with
 every other column of the pull (the labels a session renames are
 \code{cellucid_apply_session()}'s to write).
+
+From a viewer, the object's own columns and their categories get the names
+given to them there (clusters given cell types), as
+\code{cellucid_apply_session()} renames them: their colors and the records of
+scanpy's that name them follow, two categories given one name become one, and
+a name another column has is never taken. What a pull renames is recorded with
+every apply's renames (\code{\link{cellucid_history_applied}()}), so a later
+pull, or a later apply of the same history, reads each name as the column or
+category it is.
+
+A pull, a subset or a read of the results that cannot be done stops, before
+anything is written, with an error of class \code{cellucid_round_trip_error}
+whose \code{code} names the rule (\code{"pull-not-sent-yet"},
+\code{"object-cell-order"}, \code{"pull-csv-cell-unknown"}), the one
+cellucid-python's \code{RoundTripError} carries. A session file that cannot be
+read is refused as \code{\link{cellucid_read_session}()} refuses it, with one of
+class \code{cellucid_session_error}.
 
 A column's colors go with it, under Scanpy's name \code{<column>_colors}
 where the object keeps what an AnnData keeps in \code{uns} (Seurat

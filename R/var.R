@@ -10,9 +10,22 @@
       is.object(column) ||
       !nzchar(column)
   ) {
-    .abort(arg, " must be NULL or one non-empty string.")
+    .argument_refused("argument-text", arg, " must be NULL or one non-empty string.")
   }
   .validate_display_text(column, arg)
+}
+
+# The gene names of the column the caller named (var_gene_id_column): a column
+# that cannot name the genes breaks a rule of that argument, and is refused as
+# one. A session's data mapping that names such a column is refused as a
+# mapping (.resolve_gene_name_set()).
+.resolve_gene_id_column <- function(var, column) {
+  tryCatch(
+    .resolve_gene_name_set(var, column, "var_gene_id_column"),
+    cellucid_data_mapping_error = function(condition) {
+      .argument_refused("argument-gene-column-unusable", "var_gene_id_column: ", conditionMessage(condition))
+    }
+  )
 }
 
 # Resolve the gene names a var column gives, over every var row. A column's
@@ -25,7 +38,8 @@
   automatic <- .row_names_info(var) < 0L
   column <- .validate_gene_name_source(column, arg)
   if (!column %in% names(var)) {
-    .abort(
+    .argument_refused(
+      "argument-gene-column",
       arg, " '", column, "' not found in var. Available columns: ",
       .format_value_list(names(var)), "."
     )
@@ -41,16 +55,18 @@
     # and identity downstream is decided with base semantics that compare
     # those attributes, so the rule every identifier axis applies is applied
     # here: a gene name column is a native vector.
-    .abort("Gene keys must be a native character vector.")
+    stop(.data_mapping_error("mapping-gene-names-column", paste0(
+      "var column '", column, "': a ", class(values)[[1L]], " column cannot name genes."
+    )))
   } else if (is.integer(values)) {
     values <- as.character(values)
   } else if (is.double(values)) {
-    .abort("var column '", column, "': floating-point values cannot name genes.")
+    stop(.data_mapping_error("mapping-gene-names-column", paste0("var column '", column, "': floating-point values cannot name genes.")))
   } else if (is.logical(values)) {
     # NA is R's untyped missing value: a column of nothing but NA names no
     # gene, and every row takes its row name.
     if (!all(is.na(values))) {
-      .abort("var column '", column, "': true/false values cannot name genes.")
+      stop(.data_mapping_error("mapping-gene-names-column", paste0("var column '", column, "': true/false values cannot name genes.")))
     }
     values <- as.character(values)
   }
@@ -60,9 +76,7 @@
   tryCatch(
     .make_unique_names(values, index = index),
     cellucid_data_mapping_error = function(condition) {
-      .abort(
-        "var column '", column, "': ", conditionMessage(condition)
-      )
+      stop(.data_mapping_error(condition$code, paste0("var column '", column, "': ", conditionMessage(condition))))
     }
   )
 }

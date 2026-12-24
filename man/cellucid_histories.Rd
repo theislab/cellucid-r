@@ -2,9 +2,9 @@
 % for this page. Edit this file directly. tests/testthat/test-current-contract.R
 % rebuilds every call of the \usage block below into a function and compares
 % it to the real formals, so the two cannot drift apart.
-\name{cellucid_trackers}
-\alias{cellucid_trackers}
-\alias{cellucid_tracker}
+\name{cellucid_histories}
+\alias{cellucid_histories}
+\alias{cellucid_history}
 \alias{cellucid_branches}
 \alias{cellucid_branch}
 \alias{cellucid_groups}
@@ -19,69 +19,71 @@
 \alias{cellucid_journal}
 \alias{cellucid_methods}
 \alias{cellucid_pseudocode}
-\title{Read a Cellucid history: trackers, branches, groups, steps, notes, turns}
+\title{Read a Cellucid history: histories, branches, groups, steps, notes, turns}
 \usage{
-cellucid_trackers(session)
+cellucid_histories(session)
 
-cellucid_tracker(session, tracker = NULL)
+cellucid_history(session, history = NULL)
 
-cellucid_branches(tracker)
+cellucid_branches(history)
 
-cellucid_branch(tracker, branch = NULL)
+cellucid_branch(history, branch = NULL)
 
-cellucid_groups(tracker)
+cellucid_groups(history)
 
-cellucid_group(tracker, group)
+cellucid_group(history, group)
 
-cellucid_steps(tracker, branch = NULL)
+cellucid_steps(history, branch = NULL)
 
-cellucid_step(tracker, step)
+cellucid_step(history, step)
 
-cellucid_step_state(tracker, step)
+cellucid_step_state(history, step)
 
-cellucid_step_diff(tracker, a, b, other = NULL)
+cellucid_step_diff(history, a, b, other = NULL)
 
-cellucid_stale(tracker)
+cellucid_stale(history)
 
-cellucid_notes(tracker)
+cellucid_notes(history)
 
-cellucid_turns(tracker)
+cellucid_turns(history)
 
-cellucid_journal(tracker)
+cellucid_journal(history)
 
-cellucid_methods(tracker, branch = NULL)
+cellucid_methods(history, branch = NULL)
 
-cellucid_pseudocode(tracker, branch = NULL)
+cellucid_pseudocode(history, branch = NULL)
 }
 \arguments{
 \item{session}{What \code{\link{cellucid_read_session}()} or
 \code{\link{cellucid_session_result}()} returned.}
-\item{tracker}{For \code{cellucid_tracker()}: a tracker's name (as the web app
-compares names: white space collapsed, case ignored; among the trackers not
+\item{history}{For \code{cellucid_history()}: a history's name (as the web app
+compares names: white space collapsed, case ignored; among the histories not
 removed) or id, \code{NULL} for the active one. Elsewhere: what
-\code{cellucid_tracker()} returned.}
+\code{cellucid_history()} returned.}
 \item{branch}{A branch's name or id; \code{NULL} for the active branch
-(\code{cellucid_branch()}), every step (\code{cellucid_steps()}) or the main
-branch (\code{cellucid_methods()}, \code{cellucid_pseudocode()}).}
+(\code{cellucid_branch()}), every step (\code{cellucid_steps()}) or what the
+history shows, the active branch up to the step shown
+(\code{cellucid_methods()}, \code{cellucid_pseudocode()}, which cover a branch
+named to its tip).}
 \item{group}{A group's name (compared as the web app compares names) or id
 (\code{"g0"}).}
 \item{step}{A step's id (\code{"s4"}).}
 \item{a}{A step's id: what differs from it ...}
 \item{b}{... to this step.}
-\item{other}{The tracker \code{b} is in, when it is another one (a replay);
-\code{NULL} for \code{tracker}.}
+\item{other}{The history \code{b} is in, when it is another one (a replay);
+\code{NULL} for \code{history}.}
 }
 \value{
-\code{cellucid_trackers()}: a data frame, one row per tracker: \code{id},
+\code{cellucid_histories()}: a data frame, one row per history: \code{id},
 \code{name}, \code{active}, \code{removed}, \code{start} (\code{"opened"},
 \code{"shown"}, \code{"replay"}, \ldots), \code{head}, \code{active_branch},
 \code{main_branch}, \code{recording} (whether changes become steps) and
 \code{paused_at} (since when they do not; \code{NA} while recording), both
-derived from the tracker's \code{paused},
+derived from the history's \code{paused},
 \code{steps}, \code{branches}, \code{groups} and \code{created_at}.
 
-\code{cellucid_tracker()}: a \code{cellucid_tracker}, the history model's
-Tracker with every field in snake case (\code{head_id}, \code{active_branch},
+\code{cellucid_history()}: a \code{cellucid_history}, the history model's
+History with every field in snake case (\code{head_id}, \code{active_branch},
 \code{main_branch}, \code{paused} (\code{NULL} while it records, else
 \code{at}, since when, \code{by}, who paused it and everyone who acted while
 it was, and \code{draft}, \code{NULL} in a file), \code{start},
@@ -116,7 +118,7 @@ says it: on which cells and fields, with which inputs and results;
 (\code{"applied"} or \code{"unapplicable"}), \code{stale} (its result is no
 longer what its inputs give, as \code{cellucid_stale()} says), \code{bookmark}, \code{group} (the group it is
 in) and \code{n_notes} -- the columns of cellucid-python's
-\code{Tracker.steps}.
+\code{History.steps}.
 
 A squashed step has no action of its own (\code{type}, \code{v} and
 \code{code} are \code{NA}): it is the net change of several steps merged
@@ -125,9 +127,9 @@ recording was paused; its record's \code{squashed} says why
 (\code{cause}: \code{"steps"}, \code{"clear"}, \code{"paused"} or
 \code{"share"}), how many steps it replaced (\code{count}) and who acted in
 it (\code{by}). Its state is exact, as any step's. A step's \code{code} is
-its pseudocode as recorded: parameters of an earlier version (\code{v} below
-the action's version in \code{inst/action_catalog.json}) are shown and
-applied as they were; the web app upgrades them only to replay them.
+its pseudocode as recorded: parameters of another version (\code{v} other
+than the action's version in \code{inst/action_catalog.json}) are shown as
+they were; the web app shows such a step and does not replay it.
 
 \code{cellucid_step()}: one step's record: \code{by} (who took it),
 \code{params}, \code{outcome}, \code{touches}, \code{before}, \code{after}
@@ -147,7 +149,7 @@ is asked for.
 \code{cellucid_step_diff()}: a data frame of \code{domain}, \code{name} and
 \code{line} (what differs, in the web app's words), one row per change; its
 attribute \code{"common"} is the latest step both paths share (within one
-tracker; \code{NULL} across two).
+history; \code{NULL} across two).
 
 \code{cellucid_stale()}: the results stale at the head, in path order, each
 \code{list(step, cause, inputs, reasons)}: a step whose output is still
@@ -158,7 +160,7 @@ history read when it wrote the file: it compares each input by the part of
 its value the step read (a rename never makes a result out of date), which
 only the web app's state owners know, so a reader takes it as it is.
 
-\code{cellucid_notes()}: a data frame, one row per note (on the tracker, a
+\code{cellucid_notes()}: a data frame, one row per note (on the history, a
 branch, a group, a step or a turn): \code{id}, \code{on}, \code{target}, \code{text}
 (Markdown), \code{origin}, \code{agent}, \code{at}, \code{edited_at},
 \code{from_reply}.
@@ -176,14 +178,14 @@ itself (a note, a bookmark, a group, a squash, a branch locked, a step
 deleted): \code{id},
 \code{op}, \code{at}, \code{origin}, \code{label}, \code{purged}.
 
-\code{cellucid_methods()}: the branch as methods text, in the web app's
-words (its rules: \code{app/history/exports/methods.js}): the tracker's
+\code{cellucid_methods()}: the steps covered as methods text, in the web app's
+words (its rules: \code{app/history/exports/methods.js}): the history's
 first note (its abstract) opens it; a squashed step is said as what it stands
 for ("changes made with recording paused (filters, colors)", "3 steps merged
 into one (highlights)", a fresh start, a shared state) with a sentence that
 only its resulting state was kept; when a listed step is in a group, each run
 of steps follows under its heading (the group's name, or "Before"/"After" the
-group). \code{cellucid_pseudocode()}: the branch as pseudocode, one stored
+group). \code{cellucid_pseudocode()}: them as pseudocode, one stored
 line per step, \code{# --- QC ---} and \code{# --- end of QC ---} around a
 group's steps, \code{# Bookmark: <name>} after a bookmarked step (a squashed step's
 bookmarks kept from the steps it replaced marked "(on a step merged into
@@ -200,22 +202,22 @@ expected reading.
 }
 \seealso{
 \code{\link{cellucid_read_session}()}, \code{\link{cellucid_apply_session}()};
-cellucid-python's \code{Tracker}, \code{Branch}, \code{Group} and \code{Step}.
+cellucid-python's \code{History}, \code{Branch}, \code{Group} and \code{Step}.
 }
 \examples{
 path <- system.file("extdata", "history_golden.cellucid-session", package = "cellucid")
 session <- cellucid_read_session(path)
-cellucid_trackers(session)[, c("name", "active", "removed", "head")]
-tracker <- cellucid_tracker(session, "Annotation")
-cellucid_branches(tracker)[, c("id", "name", "base", "tip", "locked", "archived")]
-cellucid_groups(tracker)[, c("id", "name", "first", "last", "steps")]
-cellucid_group(tracker, "QC")$steps
-cellucid_steps(tracker, "Without score")[, c("id", "label", "origin")]
-cellucid_turns(tracker)[, c("id", "label", "origin", "steps", "summary")]
-cellucid_step_diff(tracker, "s5", "s13")
-cellucid_stale(tracker)
-cat(cellucid_methods(tracker))
-cat(cellucid_pseudocode(tracker), sep = "\n")
-state <- cellucid_step_state(tracker, "s13")
+cellucid_histories(session)[, c("name", "active", "removed", "head")]
+history <- cellucid_history(session, "Annotation")
+cellucid_branches(history)[, c("id", "name", "base", "tip", "locked", "archived")]
+cellucid_groups(history)[, c("id", "name", "first", "last", "steps")]
+cellucid_group(history, "QC")$steps
+cellucid_steps(history, "Without score")[, c("id", "label", "origin")]
+cellucid_turns(history)[, c("id", "label", "origin", "steps", "summary")]
+cellucid_step_diff(history, "s5", "s13")
+cellucid_stale(history)
+cat(cellucid_methods(history))
+cat(cellucid_pseudocode(history), sep = "\n")
+state <- cellucid_step_state(history, "s13")
 names(state)
 }

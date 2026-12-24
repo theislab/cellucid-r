@@ -5,19 +5,20 @@
 \alias{cellucid_history_branch_set_main}
 \title{Make a branch main}
 \usage{
-cellucid_history_branch_set_main(viewer, branch, tracker)
+cellucid_history_branch_set_main(viewer, branch, ..., history)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
 \item{branch}{A branch by its name or its id (history_summary lists them). Text (at least 1 character). Required.}
-\item{tracker}{A tracker by its name or its id (history_summary lists them); the tracker in use when left out. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
+\item{...}{Nothing: the arguments after it are given by name.}
+\item{history}{A history by its name or its id (history_summary lists them); the history in use when left out. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
 \code{\link{cellucid_action_result}(request)} returns its outcome: a list of \code{branch}, \code{journal}.
 }
 \description{
-Make a branch the tracker's main one, what sharing, replay and loading default to.
+Make a branch the history's main one, what sharing, replay and loading default to.
 }
 \details{
 The viewer's action \code{history.branch.set-main} (History). It moves the viewer's history, as the person's Undo, Redo or a click on a step does: it makes no step of the history.

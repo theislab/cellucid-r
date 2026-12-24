@@ -5,20 +5,21 @@
 \alias{cellucid_genes_search}
 \title{Search the genes}
 \usage{
-cellucid_genes_search(viewer, limit = 20, names, query)
+cellucid_genes_search(viewer, ..., limit = 20, names, query)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
+\item{...}{Nothing: the arguments after it are given by name.}
 \item{limit}{At most this many names (for a query). A whole number (at least 1). Default \code{20}, the viewer's own.}
-\item{names}{Gene names to look up at once, exact in any case: genes lists those the dataset has, as it names them; lacks the rest. A vector or list of text (at least 1 character) (at least 1 item). Left out unless given (the viewer then chooses as its own control does).}
+\item{names}{Gene names to look up at once, exact in any case, or common names (PD-1, CD20): genes lists those the dataset has, as it names them; lacks the rest. A vector or list of text (at least 1 character) (at least 1 item). Left out unless given (the viewer then chooses as its own control does).}
 \item{query}{What is typed (give it or names). Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
-\code{\link{cellucid_action_result}(request)} returns what it read: a list of \code{genes}, \code{lacks} (Of the names asked for, those that are not genes of the dataset), \code{matches} (How many genes match in all), \code{total} (How many genes the dataset has). Cells in it are original positions (0-based rows of the dataset's obs).
+\code{\link{cellucid_action_result}(request)} returns what it read: a list of \code{called} (Common names found (PD-1 of PDCD1), each with the genes here it is of: with several, none was taken for a name asked: choose one, or ask the person), \code{genes}, \code{lacks} (Of the names asked for, those that are not genes of the dataset), \code{matches} (How many genes match in all), \code{named_in} (Where the file holds names asked for that no gene here has: another source of the gene names. mapping.set with this gene_names names the genes by it), \code{other_name} (Of the names asked for, those a gene has beside the one it is shown under (its identifier, or its name before a person renamed it), each with the name shown), \code{same_name} (The names the file gives to several genes, each with the names those genes are shown under here: the name alone is the first of them), \code{total} (How many genes the dataset has). Cells in it are original positions (0-based rows of the dataset's obs).
 }
 \description{
-Gene names matching what is typed, best first, as the gene search box ranks them; or, given names, which of them the dataset has.
+Gene names matching what is typed, best first, as the gene search box ranks them; or, given names, which of them the dataset has. A feature of a modality not mapped (a protein) is answered as <modality>:<feature>: every action on one gene takes that name, and a list of genes is of one modality. Common names (PD-1, HER2) find their gene.
 }
 \details{
 The viewer's action \code{genes.search} (Dataset). It reads, and changes nothing: it makes no step of the history.

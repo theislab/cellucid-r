@@ -96,9 +96,9 @@ test_that("priority_seed = NULL stores the cells as given; a seed outside uint32
   expect_false(file.exists(file.path(store, "varm", "cellucid_prefix_counts")))
   expect_false("priority" %in% list.files(file.path(store, "uns", "cellucid")))
   for (seed in list(-1, 2^32, 1.5, "0")) {
-    expect_error(
+    expect_subsample_refusal(
       suppressMessages(do.call(cellucid_prepare, priority_case(store_path(), priority_seed = seed))),
-      "priority_seed must be one whole number"
+      "subsample-uint32"
     )
   }
 })
@@ -202,14 +202,19 @@ test_that("cellucid_restore_original_order() puts a file's cells back in the ord
   plain <- data.frame(a = 1:3)
   expect_identical(cellucid_restore_original_order(plain), plain)
   # A column without a record names nothing; a record that no longer
-  # describes the cells (one removed) leaves them as they are. Both warn.
+  # describes the cells (one removed) leaves them as they are. Both warn,
+  # saying why (.stored_order()).
+  expect_left_as_is <- function(x) {
+    warned <- expect_warning(expect_identical(cellucid_restore_original_order(x), x))
+    expect_identical(conditionMessage(warned), cellucid:::.stored_order_of(x)$notice)
+  }
   column_only <- obs
   attr(column_only, "cellucid") <- NULL
-  expect_warning(expect_identical(cellucid_restore_original_order(column_only), column_only), "names no order")
+  expect_left_as_is(column_only)
   dropped <- obs[-2, , drop = FALSE]
   attr(dropped, "cellucid") <- list(priority = priority$record)
-  expect_warning(expect_identical(cellucid_restore_original_order(dropped), dropped), "written for 3 cells, and there are 2")
-  expect_error(cellucid_restore_original_order(1:3), "x must be a data.frame")
+  expect_left_as_is(dropped)
+  expect_argument_refusal(cellucid_restore_original_order(1:3), "argument-data-type")
   skip_without_sce()
   sce <- SingleCellExperiment::SingleCellExperiment(
     assays = list(counts = matrix(1:6, nrow = 2, dimnames = list(c("g1", "g2"), c("c1", "c2", "c3"))[c(1, 2)])),
@@ -277,7 +282,7 @@ test_that("cellucid_restore_original_order() reorders every part of a Seurat obj
   expect_identical(SeuratObject::Distances(back[["RNA.nn"]]), SeuratObject::Distances(neighbors))
   # A session is refused on the stored order, applied after the restore.
   session <- testthat::test_path("fixtures", "history_golden", "history_golden.cellucid-session")
-  expect_error(cellucid_apply_session(stored, session), "cellucid_restore_original_order")
+  expect_round_trip_refusal(cellucid_apply_session(stored, session), "object-stored-order")
 })
 
 test_that("a MuData's modalities are ordered by their cells' priority, prefix counts in global levels", {
@@ -311,7 +316,7 @@ test_that("a session is applied in original order, and an object in a file's sto
   obs$cellucid_original_position <- priority$positions
   attr(obs, "cellucid") <- list(priority = priority$record)
   session <- testthat::test_path("fixtures", "history_golden", "history_golden.cellucid-session")
-  expect_error(cellucid_apply_session(obs, session), "cellucid_restore_original_order")
+  expect_round_trip_refusal(cellucid_apply_session(obs, session), "object-stored-order")
   # A record that does not describe the cells: each row its own original
   # position, as the web app read the file; the warning says why.
   attr(obs, "cellucid") <- list(priority = utils::modifyList(priority$record, list(nObs = 3)))

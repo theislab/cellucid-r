@@ -5,12 +5,13 @@
 \alias{cellucid_view_embedding_set}
 \title{Show an embedding}
 \usage{
-cellucid_view_embedding_set(viewer, view, embedding)
+cellucid_view_embedding_set(viewer, view, embedding, ...)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
 \item{view}{A view: "View N" as the Compare views list numbers its rows (the live view is View 1 while it is shown, the kept views follow in the order they were kept). Text. Required.}
 \item{embedding}{An embedding: the obsm array and the columns of it plotted. A named list. Required. \describe{\item{\code{columns}}{The 0-based columns plotted, one per dimension. A vector or list of a whole number (at least 0) (at least 1 item, at most 3 items, each once). Required.}\item{\code{key}}{The obsm key, "X_umap". Text (at least 1 character). Required.}}}
+\item{...}{Nothing: the action takes no other argument.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.

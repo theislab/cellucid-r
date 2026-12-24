@@ -5,10 +5,11 @@
 \alias{cellucid_view_clear}
 \title{Remove every kept view}
 \usage{
-cellucid_view_clear(viewer)
+cellucid_view_clear(viewer, ...)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
+\item{...}{Nothing: the action takes no other argument.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.

@@ -5,17 +5,18 @@
 \alias{cellucid_history_undo}
 \title{Undo}
 \usage{
-cellucid_history_undo(viewer)
+cellucid_history_undo(viewer, ...)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
+\item{...}{Nothing: the action takes no other argument.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
 \code{\link{cellucid_action_result}(request)} returns its outcome: a list of \code{head} (The step shown now), \code{moved} (Whether the history moved: not when there was no step to move to (nothing to undo, or nothing to redo)).
 }
 \description{
-Show the state before the step shown now, as the State panel's Undo does; the step stays in the history, to redo.
+Show the state before the step shown now (before all of them, when one press made several), as the State panel's Undo does; what is undone stays in the history, to redo.
 }
 \details{
 The viewer's action \code{history.undo} (History). It moves the viewer's history, as the person's Undo, Redo or a click on a step does: it makes no step of the history.

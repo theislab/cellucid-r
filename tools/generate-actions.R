@@ -3,8 +3,8 @@
 # writes that file, byte for byte its tests/fixtures/action-catalog.json):
 #
 # - R/actions-generated.R: one exported function per action,
-#   cellucid_<tool>(viewer, <params>), each sending its action with
-#   .act() (R/actions.R) and returning the request;
+#   cellucid_<tool>(viewer, <required params>, ..., <other params>), each
+#   sending its action with .act() (R/actions.R) and returning the request;
 # - man/cellucid_<tool>.Rd: its help page, from the action's title, summary,
 #   parameter schemas and result schema;
 # - the block of NAMESPACE between the GENERATED ACTION EXPORTS markers;
@@ -45,7 +45,11 @@ argument_name <- function(param) if (param %in% reserved_words) paste0(param, "_
 # Encoding): an ellipsis is Rd's own \ldots; any other is shown as itself,
 # and in the PDF manual (LaTeX has no glyph for every one) as its LaTeX form,
 # or as its code point.
-latex_forms <- stats::setNames(c("\\eqn{\\cap}", "\\eqn{\\cup}"), c("\u2229", "\u222a"))
+latex_forms <- c(
+  "\u2229" = "\\eqn{\\cap}", "\u222a" = "\\eqn{\\cup}", "\u2013" = "--", "\u2192" = "\\eqn{\\rightarrow}",
+  "\u203a" = "\\eqn{>}", "\u2212" = "\\eqn{-}", "\u00d7" = "\\eqn{\\times}", "\u00b7" = "\\eqn{\\cdot}",
+  "\u00b1" = "\\eqn{\\pm}", "\u00b2" = "\\eqn{^2}", "\u2076" = "\\eqn{^6}", "\u00e9" = "\u00e9"
+)
 
 rd_non_ascii <- function(text) {
   points <- utf8ToInt(text)
@@ -150,7 +154,7 @@ type_phrase <- function(schema) {
                   "object the viewer shows, each once (sent as original positions)"))
   }
   if (isTRUE(schema[["x-values"]])) {
-    return("a column, one value per cell named: numbers (\\code{NA}: no value), or a factor (its codes; \\code{NA}: no category)")
+    return("a vector, not a matrix: numbers (\\code{NA}: no value), or a factor (its codes; \\code{NA}: no category)")
   }
   if (!is.null(schema$const)) return(paste0("exactly ", rd_code(r_value(schema$const))))
   if (!is.null(schema$enum)) {
@@ -164,7 +168,8 @@ type_phrase <- function(schema) {
       }
       text
     }, "")
-    return(paste0("either ", paste(forms, collapse = "; or ")))
+    forms <- unique(forms)
+    return(paste0(if (length(forms) > 1L) "either ", paste(forms, collapse = "; or ")))
   }
   types <- unlist(schema$type)
   words <- vapply(types, function(type) {
@@ -193,34 +198,57 @@ type_phrase <- function(schema) {
   text
 }
 
+# Whether a schema is a file by its content, as cellucid_library_file() makes one.
+sends_file <- function(schema) {
+  any(vapply(schema$properties, function(property) identical(property$contentEncoding, "base64"), TRUE))
+}
+
 describe_object <- function(schema) {
   if (length(schema$properties) == 0L) return("an empty named list, \\code{list()}")
+  # A field: what a function converts a text to (.action_value() in R/actions.R).
+  if (setequal(names(schema$properties), c("source", "key"))) return("the name of a column of the cells or a named list")
+  if (sends_file(schema)) return("a file of your own, as \\code{\\link{cellucid_library_file}()} makes it")
+  # A gene set: what a function converts a vector of genes to (.gene_set_of() in R/actions.R).
+  if (setequal(names(schema$properties), c("name", "genes"))) return("a vector of genes or a named list")
   "a named list"
 }
 
 # The keys of an object parameter (and of the objects inside it), each with
-# its description and type, as an Rd list; "" for a schema with none.
+# its description and type, as an Rd list; "" for a schema with none. Where the
+# parameter has several forms, what each needs is said first; but a key that is
+# one fixed value in each form (`mode`) tells them apart by itself: it is said
+# once with all its values, and a key of one form alone goes with that value.
 describe_keys <- function(schema) {
-  objects <- c(list(schema), schema$oneOf)
-  properties <- list()
-  required <- character()
-  for (form in objects) {
-    if (!"object" %in% unlist(form$type) || length(form$properties) == 0L) next
-    for (key in names(form$properties)) if (is.null(properties[[key]])) properties[[key]] <- form$properties[[key]]
-    required <- union(required, unlist(form$required))
-  }
-  if (length(properties) == 0L) return("")
-  items <- vapply(names(properties), function(key) {
-    property <- properties[[key]]
+  forms <- Filter(function(form) "object" %in% unlist(form$type) && length(form$properties) > 0L && !sends_file(form), c(list(schema), schema$oneOf))
+  if (length(forms) == 0L) return("")
+  keys <- unique(unlist(lapply(forms, function(form) names(form$properties))))
+  holding <- function(key) Filter(function(form) !is.null(form$properties[[key]]), forms)
+  fixed <- function(key) vapply(forms, function(form) !is.null(form$properties[[key]]$const), TRUE)
+  telling <- if (length(forms) > 1L) Filter(function(key) all(fixed(key)), keys)
+  needs <- lapply(forms, function(form) unlist(form$required))
+  items <- vapply(keys, function(key) {
+    property <- holding(key)[[1L]]$properties[[key]]
+    if (key %in% telling) property <- list(enum = lapply(forms, function(form) form$properties[[key]]$const))
+    asked <- if (key %in% unlist(needs)) "Required" else "Optional"
     text <- c(
       if (!is.null(property$description) && !names_cells(property)) sub("\\.?$", ".", rd_text(property$description)),
       paste0(describe_type(property), "."),
-      if (key %in% required) "Required." else "Optional.",
+      if (length(telling) > 0L && length(holding(key)) < length(forms)) {
+        values <- vapply(holding(key), function(form) rd_code(r_value(form$properties[[telling[[1L]]]]$const)), "")
+        paste0(asked, " with ", rd_code(telling[[1L]]), " ", paste(values, collapse = " or "), ".")
+      } else if (length(forms) == 1L || length(telling) > 0L) {
+        paste0(asked, ".")
+      } else if (identical(asked, "Optional")) {
+        "Optional."
+      },
       describe_keys(property)
     )
     paste0("\\item{", rd_code(key), "}{", paste(text[nzchar(text)], collapse = " "), "}")
   }, "")
-  paste0("\\describe{", paste(items, collapse = ""), "}")
+  either <- if (length(forms) > 1L && length(telling) == 0L) {
+    paste0("Either ", paste(vapply(needs, function(need) paste(vapply(need, rd_code, ""), collapse = " and "), ""), collapse = ", or "), ". ")
+  }
+  paste0(either, "\\describe{", paste(items, collapse = ""), "}")
 }
 
 # --- One action ---------------------------------------------------------------
@@ -242,14 +270,34 @@ scalar_default <- function(schema) {
   list(text = r_value(value))
 }
 
+# The arguments: the viewer and what the action requires, which may be given
+# by position, then `...`, which holds nothing (.only_by_name(), R/actions.R),
+# then the others, by name alone: their order is the catalog's alphabet, and a
+# new one moves the rest. An action that writes a file or draws a picture takes
+# `save_to` last, and a `format` left out is the one its path's ending says.
 formals_text <- function(action) {
   properties <- action$params$properties
-  parts <- "viewer"
-  for (param in ordered_params(action)) {
-    default <- if (param %in% unlist(action$params$required)) NULL else scalar_default(properties[[param]])
-    parts <- c(parts, paste0(argument_name(param), if (!is.null(default)) paste0(" = ", default$text) else ""))
-  }
-  parts
+  required <- unlist(action$params$required)
+  others <- vapply(setdiff(ordered_params(action), required), function(param) {
+    default <- if (!follows_path(action, param)) scalar_default(properties[[param]])
+    paste0(argument_name(param), if (!is.null(default)) paste0(" = ", default$text))
+  }, "", USE.NAMES = FALSE)
+  c("viewer", vapply(required, argument_name, "", USE.NAMES = FALSE), "...", others, if (writes_file(action)) "save_to = NULL")
+}
+
+# As R/saved-file.R says them.
+is_picture <- function(action) !is.null(action$result$properties[["png"]])
+writes_file <- function(action) identical(action$confirm, "writes-file") || is_picture(action)
+follows_path <- function(action, param) writes_file(action) && identical(param, "format")
+
+save_to_text <- function(action) {
+  picture <- is_picture(action)
+  paste0(
+    "Where to write the ", if (picture) "picture, a PNG," else "file", " on this computer: the path of a file (a file there is replaced, ",
+    "its folders are made", if (!is.null(action$params$properties$format)) ", and its ending chooses the \\code{format}",
+    "), or of a folder, for the file under its own name, numbered where that is taken. The outcome's \\code{saved} is then its path",
+    if (picture) ", in place of \\code{png}. Left out, the outcome holds the picture." else ". Left out, the browser downloads the file."
+  )
 }
 
 function_name <- function(action) paste0("cellucid_", action$tool)
@@ -260,7 +308,8 @@ render_function <- function(action) {
   params <- ordered_params(action)
   lines <- c(
     paste0("# ", action$type, ": ", action$title),
-    paste0(name, " <- function(", paste(formals_text(action), collapse = ", "), ") {")
+    paste0(name, " <- function(", paste(formals_text(action), collapse = ", "), ") {"),
+    paste0("  .only_by_name(\"", name, "\", ...)")
   )
   for (param in required) {
     lines <- c(lines, paste0("  if (missing(", argument_name(param), ")) .missing_action_param(\"", name, "\", \"",
@@ -276,7 +325,7 @@ render_function <- function(action) {
     lines <- c(lines, paste0("  if (!missing(", argument_name(param), ")) params[\"", param, "\"] <- list(",
                              argument_name(param), ")"))
   }
-  c(lines, paste0("  .act(viewer, \"", action$type, "\", params, \"", name, "()\")"), "}")
+  c(lines, paste0("  .act(viewer, \"", action$type, "\", params, \"", name, "()\"", if (writes_file(action)) ", save_to", ")"), "}")
 }
 
 # A usage block within 90 characters a line, as R CMD check asks.
@@ -313,6 +362,10 @@ render_rd <- function(action) {
       paste0(describe_type(schema), "."),
       if (param %in% required) {
         "Required."
+      } else if (follows_path(action, param)) {
+        default <- scalar_default(schema)
+        if (is.null(default)) "Left out unless given (the ending of \\code{save_to} says it, else the viewer chooses as its own control does)."
+        else paste0("Default the ending of \\code{save_to}, else ", rd_code(default$text), ".")
       } else if (!is.null(scalar_default(schema))) {
         paste0("Default ", rd_code(scalar_default(schema)$text), ", the viewer's own.")
       } else {
@@ -324,6 +377,12 @@ render_rd <- function(action) {
     text <- text[nzchar(text)]
     items <- c(items, paste0("\\item{", argument_name(param), "}{", paste(text, collapse = " "), "}"))
   }
+  if (writes_file(action)) items <- c(items, paste0("\\item{save_to}{", save_to_text(action), "}"))
+  items <- append(items, after = 1L + length(required), paste0("\\item{...}{Nothing: ", if (length(properties) > length(required) || writes_file(action)) {
+    "the arguments after it are given by name."
+  } else {
+    "the action takes no other argument."
+  }, "}"))
   read <- identical(action$effect, "read")
   # A read, a stop of work under way, a move of the history (undo, redo, a jump), another dataset
   # opened, or an act outside the state and history (a file, a publication, what the browser
@@ -355,7 +414,7 @@ render_rd <- function(action) {
     control = "It stops work under way in the viewer at once, also while the request that started it is still waiting; that work's own step records what it changed",
     history = "It moves the viewer's history, as the person's Undo, Redo or a click on a step does",
     dataset = "It opens another dataset in place of the one the viewer shows, as an agent in the viewer does",
-    outside = "It acts outside the viewer's state and history (a file the person receives in the browser, a publication, or what the browser keeps for later visits), which Undo does not take back",
+    outside = "It acts outside the viewer's state and history, which Undo does not take back",
     stop("The action ", action$type, " has the effect ", action$effect, ", which this generator does not know.")
   )
   details <- c(
@@ -436,7 +495,10 @@ render_actions <- function(root) {
   if (anyDuplicated(names)) stop("Two actions have the tool name ", names[anyDuplicated(names)], ".")
   namespace <- readLines(file.path(root, "NAMESPACE"), warn = FALSE, encoding = "UTF-8")
   taken <- intersect(names, hand_written_exports(namespace))
-  if (length(taken) > 0L) stop("A generated function takes a hand-written export's name: ", paste(taken, collapse = ", "), ".")
+  if (length(taken) > 0L) {
+    message <- paste0("A generated function takes a hand-written export's name: ", paste(taken, collapse = ", "), ".")
+    stop(structure(class = c("generate_actions_error", "error", "condition"), list(message = message, call = NULL, code = "export-name-taken")))
+  }
   for (action in actions) {
     for (param in names(action$params$properties)) {
       argument <- argument_name(param)

@@ -5,11 +5,12 @@
 \alias{cellucid_layout_sidebar_width}
 \title{Resize the sidebar}
 \usage{
-cellucid_layout_sidebar_width(viewer, width)
+cellucid_layout_sidebar_width(viewer, width, ...)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
 \item{width}{Width in CSS pixels. A number (more than 0). Required.}
+\item{...}{Nothing: the action takes no other argument.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.

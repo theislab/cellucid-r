@@ -8,6 +8,7 @@
 cellucid_cells_open(
   viewer,
   mode,
+  ...,
   allocation = "proportional",
   count,
   embedding,
@@ -20,10 +21,11 @@ cellucid_cells_open(
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
 \item{mode}{all: every cell; subsample: the count or fraction given. One of \code{"all"}, \code{"subsample"}. Required.}
+\item{...}{Nothing: the arguments after it are given by name.}
 \item{allocation}{Stratified: how the cells are split over the categories. One of \code{"proportional"}, \code{"balanced"}. Default \code{"proportional"}, the viewer's own.}
 \item{count}{How many cells, exactly (at least 2; the dataset's count or more opens every cell). Not with fraction. A whole number (at least 1). Left out unless given (the viewer then chooses as its own control does).}
-\item{embedding}{Spatial: the obsm embedding it thins. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
-\item{field}{Stratified: the categorical column it is stratified by. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
+\item{embedding}{Spatial: the obsm embedding of the file it thins. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
+\item{field}{Stratified: the categorical column of the dataset it is stratified by, as the page names it. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
 \item{fraction}{The share of the dataset's cells: 0.1 opens a tenth, 1 every cell. Not with count. A number (more than 0, at most 1). Left out unless given (the viewer then chooses as its own control does).}
 \item{method}{How the cells are chosen; null for the file's default. One of \code{"uniform"}, \code{"blocks"}, \code{"stratified"}, \code{"spatial"}, \code{NULL}. Default \code{NULL}, the viewer's own.}
 \item{seed}{The subsample's seed; null for the file's. A whole number or \code{NULL} (at least 0, at most 4294967295). Default \code{NULL}, the viewer's own.}

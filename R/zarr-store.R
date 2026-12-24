@@ -16,7 +16,8 @@
 # 09_cellucid_ready_anndata_specification.md). Every chunk is
 # compressed with DEFLATE level 6 (zlib's default) into a zlib stream (RFC
 # 1950: a 0x78 header, deflate data, an Adler-32 trailer) by the zlib this
-# package links, a batch of chunks at a time on every core (src/deflate.c;
+# package links, a batch of chunks at a time on every core the process may
+# use (.usable_cores(); src/deflate.c;
 # each chunk alone, so the bytes never depend on the number of cores): what
 # base R's memCompress(type = "gzip") and numcodecs' Zlib codec write (the
 # same bytes wherever they link a zlib that deflates alike; zlib 1.3.2
@@ -70,13 +71,14 @@
 # priority order -- reads little beyond its own cells; the other arrays read
 # whole (var, X's pointers, the neighbor graph) 2^18 (1 MiB of float32); the
 # data and indices of the expression matrix, read one gene's range (or its
-# first values) at a time, 2^14. These are the Python writer's constants
+# first values) at a time, 2^16: each chunk is a file of the folder and a
+# request of a pass over the matrix. These are the Python writer's constants
 # (CELL_CHUNK_ELEMENTS, WHOLE_CHUNK_ELEMENTS, SLICED_CHUNK_ELEMENTS in
 # prepare_data/_store.py; measured:
 # 09_cellucid_ready_anndata_specification.md).
 .chunk_elements_whole <- 262144
 .chunk_elements_cell <- 65536
-.chunk_elements_sliced <- 16384
+.chunk_elements_sliced <- 65536
 
 # A served store (held in memory) chunks the data and indices of its
 # expression matrices in 2^18 values (1 MiB of float32): a request on this
@@ -118,12 +120,13 @@
 # --- The store --------------------------------------------------------------
 
 # `path` is the staging location: a folder, or the file the ZIP is written to.
-.store_open <- function(path, zip, zarr_format) {
+.store_open <- function(path, zip, zarr_format, named = path) {
   store <- new.env(parent = emptyenv())
   store$memory <- FALSE
   store$compressed <- TRUE
   store$zip <- zip
   store$path <- path
+  store$named <- named
   store$zarr_format <- zarr_format
   # Format 2: every metadata document's key and text, for .zmetadata.
   # Format 3: every node's path and its consolidated document's text, and the
@@ -162,9 +165,7 @@
   store$entries <- new.env(parent = emptyenv(), hash = TRUE)
   store$keys <- character()
   # The expression matrices laid out in the background (.laid_out_arrays()).
-  store$layout_jobs <- list()
-  store$layout_labels <- character()
-  store
+  .layout_queue(store)
 }
 
 # One key of a memory store as a server answers it -- its length, and its
@@ -277,7 +278,7 @@
   } else {
     target <- file.path(store$path, key)
     .dir_create(dirname(target))
-    writeBin(bytes, target)
+    .write_file(bytes, target, store$named)
   }
   invisible(NULL)
 }
@@ -331,8 +332,10 @@
   }
   if (store$zip) {
     .zip_finish(store)
-    close(store$connection)
+    connection <- store$connection
     store$connection <- NULL
+    # The last of the archive is written by the close.
+    .written(close(connection), store$named)
   }
   if (isTRUE(store$memory) && length(store$layout_jobs) > 0L) .layouts_start(store)
   invisible(NULL)
@@ -345,7 +348,7 @@
   } else if (store$zip) {
     .zip_add_entry(store, key, bytes)
   } else {
-    writeBin(bytes, file.path(store$path, key))
+    .write_file(bytes, file.path(store$path, key), store$named)
   }
   invisible(NULL)
 }
@@ -353,7 +356,8 @@
 .store_abort <- function(store) {
   store$pending <- list()
   if (isTRUE(store$zip) && !is.null(store$connection)) {
-    close(store$connection)
+    # The archive is given up: what its close could not write is nobody's.
+    suppressWarnings(close(store$connection))
     store$connection <- NULL
   }
   invisible(NULL)
@@ -408,6 +412,7 @@
     "|O" = 0L,
     "|b1" = 1L,
     "|i1" = 1L,
+    "|u1" = 1L,
     "<i2" = 2L,
     "<i4" = 4L,
     "<u4" = 4L,
@@ -422,6 +427,7 @@
     "|O" = "string",
     "|b1" = "bool",
     "|i1" = "int8",
+    "|u1" = "uint8",
     "<i2" = "int16",
     "<i4" = "int32",
     "<u4" = "uint32",
@@ -439,10 +445,17 @@
   if (store$compressed && shuffle && item_size > 1L) item_size else 0L
 }
 
+# The attribute of an array whose writer stores every chunk (TRUE), also one
+# that holds the fill value alone. To Zarr a chunk that is not there is a run
+# of the fill value, so an upload or a copy that lost one would read as zeros;
+# of an array that says this, Cellucid's readers refuse the chunk as missing.
+# On each array, so one another program adds or writes again never carries it.
+# Every other reader ignores it. cellucid-python writes the same
+# (EVERY_CHUNK_STORED in prepare_data/_store.py).
+.every_chunk_stored <- "cellucid-every-chunk-stored"
+
 .zarr_array_metadata <- function(store, path, dtype, shape, chunks, attrs, shuffle = TRUE) {
-  # Every array has attributes, an empty object when it carries none (the
-  # arrays inside a sparse matrix), as zarr-python writes them.
-  if (is.null(attrs)) attrs <- .json_object()
+  attrs[[.every_chunk_stored]] <- TRUE
   item_size <- .zarr_shuffle_size(store, dtype, shuffle)
   if (store$zarr_format == 2L) {
     filters <- if (identical(dtype, "|O")) {
@@ -523,20 +536,10 @@
 # whatever the number of cores.
 .deflate_batch_bytes <- 64 * 2^20
 
-# The threads a written store compresses its chunks on: every core, as
-# cellucid-python's writer uses every core; at most two under R CMD check,
-# as CRAN's policy asks of a check (_R_CHECK_LIMIT_CORES_).
-.deflate_threads <- function() {
-  threads <- suppressWarnings(parallel::detectCores())
-  if (!is.numeric(threads) || length(threads) != 1L || is.na(threads) || threads < 1) threads <- 1L
-  limit <- Sys.getenv("_R_CHECK_LIMIT_CORES_", "")
-  if (nzchar(limit) && !identical(tolower(limit), "false")) threads <- min(threads, 2L)
-  as.integer(threads)
-}
-
 # DEFLATE in the framing the store's format declares: zlib (format 2) or gzip
-# (format 3; header with no name and modification time 0, then the CRC-32 and
-# size of the uncompressed bytes, both little-endian). `bytes` is the chunk,
+# (format 3; header with no name, modification time 0 and operating system 255,
+# "unknown", the ten bytes every Cellucid writer writes on every platform, then
+# the CRC-32 and size of the uncompressed bytes, both little-endian). `bytes` is the chunk,
 # `zlib` its zlib stream (src/deflate.c, what memCompress(type = "gzip")
 # makes).
 .framed <- function(store, bytes, zlib) {
@@ -682,7 +685,7 @@
   store$pending <- list()
   store$pending_bytes <- 0
   planes <- unlist(lapply(pending, `[[`, "planes"), recursive = FALSE)
-  packed <- .native_deflate_chunks(planes, .deflate_level, .deflate_threads())
+  packed <- .native_deflate_chunks(planes, .deflate_level, .usable_cores())
   at <- 0L
   for (entry in pending) {
     count <- length(entry$planes)

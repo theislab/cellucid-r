@@ -5,19 +5,20 @@
 \alias{cellucid_fields_list}
 \title{List the fields}
 \usage{
-cellucid_fields_list(viewer, kind, query)
+cellucid_fields_list(viewer, ..., kind, query)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
+\item{...}{Nothing: the arguments after it are given by name.}
 \item{kind}{Only fields of this kind. One of \code{"categorical"}, \code{"continuous"}. Left out unless given (the viewer then chooses as its own control does).}
 \item{query}{Only fields whose key contains this text (any case). Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
-\code{\link{cellucid_action_result}(request)} returns what it read: a list of \code{fields}, \code{obsm_columns} (Columns of obsm elements that are fields: key "<obsm>[<column>]", an array's column from 0 (X_pca[3]), a data frame's by name (palantir_fate_probabilities[Beta]). Read only: never renamed or deleted). Cells in it are original positions (0-based rows of the dataset's obs).
+\code{\link{cellucid_action_result}(request)} returns what it read: a list of \code{deleted} (The deleted fields, the last deleted first: field_restore takes the source and the key. The kind and query asked for narrow these too), \code{fields}, \code{obsm_columns} (Columns of obsm elements that are fields: key "<obsm>[<column>]", an array's column from 0 (X_pca[3]), a data frame's, or an array's whose columns uns names, by name (palantir_fate_probabilities[Beta], protein_expression[CD3]). Read only: never renamed or deleted). Cells in it are original positions (0-based rows of the dataset's obs).
 }
 \description{
-The cell annotations (obs fields) with their kind and, for a categorical one, how many categories it has; and the columns of obsm elements that are fields too, each element once.
+The cell annotations (obs fields) with their kind and, for a categorical one, how many categories it has; the columns of obsm elements that are fields too, each element once; and the deleted fields and genes, which field_restore brings back.
 }
 \details{
 The viewer's action \code{fields.list} (Dataset). It reads, and changes nothing: it makes no step of the history.

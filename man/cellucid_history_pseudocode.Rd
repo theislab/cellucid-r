@@ -5,19 +5,20 @@
 \alias{cellucid_history_pseudocode}
 \title{Write the pseudocode}
 \usage{
-cellucid_history_pseudocode(viewer, branch, tracker)
+cellucid_history_pseudocode(viewer, ..., branch, history)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
+\item{...}{Nothing: the arguments after it are given by name.}
 \item{branch}{A branch by its name or its id (history_summary lists them). Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
-\item{tracker}{A tracker by its name or its id (history_summary lists them); the tracker in use when left out. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
+\item{history}{A history by its name or its id (history_summary lists them); the history in use when left out. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
-\code{\link{cellucid_action_result}(request)} returns what it read: a list of \code{branch}, \code{text}, \code{tracker}. Cells in it are original positions (0-based rows of the dataset's obs).
+\code{\link{cellucid_action_result}(request)} returns what it read: a list of \code{branch}, \code{history}, \code{text}, \code{to} (The last step covered). Cells in it are original positions (0-based rows of the dataset's obs).
 }
 \description{
-A branch's steps (main when left out) as pseudocode, one line each, as recorded.
+The steps of what is shown (the branch shown up to the step shown), or of a branch named, to its last step, as pseudocode: one line each, as recorded.
 }
 \details{
 The viewer's action \code{history.pseudocode} (History). It reads, and changes nothing: it makes no step of the history.

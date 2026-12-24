@@ -6,7 +6,7 @@
 # cellucid_prepare(data = ) of an object whose extraction gives `components`
 # (as .dataset_from() would for a Seurat or SingleCellExperiment object).
 prepare_components <- function(components) {
-  local_mocked_bindings(.dataset_from = function(data, keys = character()) components, .package = "cellucid")
+  local_mocked_bindings(.dataset_from = function(...) components, .package = "cellucid")
   out <- file.path(tempfile(), "plan.zarr")
   suppressMessages(cellucid_prepare(out, "zarr", data = "an object", priority_seed = NULL))
 }
@@ -55,9 +55,9 @@ test_that("one assay holding the cells in another order is written in the cells'
 
 test_that("one assay holding only some of the cells is refused with what to do", {
   skip_if_not_installed("Matrix")
-  expect_error(
+  expect_argument_refusal(
     prepare_components(one_assay_components(paste0("c", c(2, 4, 6, 1)))),
-    "Modality 'RNA' holds 4 of the dataset's 6 cells.*subset\\(data, cells = Cells\\(data\\[\\[\"RNA\"\\]\\]\\)\\).*modalities = c\\("
+    "argument-modality-cells"
   )
 })
 
@@ -87,7 +87,7 @@ test_that("a dense genes x cells assay is read through its transpose, never tran
   expression <- cellucid:::.expression_input(cellucid:::.feature_major(matrix), "gene_expression")
   captured <- NULL
   local_mocked_bindings(
-    .ad_dense = function(store, path, matrix, gene_major = FALSE, dtype = "<f4") captured <<- matrix,
+    .ad_dense = function(store, path, matrix, gene_major = FALSE, dtype = "<f4", says = NULL) captured <<- matrix,
     .package = "cellucid"
   )
   cellucid:::.expression_put(NULL, "X", expression, "<f4")

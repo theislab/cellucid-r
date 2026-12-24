@@ -41,13 +41,17 @@ size_limit_allowlist <- list(
     "HOST",
     "The longest a request for agent events is held open (a time, not a size), as cellucid-python's endpoint holds one (local_agents.json)."
   ),
-  "R/web-cache.R:.web_build_id_max" = c(
-    "FORMAT",
-    "The longest build id the web build's inventory schema allows, as cellucid-python's web cache checks it."
-  ),
   "R/error-messages.R:.non_finite_example_limit" = c(
     "MSG",
     "How many offending values an error message quotes; every value is checked."
+  ),
+  "R/native.R:.cgroup_memory_limit" = c(
+    "PLAT",
+    "Reads the memory a Linux cgroup allows this process (memory.max), which the kernel enforces by ending it; the package imposes no limit of its own."
+  ),
+  "R/native.R:.cgroup_cpu_limit" = c(
+    "PLAT",
+    "Reads the CPUs a Linux cgroup's quota allows this process (cpu.max), which the kernel enforces by throttling it; the package imposes no limit of its own."
   ),
   "src/random.c:R_XLEN_T_MAX" = c(
     "PLAT",

@@ -5,17 +5,18 @@
 \alias{cellucid_history_saved_list}
 \title{List saved states}
 \usage{
-cellucid_history_saved_list(viewer)
+cellucid_history_saved_list(viewer, ...)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
+\item{...}{Nothing: the action takes no other argument.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
 \code{\link{cellucid_action_result}(request)} returns what it read: a list of \code{saved} (Most recently written first). Cells in it are original positions (0-based rows of the dataset's obs).
 }
 \description{
-The histories kept in this browser (each dataset's autosave and the named saves): name, dataset, trackers, steps, size, and whether this version opens them.
+The histories kept in this browser (each dataset's autosave and the named saves): name, dataset, the histories each holds, steps, size, and whether this version opens them.
 }
 \details{
 The viewer's action \code{history.saved.list} (History). It reads, and changes nothing: it makes no step of the history.

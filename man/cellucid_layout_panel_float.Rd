@@ -5,11 +5,12 @@
 \alias{cellucid_layout_panel_float}
 \title{Undock a section}
 \usage{
-cellucid_layout_panel_float(viewer, panel, height, left, top, width)
+cellucid_layout_panel_float(viewer, panel, ..., height, left, top, width)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
 \item{panel}{A sidebar section by its title (Visualization, Navigation, \ldots) or its id. Text (at least 1 character). Required.}
+\item{...}{Nothing: the arguments after it are given by name.}
 \item{height}{Height in CSS pixels (kept at least its header and first row). A number (more than 0). Left out unless given (the viewer then chooses as its own control does).}
 \item{left}{Distance of its left edge from the left of the window, in CSS pixels. A number. Left out unless given (the viewer then chooses as its own control does).}
 \item{top}{Distance of its top edge from the top of the window, in CSS pixels. A number. Left out unless given (the viewer then chooses as its own control does).}

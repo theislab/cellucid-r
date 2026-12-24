@@ -5,12 +5,13 @@
 \alias{cellucid_layout_section_open}
 \title{Open or close a section}
 \usage{
-cellucid_layout_section_open(viewer, section, open)
+cellucid_layout_section_open(viewer, section, open, ...)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
 \item{section}{A sidebar section by its title (Visualization, Navigation, \ldots) or its id. Text (at least 1 character). Required.}
 \item{open}{True opens it, false closes it. \code{TRUE} or \code{FALSE}. Required.}
+\item{...}{Nothing: the action takes no other argument.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.

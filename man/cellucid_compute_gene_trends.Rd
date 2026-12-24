@@ -7,28 +7,28 @@
 \usage{
 cellucid_compute_gene_trends(
   viewer,
-  cells = "all",
+  ...,
+  cells = "auto",
   genes = NULL,
   if_exists = "replace",
   key_added = NULL,
   matrix = NULL,
   n_bins = 100,
   pseudotime = NULL,
-  show = FALSE,
   span = 0.1,
   use_mask = TRUE
 )
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
-\item{cells}{The cells it is computed on: every open cell, the cells the view in focus shows, a highlight page, or some categories of a field. The other cells get no value: a missing label, no position, no edge. Either text; or a named list. Default \code{"all"}, the viewer's own. \describe{\item{\code{categories}}{A vector or list of text (at least 1 character) (at least 1 item, each once). Required.}\item{\code{field}}{Text (at least 1 character). Required.}}}
-\item{genes}{A boolean var column of the matrix's gene axis (null: the newest computed gene selection, else the data mapping's highly variable genes). Text or \code{NULL} (at least 1 character). Default \code{NULL}, the viewer's own.}
-\item{if_exists}{What happens when an earlier computed result has the name. Replace it: the earlier one leaves with this step, and Undo brings it back. Keep both: this one gets the next free number (leiden_2). One of \code{"replace"}, \code{"keep"}. Default \code{"replace"}, the viewer's own.}
-\item{key_added}{The name the result is written under. For a method scanpy names with key_added (neighbors, Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics, QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the file stores is never replaced: the usual name then gets a number, every key of the result together (leiden_2, total_counts_2), and a name you typed is refused with one that is free. Text or \code{NULL} (at least 1 character). Default \code{NULL}, the viewer's own.}
+\item{...}{Nothing: the arguments after it are given by name.}
+\item{cells}{The cells it is computed on: every open cell, the cells the view in focus shows, a highlight page, or some categories of a field. What is hidden is not computed: while the view hides cells, Automatic takes the cells shown, and a page or categories the cells shown of them; All open cells takes the hidden ones too. The line above Run says how many cells that is, and the step names the choice it took. The other cells get no value: a missing label, no position, no edge. Either text; or a named list. Default \code{"auto"}, the viewer's own. \describe{\item{\code{among}}{One of \code{"all"}, \code{"visible"}. Optional.}\item{\code{categories}}{A vector or list of text (at least 1 character) (at least 1 item, each once). Required.}\item{\code{field}}{Text (at least 1 character). Required.}}}
+\item{genes}{A boolean var column of the matrix's gene axis (null: the newest gene selection, else the mapped highly variable genes). Text or \code{NULL} (at least 1 character). Default \code{NULL}, the viewer's own.}
+\item{if_exists}{What happens when an earlier result of the same method has the name. Replace it: the earlier one leaves with this step, and Undo brings it back. Keep both: this one gets the next free number (leiden_2). One of \code{"replace"}, \code{"keep"}. Default \code{"replace"}, the viewer's own.}
+\item{key_added}{The name the result is written under. For a method scanpy names with key_added (neighbors, Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics, QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the file stores is never replaced: the usual name then gets a number, every key of the result together (leiden_2, total_counts_2), and a name you typed is refused with one that is free. Nor is one a result of another method has: this result then gets the number, and says so. Text or \code{NULL} (at least 1 character). Default \code{NULL}, the viewer's own.}
 \item{matrix}{X, raw or layer:<name> (null: the counts, else the mapped matrix). Text or \code{NULL}. Default \code{NULL}, the viewer's own.}
-\item{n_bins}{How many bins of equal width the pseudotime is cut into: each trend holds one value a bin, at its centre. More bins follow the pseudotime more finely; the smoothing keeps each trend from following the noise of a bin with few cells. A whole number (at least 2). Default \code{100}, the viewer's own.}
-\item{pseudotime}{A numeric obs key (null: the newest computed pseudotime, else one the file stores by its name). Text or \code{NULL} (at least 1 character). Default \code{NULL}, the viewer's own.}
-\item{show}{Show the result in the view in focus once it is computed: color by the new field (a result's first, where it writes several), show the new embedding, draw the new graph. If you do something else in the view meanwhile, the result is added without being shown, and its notification and its row in Computed offer Show. Without it the result is added to the dataset and nothing shown changes. \code{TRUE} or \code{FALSE}. Default \code{FALSE}, the viewer's own.}
+\item{n_bins}{How many bins of equal width the pseudotime is cut into: each trend holds one value a bin, at its center. More bins follow the pseudotime more finely; the smoothing keeps each trend from following the noise of a bin with few cells. A whole number (at least 2). Default \code{100}, the viewer's own.}
+\item{pseudotime}{A numeric obs key (null: the newest pseudotime, else the best named). Text or \code{NULL} (at least 1 character). Default \code{NULL}, the viewer's own.}
 \item{span}{The share of the bins each point of a trend is smoothed over (the local regression's span). Larger is smoother and blurs a short peak; smaller follows a short peak and the noise with it. A number (more than 0, at most 1). Default \code{0.1}, the viewer's own.}
 \item{use_mask}{Follow the genes a gene selection marks (highly variable genes). Off, every gene of the matrix is followed, which takes longer and writes a trend for each. \code{TRUE} or \code{FALSE}. Default \code{TRUE}, the viewer's own.}
 }
@@ -37,7 +37,7 @@ A \code{cellucid_action_request}, at once and invisibly: the action is sent now,
 \code{\link{cellucid_action_result}(request)} returns its outcome (what it did, as names, counts and ids), or \code{NULL} when it had nothing to report; \code{request$step} is the history step it made.
 }
 \description{
-Each gene's trend along a pseudotime, in each lineage (palantir.presults.compute_gene_trends): varm gene_trends_<lineage>, var gene_trend_strength_<lineage>, var gene_trend_peak_<lineage>. Computes gene selection first when there is no gene selection.
+Which genes change along a pseudotime or with any numeric field (depth, dose, age) (palantir.presults.compute_gene_trends): varm gene_trends_<lineage>, var gene_trend_strength_<lineage>, gene_trend_peak_<lineage>. Computes gene selection first when there is no gene selection.
 }
 \details{
 The viewer's action \code{compute.gene-trends} (Compute). It changes the viewer's state: one step of the viewer's history, labeled as R's, undone like any other. The state it can change: \code{computed}, \code{mapping}, \code{views}, \code{active-field}, \code{filters}, \code{colors}, \code{highlights}, \code{camera}.

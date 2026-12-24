@@ -5,18 +5,20 @@
 \alias{cellucid_color_by}
 \title{Color the cells by a field or gene}
 \usage{
-cellucid_color_by(viewer, field)
+cellucid_color_by(viewer, field, ..., view)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
-\item{field}{The field or gene by name; null colors the cells by nothing. A named list or \code{NULL}. Required. \describe{\item{\code{key}}{The field or gene name as the app shows it; a column of an obsm element is X_pca[0] (from 0) or <table>[<column>]. Text (at least 1 character). Required.}\item{\code{source}}{"obs" for a column of the cells, "var" for a gene. One of \code{"obs"}, \code{"var"}. Required.}}}
+\item{field}{The field or gene by name; null colors the cells by nothing. The name of a column of the cells or a named list or \code{NULL}. Required. \describe{\item{\code{key}}{The field or gene name as the app shows it; a column of an obsm element is X_pca[0] (from 0) or <table>[<column>]; a feature of a modality not mapped is <modality>:<feature> ("var"). Text (at least 1 character). Required.}\item{\code{source}}{"obs" for a column of the cells, "var" for a gene. One of \code{"obs"}, \code{"var"}. Required.}}}
+\item{...}{Nothing: the arguments after it are given by name.}
+\item{view}{The view: "View N" as the Compare views list numbers it; the selected view when left out. Text. Left out unless given (the viewer then chooses as its own control does).}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
 \code{\link{cellucid_action_result}(request)} returns its outcome (what it did, as names, counts and ids), or \code{NULL} when it had nothing to report; \code{request$step} is the history step it made.
 }
 \description{
-Color the view in focus by a column of the cells (source "obs") or a gene (source "var"), reading it first when needed; null clears the coloring.
+Color a view by a column of the cells (source "obs") or a gene (source "var"), reading it first when needed; null clears the coloring. It colors the view it was asked for, whichever is selected once the values are read.
 }
 \details{
 The viewer's action \code{color.by} (Colors). It changes what the viewer shows: one step of the viewer's history, labeled as R's, undone like any other. The state it can change: \code{active-field}, \code{filters}, \code{colors}.

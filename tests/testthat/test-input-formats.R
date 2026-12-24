@@ -47,6 +47,24 @@ test_that("a path is classified as the registry and the web app classify it", {
   loom <- file.path(folder, "data.loom")
   file.copy(hdf5, loom)
   expect_identical(classify(loom)$kind, "loom")
+  # The name decides whether a file is opened at all.
+  file.copy(hdf5, file.path(folder, "weird.txt"))
+  expect_argument_refusal(classify(file.path(folder, "weird.txt")), "argument-file-format")
+  # An HDF5 file that is not whole is refused before it is served, in cellucid-python's words.
+  damaged <- function(bytes, name = "bad.h5ad") {
+    path <- file.path(folder, name)
+    writeBin(bytes, path)
+    conditionMessage(expect_argument_refusal(classify(path), "file-hdf5-damaged"))
+  }
+  expect_identical(damaged(raw(0)), "bad.h5ad cannot be read as AnnData (.h5ad): it is empty (0 bytes). Copy it again, or write it again.")
+  expect_match(damaged(charToRaw("<html>not found</html>")), "it is not an HDF5 file", fixed = TRUE)
+  signature <- as.raw(c(0x89, 0x48, 0x44, 0x46, 0x0d, 0x0a, 0x1a, 0x0a))
+  length_of <- as.raw(c(0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00))
+  said <- "it is truncated: its superblock says it is 1,048,576 bytes long, but it is "
+  first <- c(signature, as.raw(c(0, 0, 0, 0, 0, 8, 8, 0)), raw(8), raw(16), length_of, raw(8))
+  expect_match(damaged(first), paste0(said, length(first), " bytes"), fixed = TRUE)
+  third <- c(signature, as.raw(c(3, 8, 8, 0)), raw(16), length_of, raw(12))
+  expect_match(damaged(c(raw(512), third), "bad.loom"), paste0(said, 512 + length(third), " bytes"), fixed = TRUE)
   # An HDF5 file named .zip is an HDF5 format, not a zipped store.
   zipped <- file.path(folder, "odd.zip")
   file.copy(hdf5, zipped)
@@ -59,11 +77,14 @@ test_that("a path is classified as the registry and the web app classify it", {
   # One sentence in the three implementations (the web app's openableNamesText,
   # cellucid-python's openable_files_text()): the ending that stands alone,
   # h5Seurat (refused) left out.
-  expected <- "an .h5ad file, a .loom file, an .h5 file, an .h5mu file, an .rds file, an .rda/.rdata file or a .zarr.zip archive"
+  expected <- "an .h5ad file, a .loom file, an .h5 file, an .h5mu file, an .rds file, an .rda/.robj/.rdata file or a .zarr.zip archive"
   expect_identical(cellucid:::.openable_files_text(), expected)
-  expect_error(classify(text), paste0(" is not a file Cellucid opens (", expected, ")."), fixed = TRUE)
-  expect_error(classify(file.path(folder, "missing.h5ad")), "Nothing exists at")
-  expect_error(classify(folder), "is not a Zarr store")
+  expect_match(conditionMessage(expect_argument_refusal(classify(text), "argument-file-format")),
+               paste0(" is not a file Cellucid opens (", expected, ")."), fixed = TRUE)
+  expect_argument_refusal(classify(file.path(folder, "missing.h5ad")), "argument-file-missing")
+  address <- expect_argument_refusal(classify("https://data.example.org/pbmc.h5ad"), "argument-file-missing")
+  expect_match(conditionMessage(address), "https://www.cellucid.com/?data=https%3A%2F%2Fdata.example.org%2Fpbmc.h5ad", fixed = TRUE)
+  expect_argument_refusal(classify(folder), "argument-folder-format")
   store <- suppressMessages(cellucid_prepare(
     priority_seed = NULL,
     file.path(folder, "s.zarr"), "zarr",
@@ -76,6 +97,53 @@ test_that("a path is classified as the registry and the web app classify it", {
     embeddings = list(X_umap = diag(2)), dataset_id = "s", dataset_name = "S"
   ))
   expect_identical(classify(zip)[c("kind", "layout")], list(kind = "zarr", layout = "zip"))
+  # A SpatialData store says so, or keeps its tables beside no obs, var or X; each table is an AnnData.
+  slide <- file.path(folder, "slide.zarr")
+  dir.create(file.path(slide, "tables"), recursive = TRUE)
+  file.copy(store, file.path(slide, "tables"), recursive = TRUE)
+  writeLines('{"zarr_format": 2}', file.path(slide, ".zgroup"))
+  writeLines('{"zarr_format": 2}', file.path(slide, "tables", ".zgroup"))
+  expect_identical(classify(slide)[c("kind", "layout", "zarr_format")], list(kind = "spatialdata", layout = "folder", zarr_format = 2L))
+  writeLines('{"spatialdata_attrs": {"version": "0.1"}}', file.path(slide, ".zattrs"))
+  unlink(file.path(slide, "tables"), recursive = TRUE)
+  expect_identical(classify(slide)$kind, "spatialdata")
+})
+
+test_that("a folder of files is classified by what it holds, as the web app and cellucid serve classify it", {
+  # The rule by the paths alone (cellucid-python's test_the_folder_rule_is_the_web_apps).
+  format_of <- cellucid:::.folder_format_of_paths
+  expect_identical(format_of(c("outs/filtered_feature_bc_matrix.h5", "outs/matrix.mtx.gz")), "tenx-outs")
+  expect_identical(
+    format_of(c("region/cell_feature_matrix.h5", "region/experiment.xenium", "region/cell_feature_matrix/matrix.mtx.gz")),
+    "xenium-outs"
+  )
+  expect_identical(format_of(c("f/GSE158055_covid19_counts.mtx.gz", "f/GSE158055_covid19_features.tsv.gz")), "mtx")
+  expect_identical(format_of("f/cells_x_genes.MTX"), "mtx")
+  expect_identical(format_of("f/GSE1_gene_count.run_13.TXT"), "mtx")
+  expect_identical(format_of(c("up/atlas.zarr/X/0", "up/matrix.mtx")), "zarr")
+  expect_null(format_of(c("f/notes.mtx.txt", "f/.mtx")))
+  expect_null(format_of(character()))
+
+  classify <- cellucid:::.classify_path
+  root <- normalizePath(folder_of(list("analysis/umap/2_components/projection.csv" = "Barcode,UMAP-1,UMAP-2\n",
+                                       "filtered_feature_bc_matrix.h5" = "", ".DS_Store" = "", ".hidden/x.csv" = "")), winslash = "/")
+  expect_identical(classify(root), list(
+    path = root, kind = "tenx-outs", layout = "folder", zarr_format = NULL, ending = "",
+    files = c("analysis/umap/2_components/projection.csv", "filtered_feature_bc_matrix.h5")
+  ))
+  # A folder whose Zarr store is further in is no store itself.
+  expect_argument_refusal(classify(folder_of(list("atlas.zarr/.zgroup" = "{}", "atlas.zarr/X" = ""))), "argument-folder-format")
+  expect_argument_refusal(classify(folder_of(list())), "argument-folder-format")
+
+  # Only what the folder holds is served: a file linked from elsewhere is said, one linked from inside it is a file of it.
+  skip_on_os("windows")
+  folder <- folder_of(list("matrix.mtx" = "", "names/barcodes.tsv" = ""))
+  file.symlink(file.path(folder, "names", "barcodes.tsv"), file.path(folder, "barcodes.tsv"))
+  file.symlink(file.path(folder, "names"), file.path(folder, "again"))
+  expect_identical(classify(folder)$files, c("barcodes.tsv", "matrix.mtx", "names/barcodes.tsv"))
+  file.symlink(file.path(root, "filtered_feature_bc_matrix.h5"), file.path(folder, "genes.tsv"))
+  refusal <- expect_argument_refusal(classify(folder), "argument-folder-link")
+  expect_match(conditionMessage(refusal), file.path(root, "filtered_feature_bc_matrix.h5"), fixed = TRUE)
 })
 
 test_that("a gzip-compressed copy is refused with how to serve it, as cellucid serve refuses it", {
@@ -87,11 +155,7 @@ test_that("a gzip-compressed copy is refused with how to serve it, as cellucid s
   connection <- gzfile(copy, "wb")
   writeBin(c(as.raw(c(0x89, 0x48, 0x44, 0x46, 0x0d, 0x0a, 0x1a, 0x0a)), raw(64)), connection)
   close(connection)
-  expect_error(
-    cellucid:::.classify_path(copy),
-    "GSE1_cite.h5ad.gz is a gzip-compressed copy of AnnData (.h5ad): it cannot be read in parts. Decompress it (gunzip GSE1_cite.h5ad.gz)",
-    fixed = TRUE
-  )
+  expect_argument_refusal(cellucid:::.classify_path(copy), "argument-file-compressed")
   # A format read as one stream names its compressed endings itself.
   rds <- file.path(folder, "object.rds.gz")
   saveRDS(list(1), rds)
@@ -109,9 +173,10 @@ test_that("Cellucid's own files are said for what they are, in the registry's wo
     entry <- cellucid:::.cellucid_file_of_name(name)
     expect_identical(entry$id, if (endsWith(name, "session")) "session" else "library")
     path <- file.path(folder, name)
-    writeBin(charToRaw("CELLUCID_SESSION/4\n"), path)
-    expect_error(cellucid:::.classify_path(path), paste0(name, ": ", entry$said), fixed = TRUE)
-    expect_error(cellucid_serve(path), entry$said, fixed = TRUE)
+    writeBin(charToRaw("CELLUCID_SESSION/5\n"), path)
+    refusal <- expect_argument_refusal(cellucid:::.classify_path(path), "argument-file-own")
+    expect_identical(conditionMessage(refusal), paste0(name, ": ", entry$said))
+    expect_argument_refusal(cellucid_serve(path), "argument-file-own")
   }
   expect_null(cellucid:::.cellucid_file_of_name("cells.h5ad"))
 })
@@ -127,7 +192,8 @@ test_that("an h5Seurat file is refused in the registry's words before it is serv
   dir.create(folder)
   path <- file.path(folder, "pbmc.h5Seurat")
   writeBin(c(as.raw(c(0x89, 0x48, 0x44, 0x46, 0x0d, 0x0a, 0x1a, 0x0a)), raw(100)), path)
-  expect_error(cellucid:::.classify_path(path), paste0("pbmc.h5Seurat: ", h5seurat$refusal), fixed = TRUE)
+  refusal <- expect_argument_refusal(cellucid:::.classify_path(path), "argument-file-refused")
+  expect_identical(conditionMessage(refusal), paste0("pbmc.h5Seurat: ", h5seurat$refusal))
 })
 
 test_that("a vlen-utf8 chunk's counts and lengths are checked against its bytes before anything is allocated", {
@@ -136,10 +202,10 @@ test_that("a vlen-utf8 chunk's counts and lengths are checked against its bytes 
   le <- function(value) writeBin(as.integer(value), raw(), size = 4L, endian = "little")
   good <- c(le(2L), le(2L), charToRaw("ab"), le(0L))
   expect_identical(cellucid:::.decode_vlen_utf8(good), c("ab", ""))
-  expect_error(cellucid:::.decode_vlen_utf8(le(.Machine$integer.max)), "more strings than its bytes hold")
-  expect_error(cellucid:::.decode_vlen_utf8(c(le(-1L), le(0L))), "more strings than its bytes hold")
-  expect_error(cellucid:::.decode_vlen_utf8(raw(2)), "shorter than its count")
-  expect_error(cellucid:::.decode_vlen_utf8(c(le(1L), le(1000L), charToRaw("ab"))), "runs past the end")
-  expect_error(cellucid:::.decode_vlen_utf8(c(le(1L), le(-5L))), "runs past the end")
-  expect_error(cellucid:::.decode_vlen_utf8(c(le(2L), le(3L), charToRaw("abc"), raw(2))), "ends inside a string.s length")
+  expect_argument_refusal(cellucid:::.decode_vlen_utf8(le(.Machine$integer.max)), "zarr-vlen-truncated")
+  expect_argument_refusal(cellucid:::.decode_vlen_utf8(c(le(-1L), le(0L))), "zarr-vlen-truncated")
+  expect_argument_refusal(cellucid:::.decode_vlen_utf8(raw(2)), "zarr-vlen-truncated")
+  expect_argument_refusal(cellucid:::.decode_vlen_utf8(c(le(1L), le(1000L), charToRaw("ab"))), "zarr-vlen-truncated")
+  expect_argument_refusal(cellucid:::.decode_vlen_utf8(c(le(1L), le(-5L))), "zarr-vlen-truncated")
+  expect_argument_refusal(cellucid:::.decode_vlen_utf8(c(le(2L), le(3L), charToRaw("abc"), raw(2))), "zarr-vlen-truncated")
 })

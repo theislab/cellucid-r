@@ -17,8 +17,11 @@ cellucid_prepare <- function(
     obs_colors = NULL,
     var = NULL,
     gene_expression = NULL,
+    layers = NULL,
     connectivities = NULL,
     neighbors = NULL,
+    spatial = NULL,
+    fullres_images = FALSE,
     vector_fields = NULL,
     modalities = NULL,
     gene_identifiers = NULL,
@@ -72,6 +75,7 @@ cellucid_prepare <- function(
   if (!is.null(priority_seed)) priority_seed <- .subsample_uint32(priority_seed, "priority_seed")
   zarr_format <- .validate_zarr_format(zarr_format)
   force <- .validate_flag(force, "force")
+  fullres_images <- .validate_flag(fullres_images, "fullres_images")
   target <- .resolve_output_path(out_path, format = format, force = force)
   target$zarr_format <- zarr_format
 
@@ -87,8 +91,10 @@ cellucid_prepare <- function(
     obs_colors = obs_colors,
     var = var,
     gene_expression = gene_expression,
+    layers = layers,
     connectivities = connectivities,
     neighbors = neighbors,
+    spatial = spatial,
     vector_fields = vector_fields,
     modalities = modalities,
     gene_identifiers = gene_identifiers,
@@ -108,8 +114,10 @@ cellucid_prepare <- function(
     normalize_embeddings = normalize_embeddings,
     centroid_min_points = centroid_min_points
   ))
+  .require_not_source(target$path, .backed_sources(components$modalities))
   components[["obs"]] <- .without_positions(components[["obs"]])
   components$priority_seed <- priority_seed
+  components$fullres_images <- fullres_images
   plan <- .plan_dataset(components)
   .write_output(target, write = plan$write)
   if (!plan$embedded) {

@@ -5,10 +5,11 @@
 \alias{cellucid_highlight_page_create}
 \title{Make a highlight page}
 \usage{
-cellucid_highlight_page_create(viewer, color, name)
+cellucid_highlight_page_create(viewer, ..., color, name)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
+\item{...}{Nothing: the arguments after it are given by name.}
 \item{color}{The new page's color; omitted, the next color of the page palette. Text. Left out unless given (the viewer then chooses as its own control does).}
 \item{name}{The new page's name; omitted, the first free "Page N". Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
 }

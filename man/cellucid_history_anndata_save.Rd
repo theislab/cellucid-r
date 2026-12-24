@@ -5,23 +5,25 @@
 \alias{cellucid_history_anndata_save}
 \title{Save AnnData with this state}
 \usage{
-cellucid_history_anndata_save(viewer, file, in_place, overwrite)
+cellucid_history_anndata_save(viewer, ..., file, in_place, overwrite, save_to = NULL)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
+\item{...}{Nothing: the arguments after it are given by name.}
 \item{file}{The new file's name (.zarr.zip is added when it does not end so); "<dataset> with this state.zarr.zip" when left out. Not with in_place. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
 \item{in_place}{Add to the Zarr folder the dataset was opened from on this computer instead of writing a new file: the folder's own elements are never touched (a rename, relabel or recolor of them is left to a copy); only what earlier saves into it wrote is replaced or removed. Refused, saying why, where that is not possible (another browser than Chrome or Edge, a file or a link, a folder not opened with Open\ldots). False when left out. \code{TRUE} or \code{FALSE}. Left out unless given (the viewer then chooses as its own control does).}
 \item{overwrite}{In a new file, replace what an earlier apply or copy wrote with other values (a computed element of another result, a field, a gene set or a Marker genes result), as Python's and R's apply take overwrite; such a change is left out, saying so, without it. A save into the folder replaces what earlier saves into it wrote whatever this says. Left out: true for a person's own Save (what is shown is what is saved), else false. \code{TRUE} or \code{FALSE}. Left out unless given (the viewer then chooses as its own control does).}
+\item{save_to}{Where to write the file on this computer: the path of a file (a file there is replaced, its folders are made), or of a folder, for the file under its own name, numbered where that is taken. The outcome's \code{saved} is then its path. Left out, the browser downloads the file.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
-\code{\link{cellucid_action_result}(request)} returns its outcome: a list of \code{applied} (False when every change was in the dataset already (no record added)), \code{branch}, \code{bytes} (The new file's size; null for a save into the folder), \code{cells} (Cells written: every cell of the dataset, whichever were open), \code{file} (The file's name, or the folder's), \code{layout} (A Cellucid-ready AnnData, or a MuData for a dataset of several modalities), \code{left_out} (What the copy (or the folder) does not hold of the state, or of the dataset, one sentence each), \code{rows} (Every change of the apply plan, in domain order, as Python and R plan it), \code{step} (The step applied: the one shown), \code{to} (file: a file the person chose in the save dialog; download: the browser's downloads; folder: the dataset's own Zarr folder (in_place)), \code{tracker}.
+\code{\link{cellucid_action_result}(request)} returns its outcome: a list of \code{applied} (False when every change was in the dataset already (no record added)), \code{branch}, \code{bytes} (The new file's size; null for a save into the folder), \code{cells} (Cells written: every cell of the dataset, whichever were open), \code{file} (The file's name, or the folder's), \code{history}, \code{layout} (A Cellucid-ready AnnData, or a MuData for a dataset of several modalities), \code{left_out} (What the copy (or the folder) does not hold of the state, or of the dataset, one sentence each), \code{rows} (Every change of the apply plan, in domain order, as Python and R plan it), \code{step} (The step applied: the one shown), \code{to} (file: a file the person chose in the save dialog; download: the browser's downloads, or where a script's save_to says; folder: the dataset's own Zarr folder (in_place)).
 }
 \description{
 Write a new Cellucid-ready AnnData file (.zarr.zip) of the whole open dataset with the state shown applied, as Python and R apply a session: renamed labels, user-defined fields and highlight groups as obs columns, gene sets in uns and var, computed results, and a record of what was applied; never over the dataset's own file. With in_place, add the same to the Zarr folder the dataset was opened from instead (Chrome or Edge).
 }
 \details{
-The viewer's action \code{history.anndata.save} (History). It acts outside the viewer's state and history (a file the person receives in the browser, a publication, or what the browser keeps for later visits), which Undo does not take back: it makes no step of the history.
+The viewer's action \code{history.anndata.save} (History). It acts outside the viewer's state and history, which Undo does not take back: it makes no step of the history.
 
 When an agent (Claude, ChatGPT) runs it, the viewer asks the person first (writes-file); from R it is not asked.
 }

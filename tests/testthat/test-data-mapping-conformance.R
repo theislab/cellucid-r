@@ -32,7 +32,7 @@ test_that("the conformance fixture is the web app's, byte for byte", {
 
 test_that("the conformance fixture has the sections this suite runs", {
   fixture <- cellucid_read_fixture("data_mapping_conformance.json")
-  expect_identical(fixture$version, 10L)
+  expect_identical(fixture$version, 11L)
   expect_identical(
     names(fixture),
     c(
@@ -224,8 +224,8 @@ test_that("a self-loop is no edge: a graph given with a unit diagonal (Seurat SN
   graph <- cellucid:::.resolve_connectivities(ring + Matrix::Diagonal(6), 6L)
   expect_identical(sum(Matrix::diag(graph)), 0)
   expect_identical(as.matrix(graph), as.matrix(methods::as(ring, "generalMatrix")))
-  expect_error(
+  expect_argument_refusal(
     cellucid:::.resolve_connectivities(Matrix::sparseMatrix(i = 1, j = 2, x = 1, dims = c(2L, 2L)), 2L),
-    "exactly symmetric: a directed neighbor graph"
+    "argument-connectivities-symmetric"
   )
 })

@@ -5,16 +5,17 @@
 \alias{cellucid_history_step}
 \title{Read a step}
 \usage{
-cellucid_history_step(viewer, step, tracker)
+cellucid_history_step(viewer, step, ..., history)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
 \item{step}{A step, by its id (history_get lists the steps). Text. Required.}
-\item{tracker}{A tracker by its name or its id (history_summary lists them); the tracker in use when left out. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
+\item{...}{Nothing: the arguments after it are given by name.}
+\item{history}{A history by its name or its id (history_summary lists them); the history in use when left out. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
-\code{\link{cellucid_action_result}(request)} returns what it read: a list of \code{at}, \code{bookmark}, \code{branch}, \code{by} (Who acted), \code{children}, \code{code}, \code{group}, \code{id}, \code{kind}, \code{label}, \code{merged} (Changes merged into it (a drag, a gesture)), \code{ms} (How long its action took), \code{notes}, \code{params} (Its parameters as the details show them (cells as counts)), \code{parent}, \code{reads} (The inputs its result depends on), \code{reason}, \code{replay_of}, \code{sentence} (What it did in full, as the methods text says it: on which cells and fields, with which inputs and results (null but for an action)), \code{shown} (On the path to the step shown now), \code{squashed}, \code{stale}, \code{status}, \code{touches}, \code{tracker}, \code{type}, \code{until}, \code{v}, \code{views} (The views it changed, when several were open and it changed some of them, not all). Cells in it are original positions (0-based rows of the dataset's obs).
+\code{\link{cellucid_action_result}(request)} returns what it read: a list of \code{at}, \code{bookmark}, \code{branch}, \code{by} (Who acted), \code{children}, \code{code}, \code{group}, \code{history}, \code{id}, \code{kind}, \code{label}, \code{merged} (Changes merged into it (a drag, a gesture)), \code{ms} (How long its action took), \code{notes}, \code{params} (Its parameters as the details show them (cells as counts)), \code{parent}, \code{read_at} (Long work: the last step whose state held all it read. A change recorded between that step and this one was made while it was computed, and is not in its result. Null for every other step), \code{reads} (The inputs its result depends on), \code{reason}, \code{replay_of}, \code{sentence} (What it did in full, as the methods text says it: on which cells and fields, with which inputs and results (null but for an action)), \code{shown} (On the path to the step shown now), \code{squashed}, \code{stale}, \code{status}, \code{touches}, \code{type}, \code{until}, \code{v}, \code{views} (The views it changed, when several were open and it changed some of them, not all). Cells in it are original positions (0-based rows of the dataset's obs).
 }
 \description{
 One step in full: its sentence, parameters, pseudocode, who took it and when, what it changed and read, its notes and bookmark, and why it is stale.

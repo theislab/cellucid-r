@@ -5,21 +5,31 @@
 \alias{cellucid_analysis_detailed_set}
 \title{Choose what the detailed analysis plots}
 \usage{
-cellucid_analysis_detailed_set(viewer, in_ = "panel", plot, plot_options, variable)
+cellucid_analysis_detailed_set(
+  viewer,
+  ...,
+  in_ = "panel",
+  options,
+  plot,
+  plot_options,
+  variable
+)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
+\item{...}{Nothing: the arguments after it are given by name.}
 \item{in_}{Either exactly \code{"panel"} (The Analysis panel); or a whole number (at least 1) (A floating analysis window, by its number (1 is the first open)). Default \code{"panel"}, the viewer's own. Sent as the parameter \code{in}.}
+\item{options}{Which cells to compare (only the options given): the highlight pages chosen, or the categories of a field. A named list. Left out unless given (the viewer then chooses as its own control does). \describe{\item{\code{cells}}{Cells: auto (visible while the view hides cells, else all), all, visible (the cells the view shows) or page:<name> (a highlight page's cells, only the visible ones while the view hides cells; a step says which: visible:page:<name> or all:page:<name>). Text. Optional.}\item{\code{groupBy}}{Group by: empty: the highlight pages chosen; or a categorical field: its categories compared, no highlight page needed (the field that is plotted: how many cells each of its categories has, one bar each). Text. Optional.}\item{\code{groups}}{Groups to show: all, or the categories (or pages) by name. A named list. Optional. \describe{\item{\code{mode}}{One of \code{"all"}, \code{"subset"}. Required.}\item{\code{ids}}{A vector or list of text (at least 1 character) (each once). Required with \code{mode} \code{"subset"}.}}}\item{\code{samples}}{Samples: a categorical field that names each cell's sample (a donor): each value drawn and tested is then the mean of one sample's cells of a group; empty: every cell's own value. Text. Optional.}\item{\code{splitBy}}{Split by: a second categorical field: each group drawn once for each of its categories, side by side; empty: none. Text. Optional.}}}
 \item{plot}{The plot, by its id as the Plot select offers it for the variable's kind. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
 \item{plot_options}{Options of the plot, each by its name and value. A vector or list of a named list (at least 1 item). Left out unless given (the viewer then chooses as its own control does).}
-\item{variable}{What to plot: a column of the cells (categorical_obs, continuous_obs) or a gene (gene_expression) by name, or null for nothing. Either \code{NULL}; or a named list. Left out unless given (the viewer then chooses as its own control does). \describe{\item{\code{key}}{Text (at least 1 character). Required.}\item{\code{type}}{One of \code{"categorical_obs"}, \code{"continuous_obs"}, \code{"gene_expression"}. Required.}}}
+\item{variable}{What to plot: a column of the cells (categorical_obs, continuous_obs) or a gene (gene_expression; a feature of a modality not mapped as <modality>:<feature>) by name, or null for nothing. Either \code{NULL}; or a named list. Left out unless given (the viewer then chooses as its own control does). \describe{\item{\code{key}}{Text (at least 1 character). Required.}\item{\code{type}}{One of \code{"categorical_obs"}, \code{"continuous_obs"}, \code{"gene_expression"}. Required.}}}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
 \code{\link{cellucid_action_result}(request)} returns its outcome (what it did, as names, counts and ids), or \code{NULL} when it had nothing to report; \code{request$step} is the history step it made.
 }
 \description{
-The variable the detailed analysis plots (a field or a gene, by name, or none), the plot, and options of that plot (only those given); it updates by itself.
+The variable the detailed analysis plots (a field or a gene, by name, or none), the cells it compares (highlight pages, or the categories of a field, split by a second one), whether each value is of one cell or the mean of one sample, the plot (of categories a bar plot, a pie or a heatmap; of numbers a violin plot, a box plot, a histogram or a density plot), and options of that plot (only those given); it draws at once, of the cells the view shows while it hides any.
 }
 \details{
 The viewer's action \code{analysis.detailed.set} (Analysis). It changes the viewer's state: one step of the viewer's history, labeled as R's, undone like any other. The state it can change: \code{analysis}.
@@ -32,8 +42,9 @@ collects its answer.
 if (interactive() && requireNamespace("SeuratObject", quietly = TRUE)) {
   data("pbmc_small", package = "SeuratObject")
   viewer <- cellucid_view(SeuratObject::UpdateSeuratObject(pbmc_small))
-  request <- cellucid_analysis_detailed_set(viewer, variable = list(key = "cell_type",
-      type = "categorical_obs"))
+  request <- cellucid_analysis_detailed_set(viewer, options = list(groupBy = "cell_type",
+      splitBy = "condition"), plot = "violinplot", variable = list(key = "CD3E",
+      type = "gene_expression"))
   print(request)
   # cellucid_action_result(request) waits for its outcome.
   cellucid_stop(viewer)

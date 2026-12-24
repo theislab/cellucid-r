@@ -15,38 +15,50 @@
 # describe genes -- gene_expression, var and gene_identifiers --
 # replace an object's only feature space, and are refused for an object of
 # several (each has its own genes); var_gene_id_column and modality then name
-# a column of, and the modality, the viewer opens with. `keys`: the obsm keys
+# a column of, and the modality, the viewer opens with. layers is each
+# modality's own (layers.R). `keys`: the obsm keys
 # a session applied to `data` names, which its reductions are read under
-# (dataset-from.R).
-.dataset_components <- function(data, given, keys = character()) {
+# (dataset-from.R). `live`: the components are what a viewer shows, whose
+# modalities have their counts beside X (layers.R .with_counts()) and whose cells
+# are given no total no one named (.plan_dataset()); a matrix given in place of
+# the object's is shown alone.
+.dataset_components <- function(data, given, keys = character(), live = FALSE) {
   if (!is.null(given$obs_colors)) given$obs_colors <- .require_obs_colors(given$obs_colors)
   if (!is.null(given$neighbors)) given$neighbors <- .require_neighbors(given$neighbors)
+  if (!is.null(given$spatial)) given$spatial <- .tissue_component(given$spatial, "spatial", explicit = TRUE)
   if (is.null(data)) {
     if (!is.null(given$modalities)) {
-      .abort("modalities chooses among the modalities of data, and no data was supplied.")
+      .argument_refused("argument-modalities-without-data", "modalities chooses among the modalities of data, and no data was supplied.")
     }
-    components <- given[setdiff(names(given), c("gene_expression", "var", "modalities"))]
-    components$modalities <- list(list(
+    components <- given[setdiff(names(given), c("gene_expression", "var", "modalities", "layers"))]
+    components$modalities <- .with_layers(list(list(
       name = NULL,
       gene_expression = given$gene_expression,
       var = given$var,
       cells = NULL
-    ))
+    )), if (!is.null(given$layers)) .given_layers(given$layers))
     components$notes <- list()
+    components$live <- live
     return(components)
   }
-  components <- .dataset_from(data, keys)
+  alone <- if (is.character(given$modalities) && length(given$modalities) == 1L) given$modalities
+  components <- .dataset_from(data, keys, given$layers, alone, live)
+  components$live <- live
   # The object's cells, which every component given in place of its own has.
   components$data_cells <- nrow(components$obs)
   # A column named here replaces the data's, and what the data said its
   # column covers goes with that column.
   if (!is.null(given$total_counts) && is.null(given$total_counts_over)) components$total_counts_over <- NULL
+  if (!is.null(given$obs)) components$obs_called <- NULL
   # A graph given here replaces the data's, and the data's record of how its
   # own graph was made does not describe it.
   if (!is.null(given$connectivities) && is.null(given$neighbors)) components$neighbors <- NULL
-  for (name in setdiff(names(given), c("gene_expression", "var", "modalities"))) {
+  for (name in setdiff(names(given), c("gene_expression", "var", "modalities", "layers"))) {
     if (!is.null(given[[name]])) components[[name]] <- given[[name]]
   }
+  components$recorded$held <- setdiff(components$recorded$held, c(
+    names(Filter(Negate(is.null), given)), if (!is.null(given$total_counts)) "total_counts_over"
+  ))
   # What the data does not write of a component an argument replaces is not
   # said: the argument's value is written in its place (the graph's record
   # goes with the graph).
@@ -57,11 +69,12 @@
   if (!is.null(given$modalities)) {
     .validate_character_vector(given$modalities, "modalities")
     if (length(given$modalities) == 0L || anyDuplicated(given$modalities)) {
-      .abort("modalities must name at least one modality of data, each once.")
+      .argument_refused("argument-modalities-each-once", "modalities must name at least one modality of data, each once.")
     }
     unknown <- setdiff(given$modalities, names(modalities))
     if (length(unknown) > 0L) {
-      .abort(
+      .argument_refused(
+        "argument-modality-unknown",
         "modalities names ", .format_value_list(unknown), ", which data does not hold. ",
         "Its modalities: ", .format_value_list(names(modalities)), "."
       )
@@ -69,14 +82,15 @@
     modalities <- modalities[given$modalities]
   }
   if (length(modalities) == 0L) {
-    .abort("data holds no expression matrix Cellucid reads.")
+    .argument_refused("argument-modality-expression", "data holds no expression matrix Cellucid reads.")
   }
   gene_arguments <- c("gene_expression", "var", "gene_identifiers")
   given_genes <- gene_arguments[!vapply(given[gene_arguments], is.null, logical(1L))]
   if (length(modalities) > 1L && length(given_genes) > 0L) {
     # Each modality has its own genes: change the object's assay first, or
     # write one modality (cellucid-python refuses them with a MuData too).
-    .abort(
+    .argument_refused(
+      "argument-genes-several-modalities",
       .format_value_list(given_genes), " describe the genes of one feature space, and data ",
       "holds several (", .format_value_list(names(modalities)), "). Change the assay in ",
       "the object first, or write one modality with modalities = \"", names(modalities)[[1L]], "\"."
@@ -92,13 +106,29 @@
       modalities[[1L]]$cells <- NULL
     }
   }
+  modalities <- .with_layers(modalities, given$layers)
+  if (live && is.null(given$gene_expression)) {
+    read <- .with_counts(modalities)
+    modalities <- read$modalities
+    components$notes <- c(components$notes, read$notes)
+  }
   # Of several modalities of an R object written, each takes its own columns of the object's obs.
+  columns <- names(components$obs)
   if (length(modalities) > 1L && is.null(given[["obs"]]) && is.function(components$object_level)) {
-    split <- .modality_columns(components$obs, names(modalities), components$object_level)
+    rule <- list(modalities = names(modalities), object_level = components$object_level)
+    split <- .modality_columns(components$obs, rule)
     components$obs <- split$obs
     components[["obs_by_modality"]] <- split$by_modality
+    components$column_rule <- rule
+    if (!isTRUE(components$obs_colors$explicit)) {
+      names(components$obs_colors$colors) <- vapply(names(components$obs_colors$colors), function(column) {
+        of <- .modality_column(column, rule)
+        if (is.null(of)) column else .shown_name(of$key, of$modality)
+      }, "", USE.NAMES = FALSE)
+    }
   }
   components$object_level <- NULL
+  components <- .recorded_for(components, names(modalities), columns, components$column_rule)
   if (length(modalities) == 1L) {
     # One feature space is an AnnData, whatever the object called it; the
     # name is kept to say which one a message is about.
@@ -116,7 +146,8 @@
   }
   chosen <- if (is.null(modality)) .default_modality(names) else modality
   if (!is.character(chosen) || length(chosen) != 1L || !chosen %in% names) {
-    .abort(
+    .argument_refused(
+      "argument-modality-unknown",
       "modality must name one of the modalities: ",
       .format_value_list(names), "."
     )
@@ -147,8 +178,9 @@
 # (prepare_data/_inputs.py written_obs_colors): each categorical obs column
 # written keeps the colors its source holds for it (.colors_key,
 # .text_colors in round-trip.R), as Scanpy keeps them; a column not written
-# has none. `explicit`: given as obs_colors = (an entry that cannot be written
-# is refused) rather than held by `data` (left out, saying why).
+# has none. `colors`: by column, a modality's own as <modality>:<column>, the
+# name the viewer shows it by. `explicit`: given as obs_colors = (an entry that
+# cannot be written is refused) rather than held by `data` (left out, saying why).
 .obs_colors_component <- function(colors, explicit) {
   structure(list(colors = colors, explicit = explicit), class = "cellucid_obs_colors")
 }
@@ -169,14 +201,16 @@
   named <- is.list(value) && !is.data.frame(value) &&
     (length(value) == 0L || (!is.null(names(value)) && all(nzchar(names(value))) && !anyDuplicated(names(value))))
   if (!named) {
-    .abort(
+    .argument_refused(
+      "argument-obs-colors",
       "obs_colors must be a named list of obs column to its colors, ",
       "list(cell_type = c(\"#1f77b4\", ...)), each column once."
     )
   }
   for (name in names(value)) {
     if (is.null(.text_colors(value[[name]]))) {
-      .abort(
+      .argument_refused(
+        "argument-obs-colors-list",
         "obs_colors$", name, " must be a character vector of colors, one a category in the ",
         "column's order (Scanpy's uns['", name, "_colors']), without NA."
       )
@@ -200,31 +234,37 @@
 # #rrggbb or #rrggbbaa, either case. cellucid-python's _inputs._HEX_COLOR.
 .hex_file_color <- "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"
 
-# The uns colors written for `obs` (the columns as written): for each
-# categorical column whose colors are hex text with at least one a category
-# (Scanpy's own condition for using them), as held (a longer list is kept:
-# Scanpy colors with its first ones).
-.written_obs_colors <- function(component, obs) {
-  out <- list()
+# The uns colors written, list(dataset, by_modality): for the dataset's columns
+# `obs` and, by modality, each modality's own (`by_modality`, frames of the
+# columns as written), those of each categorical column whose colors are hex text with at least
+# one a category (Scanpy's own condition for using them), as held (a longer
+# list is kept: Scanpy colors with its first ones).
+.written_obs_colors <- function(component, obs, by_modality = list()) {
+  out <- list(dataset = list(), by_modality = list())
   if (is.null(component)) return(out)
+  homes <- lapply(stats::setNames(nm = names(obs)), function(column) list(column = column, values = obs[[column]]))
+  for (modality in names(by_modality)) for (column in names(by_modality[[modality]])) {
+    homes[[.shown_name(column, modality)]] <- list(modality = modality, column = column, values = by_modality[[modality]][[column]])
+  }
   for (key in names(component$colors)) {
-    if (!key %in% names(obs)) {
+    home <- homes[[key]]
+    if (is.null(home)) {
       if (isTRUE(component$explicit)) {
-        .abort("obs_colors names '", key, "', which is no obs column written: ", .format_value_list(names(obs)), ".")
+        .argument_refused("argument-obs-colors-column", "obs_colors names '", key, "', which is no obs column written: ", .format_value_list(names(homes)), ".")
       }
       next
     }
     colors <- .text_colors(component$colors[[key]])
-    count <- .written_category_count(obs[[key]])
+    count <- .written_category_count(home$values)
     # Why they cannot be written: its code and its sentence.
     why <- if (is.null(colors)) {
       list("colors-not-text", "the colors are not text (Scanpy's form).")
     } else if (is.null(count)) {
-      list("colors-not-categorical", paste0("'", key, "' is not written as a categorical, and colors go with categories."))
+      list("colors-not-categorical", paste0("'", home$column, "' is not written as a categorical, and colors go with categories."))
     } else if (length(colors) < count) {
       list("too-few-colors", paste0(
         length(colors), " ", .plural(length(colors), "color", "colors"), " for the ", count, " ",
-        .plural(count, "category", "categories"), " of '", key,
+        .plural(count, "category", "categories"), " of '", home$column,
         "'; Scanpy's form is one a category, in category order."
       ))
     } else if (!all(grepl(.hex_file_color, colors[seq_len(count)]))) {
@@ -238,12 +278,16 @@
       ))
     }
     if (!is.null(why)) {
-      if (isTRUE(component$explicit)) .abort("obs_colors$", key, ": ", why[[2L]])
-      element <- paste0("uns['", .colors_key(key), "']")
+      if (isTRUE(component$explicit)) .argument_refused("argument-obs-colors-form", "obs_colors$", key, ": ", why[[2L]])
+      element <- paste0(if (!is.null(home$modality)) paste0("mod['", home$modality, "']."), "uns['", .colors_key(home$column), "']")
       .say_note(.note("obs_colors", why[[1L]], element, element, " not written: ", why[[2L]]))
       next
     }
-    out[[.colors_key(key)]] <- .uns_strings(colors)
+    if (is.null(home$modality)) {
+      out$dataset[[.colors_key(home$column)]] <- .uns_strings(colors)
+    } else {
+      out$by_modality[[home$modality]][[.colors_key(home$column)]] <- .uns_strings(colors)
+    }
   }
   out
 }
@@ -356,17 +400,17 @@
   explicit <- isTRUE(component$explicit)
   label <- if (explicit) "neighbors" else "uns['neighbors']"
   if (!has_graph) {
-    .abort("neighbors is the record of how connectivities was made, and no connectivities was supplied.")
+    .argument_refused("argument-neighbors-without-graph", "neighbors is the record of how connectivities was made, and no connectivities was supplied.")
   }
   record <- component$record
   if (!.is_uns_dict(record)) {
-    .abort(label, " must be a named list, Scanpy's neighbors record (uns['neighbors']); got ", .describe_class(record), ".")
+    .argument_refused("argument-neighbors-record", label, " must be a named list, Scanpy's neighbors record (uns['neighbors']); got ", .describe_class(record), ".")
   }
   written <- list(connectivities_key = .uns_string("connectivities"))
   unwritable <- character()
   if ("params" %in% names(record)) {
     if (!.is_uns_dict(record[["params"]])) {
-      .abort(label, "$params must be a named list, got ", .describe_class(record[["params"]]), ".")
+      .argument_refused("argument-neighbors-params", label, "$params must be a named list, got ", .describe_class(record[["params"]]), ".")
     }
     converted <- .uns_values(record[["params"]], paste0(label, "$params"))
     written$params <- converted$value
@@ -376,7 +420,8 @@
   parts <- if (length(other) > 0L) paste0(label, "$", other) else character()
   left <- c(unwritable, parts)
   if (length(left) > 0L && explicit) {
-    .abort(
+    .argument_refused(
+      "argument-neighbors-unwritten",
       left[[1L]], " cannot be written: a neighbors record holds connectivities_key, distances_key and params, ",
       "and params hold texts, numbers, single booleans, vectors of texts or numbers and named lists."
     )
@@ -411,12 +456,12 @@
   )
 
   # --- obsm: the embeddings -------------------------------------------------
-  resolved <- .resolve_embeddings(components$embeddings)
+  resolved <- .resolve_embeddings(components$embeddings, components$embedding_tables)
   matrices <- resolved$matrices
   tables <- resolved$tables
   obs <- components[["obs"]]
   if (!is.null(obs) && !is.data.frame(obs)) {
-    .abort("obs must be a data.frame with one row per cell.")
+    .argument_refused("argument-frame", "obs must be a data.frame with one row per cell.")
   }
 
   # --- The feature spaces -------------------------------------------------
@@ -429,27 +474,37 @@
     for (name in names) .validate_element_key(name, "Modality")
     .require_distinct_element_keys(names, "Modality")
   }
+  components <- .recorded_fits(components, "modality", function(at) multimodal && components$modality %in% names)
   launch <- if (multimodal) .launch_modality(names, components$modality) else 1L
+  components <- .recorded_fits(components, "var_gene_id_column", function(at) {
+    !is.null(modalities[[launch]]$gene_expression) && components$var_gene_id_column %in% names(modalities[[launch]]$var)
+  })
   if (!multimodal && !is.null(components$modality)) {
-    .abort(
+    .argument_refused(
+      "argument-modality-one-space",
       "modality names a modality, and the data has one feature space, ",
       "which is written as an AnnData with no modalities."
     )
   }
   spaces <- vector("list", length(modalities))
+  # Each cell's total is summed for a file no column is named for (below, "Each
+  # cell's total count"), and to check a column that is named.
+  summed <- !isTRUE(components$live)
   for (index in seq_along(modalities)) {
     is_launch <- index == launch
     spaces[[index]] <- .resolve_feature_space(
       modalities[[index]],
       label = if (multimodal) paste0("modality '", names[[index]], "'") else NULL,
       gene_identifiers = if (is_launch) components$gene_identifiers else NULL,
-      var_gene_id_column = if (is_launch) components$var_gene_id_column else NULL
+      var_gene_id_column = if (is_launch) components$var_gene_id_column else NULL,
+      totals = summed || !is.null(components$total_counts)
     )
   }
   if (!is.null(spaces[[launch]]$unused) && length(modalities) > 0L) {
     supplied <- spaces[[launch]]$unused
-    .abort(
-      supplied, " describes the genes of gene_expression, and no gene_expression was supplied."
+    .argument_refused(
+      "argument-genes-without-expression",
+      supplied, if (identical(supplied, "layers")) " have" else " describes", " the genes of gene_expression, and no gene_expression was supplied."
     )
   }
 
@@ -465,21 +520,38 @@
     if (!is.null(components$data_cells)) .cells(components$data_cells, "data")
   ))
   n_cells <- cells$count
-  if (length(matrices) == 0L) {
+  # What the viewer shows a modality's own embeddings by ('sketch:X_umap'); of each only the width is asked here.
+  # A table (fates) is a field per column, never an embedding the file opens on or its latent space.
+  own <- do.call(c, lapply(seq_along(spaces), function(index) {
+    of <- spaces[[index]]$matrices
+    of <- of[setdiff(names(of), spaces[[index]]$tables)]
+    if (!multimodal || length(of) == 0L) return(NULL)
+    stats::setNames(lapply(of, function(values) values[0L, , drop = FALSE]), .shown_name(names(of), names[[index]]))
+  }))
+  drawn <- setdiff(names(matrices), tables)
+  vectors <- .resolve_vector_fields(components$vector_fields, matrices, n_cells)
+  components <- .recorded_fits_embeddings(components, c(matrices[drawn], own), vectors)
+  if (length(matrices) == 0L && length(own) == 0L) {
     for (name in c("latent_key", "embedding_defaults")) {
-      if (length(components[[name]]) > 0L) .abort(name, " names an embedding, and there is none.")
+      if (length(components[[name]]) > 0L) .argument_refused("argument-embedding-none", name, " names an embedding, and there is none.")
     }
   }
-  vectors <- .resolve_vector_fields(components$vector_fields, matrices, n_cells)
   if (is.null(obs)) {
     obs <- data.frame(row = seq_len(n_cells))[, 0L, drop = FALSE]
   }
-  .validate_frame_columns(obs, "obs column")
+  .validate_frame_columns(obs, "obs column", components$obs_called %||% "obs")
+  .require_finite_columns(obs, "obs column")
+  for (name in names(components[["obs_by_modality"]])) {
+    what <- paste0("Modality '", name, "' obs column")
+    .validate_frame_columns(components[["obs_by_modality"]][[name]], what, components$obs_called, paste0("_", name))
+    .require_finite_columns(components[["obs_by_modality"]][[name]], what)
+  }
 
   if (multimodal) {
     taken <- intersect(tolower(names), tolower(c(names(matrices), names(vectors$arrays))))
     if (length(taken) > 0L) {
-      .abort(
+      .argument_refused(
+        "argument-embedding-modality-name",
         "The obsm key '", taken[[1L]], "' is also a modality's name, under which MuData ",
         "keeps the modality's mask of measured cells. Rename the embedding."
       )
@@ -498,7 +570,12 @@
         lapply(matrices, rownames),
         paste0("embedding '", names(matrices), "'")
       )
-    }
+    },
+    unlist(lapply(names(components$vector_fields), function(field) {
+      bindings <- components$vector_fields[[field]]
+      stats::setNames(lapply(bindings, .supplied_row_names), paste0("vector field '", field, "' on '", names(bindings), "'"))
+    }), recursive = FALSE),
+    .graph_cell_names(components$connectivities, "connectivities")
   )
   obs_index <- .resolve_cell_names(cell_sources, n_cells)
   for (index in seq_along(spaces)) {
@@ -512,20 +589,31 @@
 
   # --- Each cell's total count (R/total-counts.R) -----------------------------
   # Of the rows as written (the genes kept), in the cells' order, before the
-  # priority order moves them with every other per-cell element.
+  # priority order moves them with every other per-cell element. A file has
+  # them summed here when no column is named; a viewer (`live`) sums the counts
+  # it is given itself, once a normalization asks, and its cells have the
+  # columns the data have and no other.
+  by_modality <- components[["obs_by_modality"]]
+  components <- .recorded_fits_totals(components, function(column, modality) {
+    if (!multimodal) return(column %in% names(obs))
+    length(modality) == 1L && modality %in% names &&
+      (column %in% names(obs) || isTRUE(.own_name(column, modality) %in% names(by_modality[[modality]])))
+  })
   named_totals <- .total_counts_argument(components$total_counts, if (multimodal) names)
   if (multimodal) {
     over <- .total_counts_over_by_modality(components$total_counts_over, named_totals)
-    totals <- .modality_total_counts(spaces, names, named_totals, obs, obs_index, over)
+    totals <- .modality_total_counts(spaces, names, named_totals, obs, obs_index, over, by_modality, summed, function(column, modality, made) {
+      .recorded_totals(components, column, modality, made)
+    })
     spaces <- totals$spaces
     total_counts <- if (length(totals$records) > 0L) totals$records
   } else {
     expression <- spaces[[1L]]$expression
     over <- .total_counts_over_argument(components$total_counts_over, named = !is.null(named_totals))
-    totals <- .with_total_counts(
-      obs, .expression_row_totals(expression), named_totals,
-      cell_names = obs_index, has_matrix = !is.null(expression), over = over
-    )
+    totals <- .recorded_totals(components, named_totals, NULL, function(column) .with_total_counts(
+      obs, if (summed || !is.null(column)) .expression_row_totals(expression, estimates = !is.null(column)), column,
+      cell_names = obs_index, n_genes = if (!is.null(expression)) .expression_dims(expression)[[2L]], over = over
+    ))
     obs <- totals$obs
     total_counts <- totals$record
   }
@@ -569,10 +657,14 @@
   }
 
   # --- uns['cellucid'] ------------------------------------------------------
+  # Every cell column the viewer shows, a modality's as <modality>:<column>.
+  shown <- c(names(obs), if (multimodal) unlist(lapply(seq_along(names), function(index) {
+    .shown_name(c(names(by_modality[[names[[index]]]]), if (!is.null(spaces[[index]]$totals)) .total_counts_column, "measured"), names[[index]])
+  })))
+  components <- .recorded_fits(components, "obs_keys", function(at) components$obs_keys[[at]] %in% shown)
   defaults <- .resolve_defaults(
-    # A table (fates) is a field per column, never an embedding the file opens on or its latent space.
-    matrices = matrices[setdiff(names(matrices), tables)],
-    obs = obs,
+    matrices = c(matrices[drawn], own),
+    obs_columns = shown,
     vectors = vectors,
     embedding_defaults = components$embedding_defaults,
     latent_key = components$latent_key,
@@ -592,11 +684,19 @@
     latent <- defaults[["latentKey"]]$value
     min_points <- defaults[["centroidMinPoints"]]$value
     if (is.null(min_points)) min_points <- .default_outlier_min_points
-    cellucid$outlierQuantiles <- .stored_outlier_quantiles(obs, latent, matrices[[latent]], min_points)
+    values <- if (latent %in% names(matrices)) matrices[[latent]] else .placed_own_matrix(spaces, names, latent, n_cells)
+    cellucid$outlierQuantiles <- .stored_outlier_quantiles(obs, latent, values, min_points)
   }
   if (!is.null(total_counts)) cellucid$totalCounts <- total_counts
   if (!is.null(priority)) cellucid$priority <- .priority_record(priority)
-  uns <- c(list(title = .uns_string(dataset_name), cellucid = cellucid), neighbors, .written_obs_colors(components$obs_colors, obs))
+  # A served store (cellucid_view(), cellucid_serve()) holds every image: only cellucid_prepare() says fullres_images.
+  fullres <- components$fullres_images
+  tissue <- .written_tissue(components$spatial, keys = names(matrices), fullres = is.null(fullres) || fullres)
+  .require_fullres(tissue, asked = isTRUE(fullres))
+  colors <- .written_obs_colors(components$obs_colors, obs, if (multimodal) stats::setNames(lapply(spaces, function(space) space[["obs"]]), names) else list())
+  uns <- c(list(title = .uns_string(dataset_name), cellucid = cellucid), neighbors, tissue, colors$dataset,
+           .written_column_names(components$column_names, matrices))
+  if (multimodal) for (index in seq_along(spaces)) spaces[[index]]$uns <- colors$by_modality[[names[[index]]]]
 
   shared <- list(
     obs = obs, obs_index = obs_index, matrices = matrices, tables = tables, vectors = vectors,
@@ -614,13 +714,29 @@
     dataset_id = dataset_id,
     dataset_name = dataset_name,
     n_cells = n_cells,
-    embedded = length(matrices) > 0L,
+    embedded = length(matrices) + length(own) > 0L,
     obs_index = obs_index,
     cell_names = cell_names,
     n_genes = if (is.null(launch_space$expression)) 0L else length(launch_space$index),
     modalities = if (multimodal) names else NULL,
     launch_modality = if (multimodal) names[[launch]] else NULL
   )
+}
+
+# A modality's own embedding `key` ('sketch:X_pca') on every cell of the
+# dataset, in the order written: a row of NaN for a cell the modality did not
+# measure, which gets no outlier quantile.
+.placed_own_matrix <- function(spaces, names, key, n_cells) {
+  for (index in seq_along(spaces)) {
+    of <- spaces[[index]]$matrices
+    at <- match(key, paste0(names[[index]], ":", names(of)))
+    if (length(of) == 0L || is.na(at)) next
+    positions <- spaces[[index]]$positions
+    if (is.null(positions)) return(of[[at]])
+    values <- matrix(NaN, n_cells, ncol(of[[at]]))
+    values[positions, ] <- of[[at]]
+    return(values)
+  }
 }
 
 # dataset_id and dataset_name, reported together when either is missing.
@@ -632,7 +748,8 @@
   if (length(absent) == 0L) {
     return(invisible(NULL))
   }
-  .abort(
+  .argument_refused(
+    "argument-identity-missing",
     paste(absent, collapse = " and "), if (length(absent) > 1L) " are" else " is",
     " required: ", .required_argument_guidance[[absent[[1L]]]], ". ",
     "An object can declare its own in misc$cellucid (Seurat) or ",
@@ -641,11 +758,13 @@
 }
 
 # One feature space: its expression matrix (or none), the genes that name its
-# columns and its var, checked against one another.
-.resolve_feature_space <- function(modality, label, gene_identifiers, var_gene_id_column) {
+# columns and its var, checked against one another. `totals`: the cells' totals
+# are asked for (.expression_input()).
+.resolve_feature_space <- function(modality, label, gene_identifiers, var_gene_id_column, totals) {
   what <- function(name) if (is.null(label)) name else paste0(label, " ", name)
   if (is.null(modality$gene_expression)) {
     supplied <- c(
+      layers = length(modality$layers) > 0L,
       var = !is.null(modality$var),
       gene_identifiers = !is.null(gene_identifiers),
       var_gene_id_column = !is.null(var_gene_id_column)
@@ -658,14 +777,21 @@
       unused = if (any(supplied)) names(supplied)[supplied][[1L]]
     ))
   }
-  expression <- .expression_input(modality$gene_expression, what("gene_expression"))
+  expression <- .expression_input(modality$gene_expression, what("gene_expression"), totals)
+  given <- list(shape = .expression_dims(expression), genes = .expression_gene_names(expression))
   genes <- .resolve_genes(expression, modality$var, var_gene_id_column, gene_identifiers)
   expression <- genes$expression
+  # What was computed on this modality's cells alone, a row each (a Seurat assay of a part of the cells).
+  own <- .resolve_embeddings(modality$embeddings, modality$embedding_tables)
   # The dtype is decided on the genes stored, after gene_identifiers chose
   # them, as the Python writer decides it.
   list(
+    matrices = own$matrices,
+    tables = own$tables,
+    graph = if (!is.null(modality$connectivities)) .resolve_connectivities(modality$connectivities, length(modality$cells)),
     expression = expression,
     dtype = .expression_value_dtype(expression),
+    layers = .resolve_layers(modality$layers, given$shape, given$genes, genes$positions, what("")),
     var = genes$var,
     index = genes$index,
     cells = modality$cells,
@@ -684,7 +810,8 @@
   n_rows <- .expression_dims(space$expression)[[1L]]
   if (is.null(space$cells)) {
     if (n_rows != n_cells) {
-      .abort(
+      .argument_refused(
+        "argument-cells-count",
         if (is.null(space$label)) "gene_expression" else space$label, " has ", n_rows, " ",
         .plural(n_rows, "row", "rows"), ", but ", cells$source, " has ", n_cells, ". gene_expression is cells x genes; ",
         "transpose a genes x cells matrix with t()."
@@ -696,8 +823,10 @@
   }
   positions <- match(space$cells, obs_index)
   if (anyNA(positions) || anyDuplicated(positions)) {
-    .abort(
-      "Modality '", name, "' names cells that are not the dataset's cells, ",
+    .argument_refused(
+      "argument-modality-cell-names",
+      if (nzchar(name)) paste0("Modality '", name, "'") else if (is.null(space$source)) "gene_expression" else paste0("Modality '", space$source, "'"),
+      " names cells that are not the dataset's cells, ",
       "or one cell twice."
     )
   }
@@ -721,7 +850,8 @@
   }
   what <- if (!is.null(space$source)) paste0("Modality '", space$source, "'") else "gene_expression"
   if (length(positions) != n_cells) {
-    .abort(
+    .argument_refused(
+      "argument-modality-cells",
       what, " holds ", length(positions), " of the dataset's ", n_cells, " ", .plural(n_cells, "cell"), ", and one ",
       "feature space is written as an AnnData, whose X has a row for every cell. Keep only ",
       "those cells first (for a Seurat object: subset(data, cells = Cells(data[[\"",
@@ -731,6 +861,7 @@
     )
   }
   space$expression <- .expression_select_cells(space$expression, order(positions))
+  space <- .change_layers(space, function(layer) .expression_select_cells(layer, order(positions)))
   space$positions <- NULL
   space$obs_index <- space$obs_index[order(positions)]
   space
@@ -739,7 +870,7 @@
 # --- Writing -------------------------------------------------------------------
 
 # The elements of one AnnData group at `prefix` ("" for the root): X, obs,
-# var, obsm, obsp, varm, varp, layers (empty) and uns, in the order anndata writes
+# var, obsm, obsp, varm, varp, layers and uns, in the order anndata writes
 # them. `obs`, `obsm` and the graph are the shared cells' (the root of an
 # AnnData), or none (a MuData modality, whose cells' annotations are the
 # root's).
@@ -773,6 +904,9 @@
   }
   .ad_dict(store, key("varp"))
   .ad_dict(store, key("layers"))
+  for (name in names(space$layers)) {
+    .expression_put(store, key("layers", name), space$layers[[name]]$expression, space$layers[[name]]$dtype, first = FALSE)
+  }
   .ad_uns_value(store, key("uns"), uns)
   invisible(NULL)
 }
@@ -841,22 +975,29 @@
 
 # The genes: the expression matrix narrowed to gene_identifiers, and the var
 # data frame and index that describe its columns. `expression` is an
-# .expression_input().
+# .expression_input(). Where the index gives several genes one name, it is made
+# unique and what each was called is kept beside it (.original_name_column): a
+# reader that matches genes by name can tell a name of several genes from a
+# gene's own.
 .resolve_genes <- function(expression, var, var_gene_id_column, gene_identifiers) {
   n_genes <- .expression_dims(expression)[[2L]]
   if (is.null(var)) {
     var <- data.frame(row = seq_len(n_genes))[, 0L, drop = FALSE]
   } else if (!is.data.frame(var)) {
-    .abort("var must be a data.frame with one row per gene.")
+    .argument_refused("argument-frame", "var must be a data.frame with one row per gene.")
   }
   if (nrow(var) != n_genes) {
-    .abort(
+    .argument_refused(
+      "argument-frame-rows",
       "var has ", nrow(var), " ", .plural(nrow(var), "row", "rows"),
       ", but gene_expression has ", n_genes, " ", .plural(n_genes, "gene", "genes"),
-      " (columns)."
+      " (columns).",
+      if (nrow(var) == .expression_dims(expression)[[1L]]) {
+        " gene_expression is cells x genes; transpose a genes x cells matrix with t()."
+      }
     )
   }
-  .validate_frame_columns(var, "var column")
+  .validate_frame_columns(var, "var column", "var")
   if (!is.null(var_gene_id_column)) {
     var_gene_id_column <- .validate_gene_name_source(var_gene_id_column, "var_gene_id_column")
   }
@@ -865,7 +1006,8 @@
   column_names <- .expression_gene_names(expression)
   if (!is.null(row_names) && !is.null(column_names) && !identical(row_names, column_names)) {
     differs <- which(row_names != column_names)[[1L]]
-    .abort(
+    .argument_refused(
+      "argument-gene-names-disagree",
       "rownames(var) and colnames(gene_expression) disagree at gene ", differs,
       " ('", row_names[[differs]], "' and '", column_names[[differs]], "'). ",
       "var must describe the columns of gene_expression in their order."
@@ -874,40 +1016,45 @@
   index <- if (!is.null(row_names)) row_names else column_names
   if (is.null(index)) {
     if (is.null(var_gene_id_column)) {
-      .abort(
+      .argument_refused(
+        "argument-gene-names-missing",
         "The genes have no names: set rownames(var) or ",
         "colnames(gene_expression) to the gene identifiers, or pass ",
         "var_gene_id_column."
       )
     }
-    index <- .resolve_gene_name_set(var, var_gene_id_column, "var_gene_id_column")$names
+    index <- .resolve_gene_id_column(var, var_gene_id_column)$names
   }
   if (anyNA(index) || any(!nzchar(index))) {
-    .abort("Gene names must not be missing or empty.")
+    .argument_refused("argument-row-names", "Gene names must not be missing or empty.")
   }
   unique_index <- .make_unique_names(as.character(index))
   if (length(unique_index$renamed) > 0L) {
     .say_note(.names_made_unique_note("var", unique_index$renamed, "Gene names"))
   }
+  original <- .original_names(unique_index$filled, unique_index$names, var)
   index <- unique_index$names
+  var[[.original_name_column]] <- NULL
   rownames(var) <- index
 
+  positions <- NULL
   if (!is.null(gene_identifiers)) {
     default_names <- if (is.null(var_gene_id_column)) {
       index
     } else {
-      .resolve_gene_name_set(var, var_gene_id_column, "var_gene_id_column")$names
+      .resolve_gene_id_column(var, var_gene_id_column)$names
     }
     .validate_character_vector(gene_identifiers, "gene_identifiers")
     if (anyDuplicated(gene_identifiers)) {
-      .abort("gene_identifiers must not contain duplicate identifiers.")
+      .argument_refused("argument-gene-identifiers-twice", "gene_identifiers must not contain duplicate identifiers.")
     }
     positions <- match(gene_identifiers, default_names)
     missing_genes <- gene_identifiers[is.na(positions)]
     if (length(missing_genes) > 0L) {
       shown <- utils::head(missing_genes, 5L)
       remainder <- length(missing_genes) - length(shown)
-      .abort(
+      .argument_refused(
+        "argument-gene-identifiers-unknown",
         "gene_identifiers contains identifiers not found in var: ",
         .format_value_list(shown),
         if (remainder > 0L) paste0(" and ", remainder, " more") else "",
@@ -919,12 +1066,14 @@
     expression <- .expression_select_genes(expression, positions)
     var <- var[positions, , drop = FALSE]
     index <- index[positions]
+    original <- original[positions]
   }
+  .require_finite_columns(var, "var column")
   if (!is.null(var_gene_id_column)) {
     # The column is stored as it is; the viewer fills its empty values from
     # the index and makes repeated names unique when it reads it, and this
     # says ahead of time what that will change.
-    shown <- .resolve_gene_name_set(var, var_gene_id_column, "var_gene_id_column")
+    shown <- .resolve_gene_id_column(var, var_gene_id_column)
     note <- .unique_names_note(shown$filled_from_index, shown$renamed, var_gene_id_column)
     if (!is.null(note)) {
       .say_note(.note(
@@ -934,15 +1083,47 @@
     }
   }
   rownames(var) <- NULL
-  list(expression = expression, var = var, index = index)
+  if (!identical(original, index)) var[[.original_name_column]] <- original
+  list(expression = expression, var = var, index = index, positions = positions)
+}
+
+# The var column of what each gene was called before its names were made unique.
+.original_name_column <- "cellucid_original_name"
+
+# What each gene is called by the object: `names`, the var index; of an object
+# cellucid_prepare() wrote, the names it kept beside it, while each index name
+# (`unique_names`) is still that name, or that name before a number. A program
+# that named the genes anew left a column that says nothing of them: it is
+# dropped, with a warning.
+.original_names <- function(names, unique_names, var) {
+  if (!.original_name_column %in% base::names(var)) return(names)
+  kept <- as.character(var[[.original_name_column]])
+  if (!anyNA(kept) && all(nzchar(kept)) && all(startsWith(unique_names, kept)) &&
+      all(grepl("^(-[1-9][0-9]*)*$", substring(unique_names, nchar(kept) + 1L)))) {
+    return(kept)
+  }
+  .warn(
+    "var$", .original_name_column, " is not written: the genes were named anew since it was, and it holds what ",
+    "each was called before cellucid_prepare() made repeated names unique."
+  )
+  names
+}
+
+# The vector fields the viewer draws as the file opens: those with one of
+# their embeddings shown then (the web app's defaultVectorBindings).
+.drawn_vector_fields <- function(matrices, vectors, embedding_defaults, latent_key) {
+  named_slots <- lapply(.resolve_embedding_defaults(embedding_defaults, matrices), function(ref) if (is.null(ref$key)) ref$value else ref$key$value)
+  shown <- .shown_embedding_keys(matrices, named_slots, latent_key)
+  unique(vapply(Filter(function(binding) binding$embedding %in% shown, vectors$bound), function(binding) binding$field, character(1L)))
 }
 
 # The launch defaults of uns['cellucid']['defaults']: only what the caller
-# set, so every other choice stays the viewer's own. `modality` is the
+# set, so every other choice stays the viewer's own. `obs_columns` are the
+# cells' columns by the names the viewer shows. `modality` is the
 # modality a multimodal dataset opens with, when modality named one.
 .resolve_defaults <- function(
     matrices,
-    obs,
+    obs_columns,
     vectors,
     embedding_defaults,
     latent_key,
@@ -953,7 +1134,8 @@
     centroid_min_points,
     modality = NULL
 ) {
-  defaults <- .resolve_embedding_defaults(embedding_defaults, matrices)
+  named_embeddings <- .resolve_embedding_defaults(embedding_defaults, matrices)
+  defaults <- named_embeddings
   if (!is.null(modality)) {
     defaults$modality <- .uns_string(modality)
   }
@@ -963,7 +1145,8 @@
   if (!is.null(latent_key)) {
     latent_key <- .validate_string(latent_key, "latent_key")
     if (!latent_key %in% names(matrices)) {
-      .abort(
+      .argument_refused(
+        "argument-latent-key",
         "latent_key must name one of the embeddings: ",
         .format_value_list(names(matrices)), "."
       )
@@ -973,28 +1156,19 @@
   if (!is.null(vector_field_default)) {
     vector_field_default <- .validate_string(vector_field_default, "vector_field_default")
     if (length(vectors$fields) == 0L) {
-      .abort("vector_field_default names a field, and no vector_fields were supplied.")
+      .argument_refused("argument-vector-field-default-none", "vector_field_default names a field, and no vector_fields were supplied.")
     }
     if (!vector_field_default %in% vectors$fields) {
-      .abort(
+      .argument_refused(
+        "argument-vector-field-default",
         "vector_field_default must name one of vector_fields: ",
         .format_value_list(vectors$fields), "."
       )
     }
-    # The overlay opens on a field only where the viewer shows one of its
-    # embeddings as the file opens (the web app's defaultVectorBindings).
-    named_slots <- lapply(
-      defaults[startsWith(names(defaults), "embedding")],
-      function(ref) if (is.null(ref$key)) ref$value else ref$key$value
-    )
-    shown <- .shown_embedding_keys(matrices, named_slots, latent_key)
-    drawn <- unique(vapply(
-      Filter(function(binding) binding$embedding %in% shown, vectors$bound),
-      function(binding) binding$field,
-      character(1L)
-    ))
+    drawn <- .drawn_vector_fields(matrices, vectors, embedding_defaults, latent_key)
     if (!vector_field_default %in% drawn) {
-      .abort(
+      .argument_refused(
+        "argument-vector-field-default-undrawn",
         "vector_field_default names '", vector_field_default, "', and the viewer ",
         "shows none of its embeddings when the file opens, so it is not drawn. ",
         "Show one of them (embedding_defaults), or choose a field drawn on a ",
@@ -1006,16 +1180,17 @@
   if (!is.null(obs_keys)) {
     .validate_character_vector(obs_keys, "obs_keys")
     if (length(obs_keys) == 0L) {
-      .abort("obs_keys must name at least one obs column.")
+      .argument_refused("argument-obs-keys-none", "obs_keys must name at least one obs column.")
     }
     if (anyDuplicated(obs_keys)) {
-      .abort("obs_keys names '", obs_keys[duplicated(obs_keys)][[1L]], "' twice.")
+      .argument_refused("argument-obs-key-twice", "obs_keys names '", obs_keys[duplicated(obs_keys)][[1L]], "' twice.")
     }
-    absent <- setdiff(obs_keys, names(obs))
+    absent <- setdiff(obs_keys, obs_columns)
     if (length(absent) > 0L) {
-      .abort(
+      .argument_refused(
+        "argument-obs-key-unknown",
         "obs_keys contain columns not in obs: ", .format_value_list(absent),
-        ". Available columns: ", .format_value_list(names(obs)), "."
+        ". Available columns: ", .format_value_list(obs_columns), "."
       )
     }
     defaults$obsKeys <- .uns_strings(obs_keys)

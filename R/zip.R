@@ -126,8 +126,10 @@
   size <- length(bytes)
   crc <- .native_crc32(bytes)
   header <- .zip_local_header(name, crc, size)
-  writeBin(header, store$connection)
-  writeBin(bytes, store$connection)
+  .written({
+    writeBin(header, store$connection)
+    writeBin(bytes, store$connection)
+  }, store$named)
   store$central[[length(store$central) + 1L]] <-
     .zip_central_record(name, crc, size, store$offset)
   store$offset <- store$offset + length(header) + size
@@ -137,10 +139,9 @@
 .zip_finish <- function(store) {
   central <- unlist(store$central, use.names = FALSE)
   if (is.null(central)) central <- raw(0)
-  writeBin(central, store$connection)
-  writeBin(
-    .zip_end_records(length(store$central), length(central), store$offset),
-    store$connection
-  )
+  .written({
+    writeBin(central, store$connection)
+    writeBin(.zip_end_records(length(store$central), length(central), store$offset), store$connection)
+  }, store$named)
   invisible(NULL)
 }

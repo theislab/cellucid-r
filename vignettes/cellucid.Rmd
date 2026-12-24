@@ -160,7 +160,8 @@ own, ready for `vector_fields = list(T_fwd = list(X_umap = drift))`.
 Cell names are the row names your inputs agree on, and gene names the `var`
 row names (else the column names of `gene_expression`). Repeated names are made
 unique the way anndata's `var_names_make_unique()` does it -- the second
-`MATR3` becomes `MATR3-1` -- with a message saying what changed.
+`MATR3` becomes `MATR3-1` -- with a message saying what changed, and the gene
+names as you gave them are kept beside, as `cellucid_original_name`.
 
 ## Choosing what an object writes
 

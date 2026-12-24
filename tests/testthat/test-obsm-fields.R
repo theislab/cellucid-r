@@ -22,6 +22,15 @@ test_that("the obsm column name rule gives the shared cases' fields, unlisted co
   }
 })
 
+test_that("the uns lists that may name an array's columns, and which list names them, are the shared cases'", {
+  document <- jsonlite::read_json(testthat::test_path("fixtures", "obsm_column_fields.json"), simplifyVector = FALSE)
+  for (case in document$nameLists) expect_identical(cellucid:::.obsm_name_lists(case$key), as.character(unlist(case$lists)), info = case$key)
+  for (case in document$names) {
+    expected <- if (is.null(case$names)) NULL else as.character(unlist(case$names))
+    expect_identical(cellucid:::.obsm_column_names(as.character(unlist(case$list)), case$width), expected, info = paste(unlist(case$list), collapse = " "))
+  }
+})
+
 test_that("an object's obsm elements are entries of the rule, and a column is read by its name", {
   obsm <- list(X_pca = matrix(1:6, ncol = 3L), fates = data.frame(Alpha = c(0.1, 0.2), `Beta cells` = c(0.9, 0.8), check.names = FALSE),
                velocity_length = c(5, 6))

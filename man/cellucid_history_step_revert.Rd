@@ -5,11 +5,12 @@
 \alias{cellucid_history_step_revert}
 \title{Revert a step}
 \usage{
-cellucid_history_step_revert(viewer, step)
+cellucid_history_step_revert(viewer, step, ...)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
-\item{step}{A step of the tracker in use, by its id (history_get lists the steps). Text. Required.}
+\item{step}{A step of the history in use, by its id (history_get lists the steps). Text. Required.}
+\item{...}{Nothing: the action takes no other argument.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
@@ -19,7 +20,7 @@ A \code{cellucid_action_request}, at once and invisibly: the action is sent now,
 Add a step that puts back exactly what a step changed, when no later step on the path changed the same parts (else use Branch without a step).
 }
 \details{
-The viewer's action \code{history.step.revert} (History). It changes the viewer's state: one step of the viewer's history, labeled as R's, undone like any other. The state it can change: \code{cells}, \code{computed}, \code{mapping}, \code{expression}, \code{field-overlays}, \code{gene-sets}, \code{views}, \code{active-field}, \code{filters}, \code{colors}, \code{visibility}, \code{highlights}, \code{camera}, \code{camera-path}, \code{settings}, \code{analysis}, \code{layout}.
+The viewer's action \code{history.step.revert} (History). It changes the viewer's state: one step of the viewer's history, labeled as R's, undone like any other. The state it can change: \code{cells}, \code{computed}, \code{mapping}, \code{expression}, \code{field-overlays}, \code{gene-sets}, \code{views}, \code{active-field}, \code{filters}, \code{colors}, \code{visibility}, \code{highlights}, \code{camera}, \code{camera-path}, \code{settings}, \code{analysis}, \code{figure}, \code{layout}.
 }
 \seealso{
 \code{\link{cellucid_act}()} sends any action by its type, and \code{\link{cellucid_action_result}()}

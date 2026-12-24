@@ -5,11 +5,12 @@
 \alias{cellucid_analysis_cancel}
 \title{Stop an analysis}
 \usage{
-cellucid_analysis_cancel(viewer, analysis, in_ = "panel")
+cellucid_analysis_cancel(viewer, analysis, ..., in_ = "panel")
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
-\item{analysis}{An analysis with a Run button. One of \code{"markers"}, \code{"differential"}, \code{"dotplot"}, \code{"signature"}, \code{"composition"}, \code{"correlation"}. Required.}
+\item{analysis}{An analysis with a Run button. The others run nothing of their own: Quick and Detailed follow their settings, and Communication reads what compute.liana made. One of \code{"markers"}, \code{"differential"}, \code{"enrichment"}, \code{"compare"}, \code{"dotplot"}, \code{"signature"}, \code{"samples"}, \code{"composition"}, \code{"clones"}, \code{"correlation"}. Required.}
+\item{...}{Nothing: the arguments after it are given by name.}
 \item{in_}{Either exactly \code{"panel"} (The Analysis panel); or a whole number (at least 1) (A floating analysis window, by its number (1 is the first open)). Default \code{"panel"}, the viewer's own. Sent as the parameter \code{in}.}
 }
 \value{

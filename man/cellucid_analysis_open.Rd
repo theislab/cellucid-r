@@ -5,11 +5,12 @@
 \alias{cellucid_analysis_open}
 \title{Open an analysis}
 \usage{
-cellucid_analysis_open(viewer, analysis, window = FALSE)
+cellucid_analysis_open(viewer, analysis, ..., window = FALSE)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
-\item{analysis}{The analysis: markers (marker genes), differential (differential expression), dotplot, signature (gene signature), composition, quick, detailed, correlation. Or a row of Compute: prepare (prepare), neighbors (neighbors and embeddings), clustering (clustering), trajectory (trajectory), scores (scores), quality (quality), conditions (conditions), reference (reference mapping), computed (what was computed). One of \code{"markers"}, \code{"differential"}, \code{"dotplot"}, \code{"signature"}, \code{"composition"}, \code{"quick"}, \code{"detailed"}, \code{"correlation"}, \code{"prepare"}, \code{"neighbors"}, \code{"clustering"}, \code{"trajectory"}, \code{"scores"}, \code{"quality"}, \code{"conditions"}, \code{"reference"}, \code{"computed"}. Required.}
+\item{analysis}{The analysis: markers (marker genes), differential (differential expression), enrichment, compare (compare results), dotplot (dot plot), signature (gene signature), samples, composition, clones, communication, genome-heatmap (genome heatmap), quick, detailed, correlation. Or a row of Compute: prepare (prepare), integration (integration), neighbors (neighbors and embeddings), tissue (tissue), clustering (clustering), trajectory (trajectory), scores (scores), quality (quality), conditions (conditions), perturbation (perturbation), cell-types (cell types), ligand-receptor (ligand-receptor), computed (what was computed). One of \code{"markers"}, \code{"differential"}, \code{"enrichment"}, \code{"compare"}, \code{"dotplot"}, \code{"signature"}, \code{"samples"}, \code{"composition"}, \code{"clones"}, \code{"communication"}, \code{"genome-heatmap"}, \code{"quick"}, \code{"detailed"}, \code{"correlation"}, \code{"prepare"}, \code{"integration"}, \code{"neighbors"}, \code{"tissue"}, \code{"clustering"}, \code{"trajectory"}, \code{"scores"}, \code{"quality"}, \code{"conditions"}, \code{"perturbation"}, \code{"cell-types"}, \code{"ligand-receptor"}, \code{"computed"}. Required.}
+\item{...}{Nothing: the arguments after it are given by name.}
 \item{window}{Open it in a new floating window. \code{TRUE} or \code{FALSE}. Default \code{FALSE}, the viewer's own.}
 }
 \value{
@@ -20,7 +21,7 @@ A \code{cellucid_action_request}, at once and invisibly: the action is sent now,
 Show an analysis or a row of Compute in the Analysis panel, or open an analysis in a new floating window with the panel's settings.
 }
 \details{
-The viewer's action \code{analysis.open} (Analysis). It changes the viewer's state: one step of the viewer's history, labeled as R's, undone like any other. The state it can change: \code{analysis}, \code{layout}.
+The viewer's action \code{analysis.open} (Analysis). It changes what the viewer shows: one step of the viewer's history, labeled as R's, undone like any other. The state it can change: \code{analysis}, \code{layout}.
 }
 \seealso{
 \code{\link{cellucid_act}()} sends any action by its type, and \code{\link{cellucid_action_result}()}

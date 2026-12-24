@@ -5,12 +5,13 @@
 \alias{cellucid_highlight_page_recolor}
 \title{Recolor a highlight page}
 \usage{
-cellucid_highlight_page_recolor(viewer, page, color)
+cellucid_highlight_page_recolor(viewer, page, color, ...)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
 \item{page}{A highlight page, by its name as its tab shows it. Text (at least 1 character). Required.}
 \item{color}{A color as six hex digits, "#e41a1c". Text. Required.}
+\item{...}{Nothing: the action takes no other argument.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
@@ -20,7 +21,7 @@ A \code{cellucid_action_request}, at once and invisibly: the action is sent now,
 Set the color a highlight page has in its tab, the analyses and the category builder.
 }
 \details{
-The viewer's action \code{highlight.page.recolor} (Highlights). It changes the viewer's state: one step of the viewer's history, labeled as R's, undone like any other. The state it can change: \code{highlights}.
+The viewer's action \code{highlight.page.recolor} (Highlights). It changes what the viewer shows: one step of the viewer's history, labeled as R's, undone like any other. The state it can change: \code{highlights}.
 }
 \seealso{
 \code{\link{cellucid_act}()} sends any action by its type, and \code{\link{cellucid_action_result}()}

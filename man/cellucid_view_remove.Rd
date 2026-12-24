@@ -5,18 +5,19 @@
 \alias{cellucid_view_remove}
 \title{Remove a view}
 \usage{
-cellucid_view_remove(viewer, view)
+cellucid_view_remove(viewer, view, ...)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
 \item{view}{A view: "View N" as the Compare views list numbers its rows (the live view is View 1 while it is shown, the kept views follow in the order they were kept). Text. Required.}
+\item{...}{Nothing: the action takes no other argument.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
 \code{\link{cellucid_action_result}(request)} returns its outcome (what it did, as names, counts and ids), or \code{NULL} when it had nothing to report; \code{request$step} is the history step it made.
 }
 \description{
-Remove a view: a kept view is deleted; the live view (View 1) is hidden and every kept view stays. The last open view cannot be removed; view_clear shows the live view again.
+Remove (close) a view: a kept view is deleted; the live view (View 1) is hidden and every kept view stays. The last open view cannot be removed; view_clear shows the live view again.
 }
 \details{
 The viewer's action \code{view.remove} (Views). It changes what the viewer shows: one step of the viewer's history, labeled as R's, undone like any other. The state it can change: \code{views}, \code{active-field}, \code{filters}, \code{colors}, \code{visibility}, \code{camera}.

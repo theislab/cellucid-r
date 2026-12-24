@@ -5,17 +5,19 @@
 \alias{cellucid_dataset_summary}
 \title{Read the dataset summary}
 \usage{
-cellucid_dataset_summary(viewer)
+cellucid_dataset_summary(viewer, ..., when_open = FALSE)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
+\item{...}{Nothing: the arguments after it are given by name.}
+\item{when_open}{While a dataset is opening: true answers once every cell asked for is open and which matrices hold counts is known, false at once (cells.opening says what is to come). \code{TRUE} or \code{FALSE}. Default \code{FALSE}, the viewer's own.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
-\code{\link{cellucid_action_result}(request)} returns what it read: a list of \code{cells}, \code{citation}, \code{description} (What the dataset says of itself (its card's paragraph), as its authors wrote it), \code{embeddings} (Every embedding the data mapping offers (Data mapping), on or off: view_embedding_set shows one that is on by its key and columns; mapping_set turns one on (any columns of an array wider than 3, one column for a 1D embedding)), \code{fields}, \code{genes}, \code{id} (The dataset's id where it has one), \code{mapping_notes} (Facts of the data mapping: "no_embedding" when no embedding is on, so no view draws the cells (they are all there to color, filter and analyze); compute_umap computes one, and the first one computed is shown), \code{name}, \code{source} (Where it was opened from (a sample, a link, a local file, a notebook)), \code{vector_fields} (Per-cell vectors (RNA velocity, drift) the vector field overlay draws on the embeddings they belong to, by name; settings.list has its settings). Cells in it are original positions (0-based rows of the dataset's obs).
+\code{\link{cellucid_action_result}(request)} returns what it read: a list of \code{cells}, \code{citation}, \code{defaults_not_used} (What the file says it opens with (an embedding, the columns listed) that names something it no longer holds, a sentence each: the automatic choice stands in for it), \code{description} (What the dataset says of itself (its card's paragraph), as its authors wrote it), \code{embeddings} (Every embedding the data mapping offers (Data mapping), on or off: view_embedding_set shows one that is on by its key and columns; mapping_set turns one on (any columns of an array wider than 3, one column for a 1D embedding)), \code{fields}, \code{genes}, \code{id} (The dataset's id where it has one), \code{mapping_notes} (Facts of the data mapping: "no_embedding" when no embedding is on, so no view draws the cells (they are all there to color, filter and analyze); mapping_set turns on a usable one of \code{embeddings} (a table of coordinates is never on by itself), or compute_umap computes one, and the first one computed is shown), \code{name}, \code{not_read} (What the file holds and was not read, a sentence each with the reason (a column whose name no field can have, or of a type no field holds): such a column is in no list of fields), \code{source} (Where it was opened from: "local-demo" (a sample), "link", "remote" (a server), "local-user" (a file or folder of this computer), or, for a viewer a package serves, what serves it: "jupyter" (a notebook), "python", "r", "cellucid-serve", "cellucid-mcp", "r-mcp" (cellucid_mcp() in R)), \code{vector_fields} (Per-cell vectors (RNA velocity, drift) the vector field overlay draws on the embeddings they belong to, by name; settings.list has its settings). Cells in it are original positions (0-based rows of the dataset's obs).
 }
 \description{
-The open dataset: its name, description, citation, how many cells (and how many are open), genes, embeddings, vector fields and fields.
+The open dataset: its name, description, citation, how many cells (and how many are open), genes, embeddings, vector fields, fields, its matrices (X, raw, the layers) and which hold counts, and what of the file was not read.
 }
 \details{
 The viewer's action \code{dataset.summary} (Dataset). It reads, and changes nothing: it makes no step of the history.

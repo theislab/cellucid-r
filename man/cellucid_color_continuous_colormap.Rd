@@ -5,19 +5,20 @@
 \alias{cellucid_color_continuous_colormap}
 \title{Choose a color map}
 \usage{
-cellucid_color_continuous_colormap(viewer, field, colormap)
+cellucid_color_continuous_colormap(viewer, field, colormap, ...)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
-\item{field}{The continuous field or gene the view in focus is colored by, by name. A named list. Required. \describe{\item{\code{key}}{The field or gene name as the app shows it; a column of an obsm element is X_pca[0] (from 0) or <table>[<column>]. Text (at least 1 character). Required.}\item{\code{source}}{"obs" for a column of the cells, "var" for a gene. One of \code{"obs"}, \code{"var"}. Required.}}}
+\item{field}{The numeric field or gene the view in focus is colored by, by name. The name of a column of the cells or a named list. Required. \describe{\item{\code{key}}{The field or gene name as the app shows it; a column of an obsm element is X_pca[0] (from 0) or <table>[<column>]; a feature of a modality not mapped is <modality>:<feature> ("var"). Text (at least 1 character). Required.}\item{\code{source}}{"obs" for a column of the cells, "var" for a gene. One of \code{"obs"}, \code{"var"}. Required.}}}
 \item{colormap}{The color map by its id (viridis, magma, coolwarm, \ldots). One of \code{"viridis"}, \code{"plasma"}, \code{"inferno"}, \code{"magma"}, \code{"cividis"}, \code{"turbo"}, \code{"twilight"}, \code{"coolwarm"}, \code{"bluered"}, \code{"spectral"}, \code{"rdylbu"}, \code{"rdbu"}, \code{"piyg"}, \code{"prgn"}, \code{"brbg"}, \code{"seismic"}, \code{"ylgnbu"}, \code{"ylorrd"}, \code{"ylorbr"}, \code{"gnbu"}, \code{"bupu"}, \code{"rdpu"}, \code{"purd"}, \code{"orrd"}, \code{"blues"}, \code{"greens"}, \code{"reds"}, \code{"purples"}, \code{"oranges"}, \code{"greys"}, \code{"heat"}, \code{"hot"}, \code{"cool"}, \code{"jet"}, \code{"rainbow"}, \code{"ocean"}, \code{"terrain"}, \code{"spring"}, \code{"summer"}, \code{"autumn"}, \code{"winter"}, \code{"bone"}, \code{"copper"}, \code{"pink"}. Required.}
+\item{...}{Nothing: the action takes no other argument.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
 \code{\link{cellucid_action_result}(request)} returns its outcome (what it did, as names, counts and ids), or \code{NULL} when it had nothing to report; \code{request$step} is the history step it made.
 }
 \description{
-The color map a continuous field or gene is drawn with in the view in focus (each view keeps its own).
+The color map a numeric field or gene is drawn with in the view in focus (each view keeps its own).
 }
 \details{
 The viewer's action \code{color.continuous.colormap} (Colors). It changes what the viewer shows: one step of the viewer's history, labeled as R's, undone like any other. The state it can change: \code{colors}.

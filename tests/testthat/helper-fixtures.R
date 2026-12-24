@@ -16,3 +16,11 @@ cellucid_read_fixture <- function(name) {
 cellucid_file_sha256 <- function(path) {
   cellucid:::.native_sha256(readBin(path, "raw", file.size(path)))
 }
+
+# The text UTF-8 `bytes` hold, marked so: rawToChar() marks it native, and jsonlite then reads it in the session's
+# code page.
+text_of <- function(bytes) {
+  text <- rawToChar(bytes)
+  Encoding(text) <- "UTF-8"
+  text
+}

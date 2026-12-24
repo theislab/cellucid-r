@@ -5,18 +5,19 @@
 \alias{cellucid_view_layout_set}
 \title{Set the view layout}
 \usage{
-cellucid_view_layout_set(viewer, layout)
+cellucid_view_layout_set(viewer, layout, ...)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
 \item{layout}{"grid" or "single". One of \code{"grid"}, \code{"single"}. Required.}
+\item{...}{Nothing: the action takes no other argument.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
 \code{\link{cellucid_action_result}(request)} returns its outcome (what it did, as names, counts and ids), or \code{NULL} when it had nothing to report; \code{request$step} is the history step it made.
 }
 \description{
-Show every view side by side (grid) or the selected view alone (single).
+Show every view together (grid) or the selected view alone (single). The grid puts them side by side where the window is wide enough, else one above the other; layout_sidebar_show (shown: false) hides the sidebar for room.
 }
 \details{
 The viewer's action \code{view.layout.set} (Views). It changes what the viewer shows: one step of the viewer's history, labeled as R's, undone like any other. The state it can change: \code{views}.

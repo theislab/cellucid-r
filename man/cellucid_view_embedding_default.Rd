@@ -5,12 +5,13 @@
 \alias{cellucid_view_embedding_default}
 \title{Show the default embedding}
 \usage{
-cellucid_view_embedding_default(viewer, view, dimension)
+cellucid_view_embedding_default(viewer, view, dimension, ...)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
 \item{view}{A view: "View N" as the Compare views list numbers its rows (the live view is View 1 while it is shown, the kept views follow in the order they were kept). Text. Required.}
 \item{dimension}{The dimension: 1, 2 or 3. One of \code{1}, \code{2}, \code{3}. Required.}
+\item{...}{Nothing: the action takes no other argument.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.

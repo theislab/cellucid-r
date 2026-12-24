@@ -51,19 +51,45 @@
   )
 }
 
-.text_response <- function(status, message) {
-  list(status = status, headers = list(`Content-Type` = "text/plain"), body = message)
+# The header that names the rule this server refuses a request by (its code,
+# tests/testthat/fixtures/refusal_codes.json), as cellucid-python sends it
+# (_server_base.py REFUSAL_HEADER). By it the web app knows the answer as
+# Cellucid's and says its sentence as it is; an error without one is a host's
+# that is not Cellucid's, or a proxy's, and is said in general words. An
+# absent key of a store (404) carries none: it is an answer, not a refusal.
+.refusal_header <- "Cellucid-Refusal"
+
+.text_response <- function(status, message, refusal = NULL) {
+  headers <- list(`Content-Type` = "text/plain")
+  headers[[.refusal_header]] <- refusal
+  list(status = status, headers = headers, body = message)
+}
+
+.unforeseen_failure <- paste(
+  "Cellucid's server in R failed on this request for a reason it did not foresee.",
+  "The R console or the notebook it runs in shows the error."
+)
+
+# The answer to a request for `path` that ended with `error`, over HTTP and to
+# a widget alike. A refusal of the viewer's (.viewer_refused()) is written for
+# the person, and is the answer. The words of any other error may name files of
+# this computer: they are the R session's to read, and the answer says so.
+.failed_response <- function(error, path) {
+  .inform("Cellucid viewer: a request for ", path, " failed: ", conditionMessage(error))
+  if (inherits(error, "cellucid_viewer_error")) return(.text_response(500L, conditionMessage(error), error$code))
+  .text_response(500L, .unforeseen_failure, "viewer-fault")
 }
 
 # A body httpuv streams from a file, `owned` when it removes the file after.
-# httpuv opens the file by the bytes of its name read as UTF-8 (on Windows
-# with CreateFileW() after converting them from UTF-8), so the name is
-# handed over in UTF-8: in an R session that is not UTF-8 (Windows R before
-# 4.2) a native name with a character such as an e-acute -- a store under a
-# user's folder, the web app's cache in it, the session's temporary folder
-# -- would name no file.
+# On Windows httpuv takes the bytes of the name for UTF-8 (CreateFileW()
+# after converting them), so the name is handed over in UTF-8: in an R session
+# that is not UTF-8 (Windows R before 4.2) a native name with a character such
+# as an e-acute -- a store under a user's folder, the web app's cache in it,
+# the session's temporary folder -- would name no file. Elsewhere a file's name
+# is bytes, httpuv opens them as they are, and R names files in its native
+# encoding, so the name is handed over in that.
 .file_body <- function(path, owned = FALSE) {
-  list(file = enc2utf8(path), owned = owned)
+  list(file = if (.Platform$OS.type == "windows") enc2utf8(path) else enc2native(path), owned = owned)
 }
 
 # --- Requests ----------------------------------------------------------------
@@ -73,12 +99,13 @@
   if (is.null(value) || !nzchar(value)) NULL else value
 }
 
-# The host and port a Host (or Origin) authority names.
-.parse_authority <- function(text) {
+# The host a Host (or Origin) authority names, or NULL when it is malformed. A
+# port is checked and left out: no rule depends on it.
+.host_of_authority <- function(text) {
   if (is.null(text)) return(NULL)
-  match <- regmatches(text, regexec("^(\\[[0-9A-Fa-f:.]+\\]|[^:/\\[\\]]+)(?::([0-9]{1,5}))?$", text, perl = TRUE))[[1L]]
-  if (length(match) == 0L) return(NULL)
-  list(host = tolower(gsub("^\\[|\\]$", "", match[[2L]])), port = if (nzchar(match[[3L]])) as.integer(match[[3L]]) else NULL)
+  match <- regmatches(text, regexec("^(\\[[0-9A-Fa-f:.]+\\]|[^:/@\\s\\[\\]]+)(?::([1-9][0-9]{0,4}))?$", text, perl = TRUE))[[1L]]
+  if (length(match) == 0L || (nzchar(match[[3L]]) && as.integer(match[[3L]]) > 65535L)) return(NULL)
+  tolower(gsub("^\\[|\\]$", "", match[[2L]]))
 }
 
 # Whether a bind address is an IP literal (IPv4 dotted quad, or IPv6).
@@ -98,15 +125,23 @@
   length(viewer$allowed_hosts) > 0L || !.is_ip_literal(viewer$host) || .is_loopback_host(viewer$host)
 }
 
+# The port is not compared (cellucid-python's _host_header_is_authorized). A
+# page cannot set Host: the browser writes the address it opened, so what
+# gives a rebinding page away is its name, on whatever port. A loopback name
+# with another port than the bound one is this machine's own way here, such as
+# an SSH tunnel whose local port differs (ssh -L 9000:127.0.0.1:8765).
 .host_is_authorized <- function(viewer, req) {
-  allowed <- viewer$allowed_hosts
   if (!.host_check_applies(viewer)) return(TRUE)
-  authority <- .parse_authority(.request_header(req, "Host"))
-  if (is.null(authority)) return(FALSE)
-  if (authority$host %in% allowed) return(TRUE)
-  port <- if (is.null(authority$port)) 80L else authority$port
-  identical(port, as.integer(viewer$port)) && .is_loopback_host(authority$host)
+  host <- .host_of_authority(.request_header(req, "Host"))
+  !is.null(host) && (.is_loopback_host(host) || host %in% viewer$allowed_hosts)
 }
+
+# What a request that names this server by another name is answered: the way
+# in, and never the name it came with.
+.foreign_host_answer <- paste(
+  "This server does not answer to the name it was opened by. Open it as localhost or 127.0.0.1.",
+  "If the name is your proxy's, start the server with that name in allowed_hosts."
+)
 
 # A WebSocket upgrade is accepted from a page on this server's own host (the
 # request's Host), on a loopback name, or on a host named in allowed_hosts;
@@ -117,11 +152,10 @@
   if (is.null(origin)) return(FALSE)
   parts <- regmatches(origin, regexec("^(https?)://([^/]+)$", origin))[[1L]]
   if (length(parts) == 0L) return(FALSE)
-  authority <- .parse_authority(parts[[3L]])
-  if (is.null(authority)) return(FALSE)
-  if (.is_loopback_host(authority$host) || authority$host %in% viewer$allowed_hosts) return(TRUE)
-  own <- .parse_authority(.request_header(req, "Host"))
-  !is.null(own) && identical(own$host, authority$host)
+  host <- .host_of_authority(parts[[3L]])
+  if (is.null(host)) return(FALSE)
+  if (.is_loopback_host(host) || host %in% viewer$allowed_hosts) return(TRUE)
+  identical(.host_of_authority(.request_header(req, "Host")), host)
 }
 
 # The CORS headers of every answer, as cellucid-python sends them: the
@@ -133,7 +167,9 @@
   headers <- list(
     `Access-Control-Allow-Methods` = "GET, HEAD, OPTIONS",
     `Access-Control-Allow-Headers` = "Content-Type, Range",
-    `Access-Control-Expose-Headers` = "Accept-Ranges, Content-Encoding, Content-Length, Content-Range, ETag, Retry-After",
+    `Access-Control-Expose-Headers` = paste0(
+      "Accept-Ranges, Content-Encoding, Content-Length, Content-Range, ETag, Retry-After, ", .refusal_header
+    ),
     `Cache-Control` = "no-cache"
   )
   origin <- .request_header(req, "Origin")
@@ -226,9 +262,18 @@
 }
 
 # `response` as it is sent: a HEAD's without its body, and with the headers
-# every answer of this server carries.
+# every answer of this server carries. The encoding of its body is one of them,
+# `identity` but for a file of the web app that is kept compressed
+# (.web_file_response()): httpuv gzips every answer that names none to a
+# browser that accepts gzip (even a 206, and a 304, which has no body: its
+# bytes would be read as the start of the next answer), on the one thread that
+# also reads and writes every other connection, so each of them waits while a
+# script of the app is compressed; and a gzipped answer is sent chunked,
+# without the Content-Length a reader sizes a key from. cellucid-python
+# compresses nothing either.
 .finish_answer <- function(viewer, response, req) {
   if (identical(req$REQUEST_METHOD, "HEAD")) response <- .headers_alone(response)
+  if (is.null(response$headers[["Content-Encoding"]])) response$headers[["Content-Encoding"]] <- "identity"
   response$headers <- c(response$headers, .cors_headers(req), .isolation_headers(viewer, req))
   response
 }
@@ -238,7 +283,7 @@
   # is bound to, and no browser's: its own checks, stricter than these.
   if (.is_agent_request(req)) return(.agent_request_refusal(req))
   if (!.host_is_authorized(viewer, req)) {
-    return(.finish_answer(viewer, .text_response(421L, "Host header does not name this server"), req))
+    return(.finish_answer(viewer, .text_response(421L, .foreign_host_answer), req))
   }
   upgrade <- .request_header(req, "Upgrade")
   if (!is.null(upgrade) && identical(tolower(upgrade), "websocket") && !.origin_is_allowed(viewer, req)) {
@@ -292,18 +337,9 @@
   )
 }
 
-# The headers of the store's bytes. `Content-Encoding: identity` keeps httpuv
-# from gzipping the answer for a browser that accepts gzip, which it does by
-# default, even for a 206: gzip would run on R's main thread (the cost an
-# uncompressed served store avoids; a file's chunks are compressed already),
-# and a gzipped answer is sent chunked, without the Content-Length a reader
-# sizes a key from (a HEAD then names no size at all) -- cellucid-python
-# sends them as they are.
+# The headers of the store's bytes.
 .bytes_headers <- function(size, interval, etag) {
-  headers <- list(
-    `Content-Type` = "application/octet-stream", `Content-Encoding` = "identity",
-    `Accept-Ranges` = "bytes", ETag = etag
-  )
+  headers <- list(`Content-Type` = "application/octet-stream", `Accept-Ranges` = "bytes", ETag = etag)
   if (!is.null(interval)) {
     headers$`Content-Range` <- paste0(
       "bytes ", format(interval[[1L]], scientific = FALSE), "-",
@@ -334,8 +370,7 @@
 # send, and no body. httpuv writes whatever body an answer holds, for a HEAD
 # too, and a client that keeps its connection then reads those bytes as the
 # start of its next answer. The length is stated here, since httpuv states
-# one only from a body; the encoding is identity, which is the length stated
-# and keeps httpuv from gzipping (and so re-framing) an answer without a body.
+# one only from a body.
 .headers_alone <- function(response) {
   headers <- response$headers
   body <- response$body
@@ -343,7 +378,6 @@
     size <- .body_size(body)
     if (size > 0) headers[["Content-Length"]] <- format(size, scientific = FALSE)
   }
-  if (is.null(headers[["Content-Encoding"]])) headers[["Content-Encoding"]] <- "identity"
   if (is.list(body) && isTRUE(body$owned)) unlink(body$file)
   list(status = response$status, headers = headers, body = raw(0))
 }
@@ -391,7 +425,7 @@
 # a file, and no file it did not open itself.
 .file_response <- function(req, path, head_only) {
   version <- .file_version(path)
-  if (is.null(version)) return(.text_response(404L, paste0(basename(path), " is no longer readable")))
+  if (is.null(version)) return(.unreadable_response(path))
   size <- version$size
   etag <- version$etag
   if (.not_modified(req, etag)) return(list(status = 304L, headers = list(ETag = etag), body = raw(0)))
@@ -409,13 +443,21 @@
   }
   length <- interval[[2L]] - interval[[1L]] + 1
   read <- .native_file_range(path, interval[[1L]], length)
-  if (is.null(read)) return(.text_response(404L, paste0(basename(path), " is no longer readable")))
+  if (is.null(read)) return(.unreadable_response(path))
   if (!identical(read$etag, etag) || length(read$bytes) != length) {
     # Replaced or rewritten since its version was read for the request:
     # answered as the browser answers a changed file, never with mixed bytes.
-    return(.text_response(409L, paste0(basename(path), " changed while it was read")))
+    return(.text_response(409L, paste0(basename(path), " changed while it was read"), "viewer-file-changed"))
   }
   list(status = status, headers = headers, body = read$bytes)
+}
+
+# The answer for a file that could not be read: 404 where there is none, else
+# 500. A Zarr reader takes a 404 as "absent", and a chunk that is there but
+# cannot be read (no permission, a network drive's fault) is not its fill value.
+.unreadable_response <- function(path) {
+  if (file.exists(path)) return(.text_response(500L, paste0(basename(path), " could not be read"), "viewer-file-unreadable"))
+  .text_response(404L, paste0(basename(path), " is no longer readable"), "viewer-file-unreadable")
 }
 
 # --- The served store ------------------------------------------------------------
@@ -449,6 +491,19 @@
     return(.bytes_response(req, .raw_body(generated$bytes), viewer$etag, head_only))
   }
   path <- file.path(served$path, key)
+  if (!file.exists(path)) {
+    # A key is absent only in a store that is there, in a folder that can be read.
+    if (!dir.exists(served$path)) {
+      return(.text_response(409L, paste0(
+        basename(served$path), " is gone from disk since the server opened it (moved, renamed or removed): ",
+        "serve it again from where it is now."
+      ), "viewer-file-changed"))
+    }
+    parent <- dirname(path)
+    if (dir.exists(parent) && file.access(parent, 1L) != 0L) {
+      return(.text_response(500L, paste0(basename(path), " could not be read"), "viewer-file-unreadable"))
+    }
+  }
   if (!file.exists(path) || dir.exists(path)) return(.text_response(404L, paste0("No key '", key, "' in the store")))
   resolved <- normalizePath(path, winslash = "/", mustWork = TRUE)
   if (!startsWith(resolved, paste0(served$resolved, "/"))) {
@@ -463,16 +518,36 @@
   if (.is_agent_request(req)) {
     return(tryCatch(.agent_endpoint_call(viewer, req), error = function(error) {
       .inform("Cellucid viewer: an agent's request failed: ", conditionMessage(error))
-      .agent_answer(500L, list(error = "Internal server error."))
+      .agent_answer(500L, list(error = .unforeseen_failure))
     }))
   }
-  response <- tryCatch(.route(viewer, req), error = function(error) {
-    # The error is the R session's to read, not the page's: a request is
-    # answered without the internal message.
-    .inform("Cellucid viewer: a request for ", req$PATH_INFO %||% "/", " failed: ", conditionMessage(error))
-    .text_response(500L, "Internal server error")
-  })
+  response <- tryCatch(.route(viewer, req), error = function(error) .failed_response(error, req$PATH_INFO %||% "/"))
   .finish_answer(viewer, response, req)
+}
+
+# An Accept-Encoding that takes gzip: names it, and not at quality 0.
+.takes_gzip <- "(?:^|[\\s,])gzip(?!\\s*;\\s*q=0(?:\\.0*)?\\s*(?:,|$))"
+
+# The web app's file at `path`; NULL when the build has none there. It is sent
+# compressed as its source sent it, to a browser that takes gzip, so a page
+# opened through an SSH tunnel costs a third of the bytes and this process
+# compresses nothing. Its tag is the digest of its content: a page loaded again
+# is sent nothing it holds.
+.web_file_response <- function(web, req, path) {
+  found <- tryCatch(.web_file(web, path), cellucid_web_cache_error = function(error) error)
+  if (is.null(found)) return(NULL)
+  if (inherits(found, "error")) return(.text_response(503L, conditionMessage(found)))
+  gzipped <- found$file$gzipped && grepl(.takes_gzip, .request_header(req, "Accept-Encoding") %||% "", perl = TRUE, ignore.case = TRUE)
+  etag <- paste0("\"", found$asset$sha256, if (gzipped) "-gzip", "\"")
+  if (.not_modified(req, etag)) return(list(status = 304L, headers = list(ETag = etag, Vary = "Accept-Encoding"), body = raw(0)))
+  list(
+    status = 200L,
+    headers = c(
+      list(`Content-Type` = found$asset$content_type, ETag = etag, Vary = "Accept-Encoding"),
+      if (gzipped) list(`Content-Encoding` = "gzip")
+    ),
+    body = if (gzipped) found$file$data else .web_plain(found$file, found$asset$bytes)
+  )
 }
 
 .route <- function(viewer, req) {
@@ -485,19 +560,9 @@
   path <- .request_path(req)
   if (is.null(path)) return(.text_response(400L, "The request path is not valid percent-encoded UTF-8"))
   if (!is.null(viewer$web)) {
-    asset <- .web_asset_path(path)
-    if (startsWith(path, "/") && !identical(asset, .web_inventory_file) && !grepl("[\\\\?#[:space:]]", asset)) {
-      found <- .read_web_asset(viewer$web, asset)
-      if (!is.null(found)) {
-        return(list(
-          status = 200L, headers = list(`Content-Type` = found$content_type),
-          body = .file_body(found$file)
-        ))
-      }
-    }
-    if (path == paste0("/", .web_inventory_file) || path == "/assets" || startsWith(path, "/assets/")) {
-      return(.text_response(404L, "Web asset is not declared by the active build"))
-    }
+    answer <- .web_file_response(viewer$web, req, .web_asset_path(path))
+    if (!is.null(answer)) return(answer)
+    if (path == "/assets" || startsWith(path, "/assets/")) return(.text_response(404L, "The web app has no such file"))
   }
   route <- sub("^/+", "", path)
   if (route %in% c("", "index.html")) return(.text_response(503L, "Cellucid viewer UI unavailable"))
@@ -511,7 +576,9 @@
     `_cellucid/info` = return(.json_response(viewer$info)),
     `_cellucid/datasets` = {
       listed <- .datasets_document(viewer)
-      if (is.null(listed)) return(.text_response(404L, paste0(basename(viewer$served$path), " is no longer readable")))
+      if (is.null(listed)) {
+        return(.text_response(404L, paste0(basename(viewer$served$path), " is no longer readable"), "viewer-file-unreadable"))
+      }
       return(.json_response(listed))
     },
     `_cellucid/protocol` = return(.json_response(.viewer_protocol_document()))
@@ -593,14 +660,26 @@
     if (state$closed) return(invisible(NULL))
     if (!state$welcomed) {
       hello <- tryCatch(
-        if (binary) .refuse_frame("The first frame must be the text frame hello.") else .parse_viewer_hello(message),
+        if (binary) .refuse_frame("The first frame must be the text frame hello.", code = "protocol-hello") else .parse_viewer_hello(message),
         cellucid_protocol_error = function(error) error
       )
       if (inherits(hello, "error")) return(violation(conditionMessage(hello)))
-      if (!identical(hello$viewerId, viewer$viewer_id) || !.same_secret(hello$viewerToken, viewer$viewer_token)) {
+      if (!.is_exact_text(hello$viewerId) || !.is_exact_text(hello$viewerToken) ||
+          !identical(hello$viewerId, viewer$viewer_id) || !.same_secret(hello$viewerToken, viewer$viewer_token)) {
         close_socket(.viewer_close_codes[["unauthorized"]], "Invalid viewer credentials")
         return(invisible(NULL))
       }
+      refusal <- .other_release(hello$schema)
+      if (!is.null(refusal)) {
+        violation(refusal)
+        # No page holds the channel: every wait ends with it (.wait_for()).
+        if (is.null(viewer$socket)) {
+          viewer$other_release <- refusal
+          .say_unhandled(viewer, refusal)
+        }
+        return(invisible(NULL))
+      }
+      viewer$other_release <- NULL
       previous <- viewer$socket
       viewer$socket <- ws
       state$welcomed <- TRUE
@@ -660,7 +739,9 @@
   n <- viewer$n_cells
   if (is.null(n)) return(event)
   if (identical(event$type, "result") && event$payload$nObs != n) {
-    .refuse_frame("A result names a dataset of ", event$payload$nObs, " ", .plural(event$payload$nObs, "cell"), ", and this one has ", n, ".")
+    # A rule only the packages hold: the viewer's dataset is theirs to know.
+    .refuse_frame("A result names a dataset of ", event$payload$nObs, " ", .plural(event$payload$nObs, "cell"), ", and this one has ", n, ".",
+                  code = "protocol-result-dataset-size")
   }
   cells <- switch(event$type,
     selection = event$payload$cells,
@@ -670,7 +751,7 @@
   )
   if (length(cells) > 0L && max(cells) >= n) {
     .refuse_frame(event$type, " names cell ", format(max(cells), scientific = FALSE),
-                  ", and the dataset has ", n, " ", .plural(n, "cell"), ".")
+                  ", and the dataset has ", n, " ", .plural(n, "cell"), ".", code = "protocol-cells-range")
   }
   event
 }
@@ -685,7 +766,7 @@
 # `record`, an action's request record, learns when it went.
 .viewer_send_frame <- function(viewer, frame, record = NULL) {
   if (!isTRUE(viewer$running)) {
-    .abort("This viewer is stopped; open a new one with cellucid_view().")
+    .viewer_refused("viewer-stopped", "This viewer is stopped; open a new one with cellucid_view().")
   }
   if (is.null(viewer$socket)) {
     viewer$queue[[length(viewer$queue) + 1L]] <- list(frame = frame, record = record)
@@ -705,6 +786,8 @@
   # (cellucid_highlight_cells()); the viewer's wire is 0-based.
   waited <- FALSE
   caller <- NULL
+  # The requests a refused command fails (their ids).
+  requests <- character()
   position <- function(index) {
     index <- index + 1
     if (all(index <= .Machine$integer.max)) as.integer(index) else index
@@ -720,6 +803,10 @@
   }
   if (identical(type, "command_error") && startsWith(payload$command, "agent_")) {
     return(.agent_port_command_failed(viewer, payload))
+  }
+  # A file is its action's: never a hook's, nor the viewer's last event.
+  if (identical(type, "action_file")) {
+    return(.take_action_file(viewer, payload$requestId, payload$name, event$body))
   }
   if (identical(type, "selection")) {
     indices <- position(payload$cells)
@@ -740,22 +827,41 @@
       return(invisible(NULL))
     }
     if (!.is_session_bundle(event$body)) {
-      # The one waiting is told now, in the form its wait accepts.
+      # The one waiting is told now, in the form its wait accepts, with the
+      # code a session file of no or another signature is refused by.
+      refusal <- .session_signature_refusal(event$body[seq_len(min(length(event$body), length(.session_magic)))])
       return(.deliver_event(viewer, list(type = "command_error", payload = list(
         command = "requestSessionBundle", requestId = payload$requestId,
-        reason = paste0("The viewer sent an invalid session file: ",
-                        .session_signature_refusal(event$body[seq_len(min(length(event$body), length(.session_magic)))]))
+        reason = paste0("The viewer sent an invalid session file: ", refusal$message),
+        code = refusal$code, kind = NULL
       ))))
     }
     path <- tempfile("cellucid-session-", fileext = ".cellucid-session")
-    writeBin(event$body, path)
+    unsaved <- tryCatch({
+      .write_file(event$body, path)
+      NULL
+    }, error = conditionMessage)
+    if (!is.null(unsaved)) {
+      # The one waiting is told now, instead of being given a session cut short.
+      unlink(path)
+      return(.deliver_event(viewer, list(type = "command_error", payload = list(
+        command = "requestSessionBundle", requestId = payload$requestId,
+        reason = paste0("The session bundle could not be saved: ", unsaved), code = NULL, kind = NULL
+      ))))
+    }
     payload <- list(requestId = payload$requestId, status = "ok", bytes = length(event$body), path = path)
     # The request holds its answer until it is collected
     # (cellucid_session_result()).
     request$answer <- payload
   } else if (identical(type, "action_result")) {
+    record <- viewer$action_requests[[payload$requestId]]
+    # Its file could not be saved: that was its answer.
+    if (!is.null(record$failure)) return(invisible(NULL))
+    outcome <- tryCatch(.outcome_with_file(record, payload$outcome), error = identity)
+    if (inherits(outcome, "error")) return(.file_not_saved(viewer, payload$requestId, outcome))
+    payload["outcome"] <- list(outcome)
     .settle_action(viewer, payload$requestId, outcome = payload$outcome, step = payload$step,
-                   unrecorded = payload$unrecorded)
+                   unrecorded = payload$unrecorded, said = payload$said)
   } else if (identical(type, "session_loaded")) {
     load <- viewer$session_loads[[payload$requestId]]
     if (!is.null(load)) load$answer <- payload
@@ -794,13 +900,17 @@
   } else if (identical(type, "command_error")) {
     # The request the viewer refused learns why: an action's, or a session's
     # (every open one, for a refusal that names none).
+    payload$reason <- .r_action_names(payload$reason)
     if (identical(payload$command, "action") && !is.null(payload$requestId)) {
+      requests <- payload$requestId
       caller <- viewer$action_requests[[payload$requestId]]$caller
-      waited <- .settle_action(viewer, payload$requestId, reason = payload$reason)
+      waited <- .settle_action(viewer, payload$requestId, reason = payload$reason, code = payload$code, kind = payload$kind)
     } else if (identical(payload$command, "load_session") && !is.null(payload$requestId)) {
+      requests <- payload$requestId
       load <- viewer$session_loads[[payload$requestId]]
       if (!is.null(load)) {
-        load$failed <- payload$reason
+        caller <- load$caller
+        load$failed <- payload
         waited <- isTRUE(load$waiting)
       }
     } else if (identical(payload$command, "requestSessionBundle")) {
@@ -808,7 +918,8 @@
       for (id in intersect(ids, names(viewer$session_requests))) {
         request <- viewer$session_requests[[id]]
         if (is.null(request$answer)) {
-          request$failed <- payload$reason
+          requests <- c(requests, id)
+          request$failed <- payload
           waited <- waited || isTRUE(request$waiting)
         }
       }
@@ -837,25 +948,39 @@
     lapply(viewer$hooks[["message"]], function(hook) list(hook = hook, event = c(list(event = type), payload), kind = "message")),
     lapply(viewer$hooks[[type]], function(hook) list(hook = hook, event = payload, kind = type))
   )
-  for (call in calls) {
-    tryCatch(call$hook(call$event), error = function(error) {
-      .warn("A cellucid_on(\"", call$kind, "\") hook failed: ", conditionMessage(error))
-    })
-  }
+  in_handler <- viewer$in_handler
+  viewer$in_handler <- TRUE
+  on.exit(viewer$in_handler <- in_handler, add = TRUE)
+  if (length(calls) > 0L) .show_printed(viewer, function() {
+    for (call in calls) {
+      tryCatch(call$hook(call$event), error = function(error) {
+        .warn("A cellucid_on(\"", call$kind, "\") hook failed: ", conditionMessage(error))
+      })
+    }
+  })
   # A command the viewer refused is said, unless a hook handles it or the
   # call that asked waits for it (and stops with the reason): nothing else
   # waits for a command.
   if (identical(type, "command_error") && length(viewer$hooks[["command_error"]]) == 0L && !waited) {
     caller <- caller %||% .command_r_callers[[payload$command]] %||% payload$command
-    .warn("The viewer did not take ", caller, ": ", payload$reason)
+    .say_unhandled(viewer, .command_failure_text(caller, payload$reason, payload$code), requests)
   }
   invisible(NULL)
+}
+
+# What a command_error says of the R call `caller`: the viewer refused it, or
+# carried it out and could not send its answer ("viewer-answer-not-sent").
+.command_failure_text <- function(caller, reason, code) {
+  if (identical(code, "viewer-answer-not-sent")) {
+    return(.condition_text("The viewer carried out ", caller, ", but its answer could not be sent: ", reason))
+  }
+  .condition_text("The viewer did not take ", caller, ": ", reason)
 }
 
 # The R call behind each command other than an action (an action's request
 # names its own), for what a refused one says.
 .command_r_callers <- list(
-  requestSessionBundle = "cellucid_request_session()", freeze = "cellucid_stop()", action = "an action",
+  requestSessionBundle = "cellucid_request_session()", take_files = "an action's save_to", freeze = "cellucid_stop()", action = "an action",
   ping = "a ping", debug_snapshot = "cellucid_debug_connection()", load_session = "cellucid_load_session()",
   # Their refusals reach the agent that sent them (.agent_port_command_failed()).
   agent_list = "cellucid_mcp()", agent_call = "cellucid_mcp()", agent_cancel = "cellucid_mcp()",

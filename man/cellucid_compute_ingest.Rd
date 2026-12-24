@@ -7,8 +7,9 @@
 \usage{
 cellucid_compute_ingest(
   viewer,
-  cells = "all",
-  center = "query",
+  ...,
+  cells = "auto",
+  center = "reference",
   embedding = NULL,
   if_exists = "replace",
   key_added = NULL,
@@ -29,23 +30,24 @@ cellucid_compute_ingest(
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
-\item{cells}{The cells it is computed on: every open cell, the cells the view in focus shows, a highlight page, or some categories of a field. The other cells get no value: a missing label, no position, no edge. Either text; or a named list. Default \code{"all"}, the viewer's own. \describe{\item{\code{categories}}{A vector or list of text (at least 1 character) (at least 1 item, each once). Required.}\item{\code{field}}{Text (at least 1 character). Required.}}}
-\item{center}{The gene means the cells' values are centred by before they are projected: their own (scanpy's, which takes out a shift between the two datasets), or the reference's, the means of its cells as this run reads them. One of \code{"query"}, \code{"reference"}. Default \code{"query"}, the viewer's own.}
+\item{...}{Nothing: the arguments after it are given by name.}
+\item{cells}{The cells it is computed on: every open cell, the cells the view in focus shows, a highlight page, or some categories of a field. What is hidden is not computed: while the view hides cells, Automatic takes the cells shown, and a page or categories the cells shown of them; All open cells takes the hidden ones too. The line above Run says how many cells that is, and the step names the choice it took. The other cells get no value: a missing label, no position, no edge. Either text; or a named list. Default \code{"auto"}, the viewer's own. \describe{\item{\code{among}}{One of \code{"all"}, \code{"visible"}. Optional.}\item{\code{categories}}{A vector or list of text (at least 1 character) (at least 1 item, each once). Required.}\item{\code{field}}{Text (at least 1 character). Required.}}}
+\item{center}{The gene means to center the cells by. query: their own, as scanpy, for the same cell types in the same proportions processed differently. One of \code{"reference"}, \code{"query"}. Default \code{"reference"}, the viewer's own.}
 \item{embedding}{An obsm key of the reference of 2 or 3 columns (null: its UMAP by name, else its first; false: not placed). Either exactly \code{FALSE}; or text or \code{NULL} (at least 1 character). Default \code{NULL}, the viewer's own.}
-\item{if_exists}{What happens when an earlier computed result has the name. Replace it: the earlier one leaves with this step, and Undo brings it back. Keep both: this one gets the next free number (leiden_2). One of \code{"replace"}, \code{"keep"}. Default \code{"replace"}, the viewer's own.}
-\item{key_added}{The name the result is written under. For a method scanpy names with key_added (neighbors, Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics, QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the file stores is never replaced: the usual name then gets a number, every key of the result together (leiden_2, total_counts_2), and a name you typed is refused with one that is free. Text or \code{NULL} (at least 1 character). Default \code{NULL}, the viewer's own.}
+\item{if_exists}{What happens when an earlier result of the same method has the name. Replace it: the earlier one leaves with this step, and Undo brings it back. Keep both: this one gets the next free number (leiden_2). One of \code{"replace"}, \code{"keep"}. Default \code{"replace"}, the viewer's own.}
+\item{key_added}{The name the result is written under. For a method scanpy names with key_added (neighbors, Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics, QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the file stores is never replaced: the usual name then gets a number, every key of the result together (leiden_2, total_counts_2), and a name you typed is refused with one that is free. Nor is one a result of another method has: this result then gets the number, and says so. Text or \code{NULL} (at least 1 character). Default \code{NULL}, the viewer's own.}
 \item{labels}{Categorical obs keys of the reference (null: its cell types or clusters by name; false: none carried). Either exactly \code{FALSE}; or a vector or list of text (at least 1 character) or \code{NULL} (at least 1 item, each once). Default \code{NULL}, the viewer's own.}
 \item{matrix}{X, raw or layer:<name> (null: the counts, else the mapped matrix). Text or \code{NULL}. Default \code{NULL}, the viewer's own.}
 \item{n_epochs}{The placement's epochs (null: 100). A whole number or \code{NULL} (at least 1). Default \code{NULL}, the viewer's own.}
 \item{n_neighbors}{Reference cells a cell is mapped by (null: the n_neighbors the reference's graph records, else 15). A whole number or \code{NULL} (at least 1). Default \code{NULL}, the viewer's own.}
 \item{n_pcs}{The first components of the reference's basis used (null: every one). A whole number or \code{NULL} (at least 1). Default \code{NULL}, the viewer's own.}
-\item{random_state}{The seed of the placement's draws and of the approximate search of a large dataset's nearest reference cells. A smaller dataset is searched exactly, which draws nothing. A whole number (at least 0, at most 4294967295). Default \code{0}, the viewer's own.}
-\item{reference}{the dataset read beside the one open, by the name Open takes: a sample, a dataset of My datasets, or a link. Text or \code{NULL} (at least 1 character). Default \code{NULL}, the viewer's own.}
+\item{random_state}{The seed of the placement's draws. The labels draw nothing: they are the same under every seed. A whole number (at least 0, at most 4294967295). Default \code{0}, the viewer's own.}
+\item{reference}{the dataset read beside the open one: a sample, one of My datasets, a link, or (cellucid mcp) a path. Text or \code{NULL} (at least 1 character). Default \code{NULL}, the viewer's own.}
 \item{reference_cells}{a share (1 or less) or a count (above 1) of the reference's cells, chosen uniformly; null for every cell. A number or \code{NULL} (more than 0). Default \code{NULL}, the viewer's own.}
 \item{reference_kind}{Where the reference's name is looked up: anywhere (a sample, then My datasets, then a link), or only there. One of \code{"any"}, \code{"sample"}, \code{"my-datasets"}, \code{"link"}. Default \code{"any"}, the viewer's own.}
 \item{reference_modality}{The modality of a MuData reference that is read: the one its launch defaults open when left empty. Text or \code{NULL} (at least 1 character). Default \code{NULL}, the viewer's own.}
 \item{reference_pcs}{An obsm latent of the reference whose loadings it stores (null: X_pca, else PCA computed on the reference first and kept). Text or \code{NULL} (at least 1 character). Default \code{NULL}, the viewer's own.}
-\item{show}{Show the result in the view in focus once it is computed: color by the new field (a result's first, where it writes several), show the new embedding, draw the new graph. If you do something else in the view meanwhile, the result is added without being shown, and its notification and its row in Computed offer Show. Without it the result is added to the dataset and nothing shown changes. \code{TRUE} or \code{FALSE}. Default \code{FALSE}, the viewer's own.}
+\item{show}{Show the result in the view in focus once it is computed: color by the new field (a result's first, where it writes several), show the new embedding, draw the new graph or arrows. If you do something else in the view meanwhile, the result is added without being shown, and its notification and its row in Computed offer Show. Without it the result is added to the dataset and nothing shown changes. \code{TRUE} or \code{FALSE}. Default \code{FALSE}, the viewer's own.}
 \item{weigh}{How the nearest reference cells vote for a cell's label: one vote each (scanpy's), or each weighed by how near it is, as the placement weighs it. One of \code{"uniform"}, \code{"membership"}. Default \code{"uniform"}, the viewer's own.}
 }
 \value{

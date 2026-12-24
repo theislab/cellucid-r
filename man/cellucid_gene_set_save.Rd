@@ -5,12 +5,13 @@
 \alias{cellucid_gene_set_save}
 \title{Keep a gene set}
 \usage{
-cellucid_gene_set_save(viewer, name, genes, description = "")
+cellucid_gene_set_save(viewer, name, genes, ..., description = "")
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
 \item{name}{The set's name. Text (at least 1 character). Required.}
 \item{genes}{Gene names. A vector or list of text (at least 1 character) (at least 1 item). Required.}
+\item{...}{Nothing: the arguments after it are given by name.}
 \item{description}{What the set is. Text. Default \code{""}, the viewer's own.}
 }
 \value{

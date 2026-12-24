@@ -5,11 +5,12 @@
 \alias{cellucid_history_turn_undo}
 \title{Undo a turn}
 \usage{
-cellucid_history_turn_undo(viewer, turn, only_own = FALSE)
+cellucid_history_turn_undo(viewer, turn, ..., only_own = FALSE)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
 \item{turn}{A turn, by its id: each change an agent makes names its turn in its result (step.turn); history_summary lists them all. Text (at least 1 character). Required.}
+\item{...}{Nothing: the arguments after it are given by name.}
 \item{only_own}{Delete only the turn's own steps, keeping the others (to Recently deleted). \code{TRUE} or \code{FALSE}. Default \code{FALSE}, the viewer's own.}
 }
 \value{

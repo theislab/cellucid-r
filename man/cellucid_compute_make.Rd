@@ -5,11 +5,12 @@
 \alias{cellucid_compute_make}
 \title{Make a computed result's values}
 \usage{
-cellucid_compute_make(viewer, result)
+cellucid_compute_make(viewer, result, ...)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
 \item{result}{A computed result, by an element it wrote as slot/key. Text. Required.}
+\item{...}{Nothing: the action takes no other argument.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
@@ -19,7 +20,7 @@ A \code{cellucid_action_request}, at once and invisibly: the action is sent now,
 Compute a result's values from its recipe where this browser does not hold them (state not-made), as its Make button does. Records no step; asked as heavy work as a run is.
 }
 \details{
-The viewer's action \code{compute.make} (Compute). It acts outside the viewer's state and history (a file the person receives in the browser, a publication, or what the browser keeps for later visits), which Undo does not take back: it makes no step of the history.
+The viewer's action \code{compute.make} (Compute). It acts outside the viewer's state and history, which Undo does not take back: it makes no step of the history.
 
 When an agent (Claude, ChatGPT) runs it, the viewer asks the person first (large-download); from R it is not asked.
 }

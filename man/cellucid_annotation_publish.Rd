@@ -5,10 +5,11 @@
 \alias{cellucid_annotation_publish}
 \title{Vote and suggest labels}
 \usage{
-cellucid_annotation_publish(viewer, suggestions, votes)
+cellucid_annotation_publish(viewer, ..., suggestions, votes)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
+\item{...}{Nothing: the arguments after it are given by name.}
 \item{suggestions}{The new labels, each for one category; one label once per category. A vector or list of a named list. Left out unless given (the viewer then chooses as its own control does).}
 \item{votes}{The votes, each on one suggestion of one category; one vote per suggestion. A vector or list of a named list. Left out unless given (the viewer then chooses as its own control does).}
 }
@@ -20,7 +21,7 @@ A \code{cellucid_action_request}, at once and invisibly: the action is sent now,
 Vote suggested labels of categories up or down (none takes the person's vote back) and suggest new labels in the person's name (each with their upvote, as the voting dialog's New suggestion does), and publish all of them together as one commit: the person's own file in the community annotation repository is written as published now plus these changes (a pull request when they cannot write to the repository), which others see on their next Pull. Put everything of a turn in one call: each call is one commit of the person's file and one question to them. Nothing else of the person's is published; votes that change nothing publish nothing. A label already suggested for its category is refused with its id (vote on it instead), and nothing of a call is published when any of it is refused. Asked of the person first; the history cannot take it back. Refused until the person has connected the repository and signed in to GitHub.
 }
 \details{
-The viewer's action \code{annotation.publish} (Community annotation). It acts outside the viewer's state and history (a file the person receives in the browser, a publication, or what the browser keeps for later visits), which Undo does not take back: it makes no step of the history.
+The viewer's action \code{annotation.publish} (Community annotation). It acts outside the viewer's state and history, which Undo does not take back: it makes no step of the history.
 
 It publishes for others to see, so the viewer asks the person first (publishes), from R too, as when an agent (Claude, ChatGPT) runs it; \code{\link{cellucid_action_result}(request)} waits for their answer (call it again if its timeout passes first).
 }

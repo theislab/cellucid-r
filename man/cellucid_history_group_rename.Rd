@@ -5,20 +5,21 @@
 \alias{cellucid_history_group_rename}
 \title{Rename a group}
 \usage{
-cellucid_history_group_rename(viewer, group, name, tracker)
+cellucid_history_group_rename(viewer, group, name, ..., history)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
 \item{group}{A group by its name or its id (history_summary lists them). Text (at least 1 character). Required.}
 \item{name}{A name, unique among its kind (compared without case and extra spaces); no length limit. Text (at least 1 character). Required.}
-\item{tracker}{A tracker by its name or its id (history_summary lists them); the tracker in use when left out. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
+\item{...}{Nothing: the arguments after it are given by name.}
+\item{history}{A history by its name or its id (history_summary lists them); the history in use when left out. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
 \code{\link{cellucid_action_result}(request)} returns its outcome: a list of \code{group}, \code{journal}.
 }
 \description{
-Give a group another name, unique in its tracker.
+Give a group another name, unique in its history.
 }
 \details{
 The viewer's action \code{history.group.rename} (History). It moves the viewer's history, as the person's Undo, Redo or a click on a step does: it makes no step of the history.

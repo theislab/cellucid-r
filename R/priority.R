@@ -117,8 +117,15 @@
   # The expression matrix is read in this order, never copied in it
   # (expression-input.R): a served store holds the object and the order.
   if (!is.null(space$expression)) space$expression <- .expression_in_cell_order(space$expression, rows)
+  space <- .change_layers(space, function(layer) .expression_in_cell_order(layer, rows))
   if (!is.null(space$obs_index)) space$obs_index <- space$obs_index[rows]
   if (!is.null(space$totals)) space$totals <- space$totals[rows]
+  space$matrices <- lapply(space$matrices, function(values) values[rows, , drop = FALSE])
+  if (!is.null(space$graph)) {
+    new_row <- integer(length(rows))
+    new_row[rows] <- seq_along(rows)
+    space$graph <- .graph_in_priority(space$graph, list(order = rows, new_row = new_row))
+  }
   space$positions <- if (!is.null(placed) && !(length(placed) == n && identical(placed, seq_len(n)))) placed
   space$original <- rows - 1
   space$prefix_levels <- if (is.null(placed)) priority$levels else findInterval(priority$levels, placed)
@@ -309,7 +316,8 @@
 # with a warning.
 cellucid_restore_original_order <- function(x) {
   if (!(is.data.frame(x) || inherits(x, "Seurat") || methods::is(x, "SummarizedExperiment"))) {
-    .abort(
+    .argument_refused(
+      "argument-data-type",
       "x must be a data.frame (an AnnData's obs), a Seurat object or a SingleCellExperiment / ",
       "SummarizedExperiment read from a Cellucid-ready file; got ", class(x)[[1L]], "."
     )
@@ -396,12 +404,13 @@ cellucid_restore_original_order <- function(x) {
   entries <- .object_record(x)$computed
   if (is.character(entries) && length(entries) == 1L) entries <- jsonlite::fromJSON(entries, simplifyVector = FALSE)
   keys <- .root_cell_key
+  delayedAssign("modalities", .computed_modalities(x))
   for (entry in entries) {
     for (name in as.character(unlist(entry$keys))) {
       parts <- regmatches(name, regexec("^(?:(.*):)?uns/(.+)$", name, perl = TRUE))[[1L]]
       if (length(parts) == 0L) next
       modality <- if (nzchar(parts[[2L]])) parts[[2L]]
-      place <- .computed_place(x, list(slot = "uns", key = parts[[3L]], modality = modality, structure = "uns.cell"))
+      place <- .computed_place(x, list(slot = "uns", key = parts[[3L]], modality = modality, structure = "uns.cell"), modalities = modalities)
       if (!is.null(place$name)) keys <- c(keys, place$name)
     }
   }

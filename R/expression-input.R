@@ -14,19 +14,20 @@
 }
 
 # Checked and normalized: a dgCMatrix with no stored zeros, or a dense double
-# matrix, every value finite and within the float32 range. A matrix held
-# outside R's memory (BPCells, a DelayedArray backend; backed-matrix.R) stays
+# matrix, every value within the float32 range or missing (NA, NaN). A matrix
+# held outside R's memory (BPCells, a DelayedArray backend; backed-matrix.R) stays
 # where it is, genes x cells (a cells x genes one is read through its
 # transpose, which both backends make without reading it), its values counted
 # in one pass; it is written and served sparse, as its dgCMatrix would be.
-.expression_input <- function(x, name) {
+# `totals`: that pass sums each cell too (total-counts.R).
+.expression_input <- function(x, name, totals = FALSE) {
   feature_major <- inherits(x, "cellucid_feature_major")
   matrix <- if (feature_major) x$matrix else x
   if (!is.null(.backed_package(matrix))) {
     # Matrix's generic, on which both backends define their lazy transpose.
     if (!feature_major) matrix <- Matrix::t(matrix)
     return(list(
-      matrix = matrix, stats = .backed_counts(matrix, name),
+      matrix = matrix, stats = .backed_counts(matrix, name, totals),
       feature_major = TRUE, sparse = TRUE, backed = TRUE
     ))
   }
@@ -146,6 +147,35 @@
   .expression_dtype(.expression_stored_values(expression), expression$extent)
 }
 
+# What a served matrix's first stored values are, as an attribute of it:
+# whether all are whole numbers, the ends of their range, a missing one aside,
+# how far whole ones reach past 1, added up (enough shows that they are no
+# log1p), and, where they are neither whole nor below 0, a few cells' values
+# (R/estimated-counts.R), which show a log1p and counts a program estimated.
+# The page asks this of every matrix it could show (does it hold counts?),
+# looked at or not, so answering here leaves a matrix laid out only once it is
+# read. cellucid-python's served store says the same of a file's layers
+# (_served_store.py, FIRST_VALUES_ATTRIBUTE; read by the web app's
+# data/anndata/probe.js). Of a matrix held outside R's memory the range is what
+# the counting pass found of every value, whose largest alone is how far they
+# are known to reach; nothing where there is none.
+.first_values_attribute <- "cellucid_first_values"
+.said_values <- function(expression) {
+  if (isTRUE(expression$backed)) {
+    extent <- .backed_extent(expression$stats, expression$genes %||% seq_len(nrow(expression$matrix)))
+    first <- extent[[2L]]
+  } else {
+    values <- .expression_stored_values(expression)
+    first <- as.double(values[seq_len(min(length(values), .chunk_elements_served))])
+    extent <- .native_extent(first, whole = TRUE)
+  }
+  if (!is.finite(extent[[1L]])) return(NULL)
+  said <- list(whole = extent[[5L]] == 1, smallest = extent[[1L]], largest = extent[[2L]])
+  if (said$whole) said[["past_one"]] <- sum(pmax(first, 1) - 1, na.rm = TRUE)
+  else if (said$smallest >= 0) said$cells <- lapply(.expression_few_cells(expression), I)
+  stats::setNames(list(said), .first_values_attribute)
+}
+
 # The values the dtype is decided on: a sparse matrix's stored values, a
 # dense matrix's every value.
 .expression_stored_values <- function(expression) {
@@ -154,26 +184,30 @@
 
 # Write one expression matrix gene-major at `path`: a csc_matrix of cells x
 # genes from a sparse matrix, a dense array in tall gene-major chunks from a
-# dense one.
-.expression_put <- function(store, path, expression, dtype) {
+# dense one; and what its first cells add up to is said of it (R/cell-totals.R).
+# `first`: X, which a served store lays out from the start; any other (a layer)
+# when first asked for (.laid_out_arrays(), .backed_arrays()), and what a sparse
+# one's first values are is said of it.
+.expression_put <- function(store, path, expression, dtype, first = TRUE) {
   matrix <- expression$matrix
   shape <- .expression_dims(expression)
+  says <- .expression_cell_totals(expression, dtype)
   if (!expression$sparse) {
     # A genes x cells matrix is read block by block through its transpose,
     # never transposed whole; cells in an order are read through it.
     values <- if (expression$feature_major) .transposed(matrix) else matrix
     if (!is.null(expression$cells)) values <- .rows_in_order(values, expression$cells)
-    .ad_dense(store, path, values, gene_major = TRUE, dtype = dtype)
+    .ad_dense(store, path, values, gene_major = TRUE, dtype = dtype, says = says)
     return(invisible(NULL))
   }
   if (isTRUE(expression$backed)) {
-    arrays <- .backed_arrays(store, path, expression, shape, dtype)
+    arrays <- .backed_arrays(store, path, expression, shape, dtype, first)
     pointers <- arrays$pointers
     indices <- arrays$indices
     values <- arrays$values
   } else if (expression$feature_major) {
     arrays <- .gene_major_arrays(store, path, matrix, shape, dtype, .expression_gene_map(expression),
-                                 cells = expression$cells)
+                                 cells = expression$cells, first = first)
     pointers <- arrays$pointers
     indices <- arrays$indices
     values <- arrays$values
@@ -181,7 +215,7 @@
     sizes <- c(.zarr_item_size(.sparse_index_dtype("csc_matrix", shape)), .zarr_item_size(dtype))
     arrays <- .renumbered_arrays(
       store, path, matrix, .expression_new_rows(expression), sizes, dtype,
-      block_values = .renumbered_block_values(store, shape[[1L]], length(matrix@x), sum(sizes))
+      block_values = .renumbered_block_values(store, shape[[1L]], length(matrix@x), sum(sizes)), first = first
     )
     pointers <- matrix@p
     indices <- arrays$indices
@@ -194,7 +228,7 @@
   .ad_sparse(
     store, path, "csc_matrix", shape,
     pointers = pointers, indices = indices, values = values,
-    dtype = dtype, sliced = TRUE
+    dtype = dtype, sliced = TRUE, says = c(says, if (store$memory && !first) .said_values(expression))
   )
 }
 
@@ -213,7 +247,7 @@
 # the genes around each gene read, kept within cache_bytes, would be made
 # again for nearly every gene read across a matrix larger than the cache
 # (measured: 26_decisions_served_store_and_widgets.md).
-.gene_major_arrays <- function(store, path, matrix, shape, dtype, genes, cells = NULL) {
+.gene_major_arrays <- function(store, path, matrix, shape, dtype, genes, cells = NULL, first = TRUE) {
   visit <- if (is.null(cells)) integer(0) else as.integer(cells - 1L)
   n_cells <- shape[[1L]]
   n_genes <- shape[[2L]]
@@ -225,7 +259,7 @@
   if (store$memory) {
     arrays <- .laid_out_arrays(store, path, n_values, sizes, function() list(
       0L, matrix@i, matrix@p, matrix@x, genes$map, genes$origin, .realize(pointers), visit, as.integer(sizes[[1L]]), dtype
-    ))
+    ), first)
     return(c(list(pointers = pointers), arrays))
   }
   # Every value in one block, made once, as X is written chunk by chunk.
@@ -235,7 +269,7 @@
     if (is.null(held$block)) {
       held$block <- .native_gene_major_block(
         matrix, genes$map, genes$origin, .realize(pointers), 0, n_values, sizes[[1L]], dtype, visit,
-        threads = .deflate_threads()
+        threads = .usable_cores()
       )
     }
     held$block
@@ -258,13 +292,18 @@
 # out yet are made -- found by one scan of the matrix's values in its own
 # order, on every core -- the bytes the layout will hold; the viewer waits
 # for a layout only when it ends sooner. A matrix of no values has no chunk
-# and is not queued.
-.laid_out_arrays <- function(store, path, n_values, sizes, job) {
+# and is not queued. A layer (not `first`) is a queue of its own, started by
+# the first chunk of it asked for: until then it is the object's matrix alone,
+# with no pass over it and nothing on the disk.
+.laid_out_arrays <- function(store, path, n_values, sizes, job, first = TRUE) {
+  later <- !first
+  queue <- if (later) .layout_queue() else store
+  if (later) store$later_layouts <- c(store$later_layouts, list(queue))
   index <- NA_integer_
   if (n_values > 0) {
-    index <- length(store$layout_jobs)
-    store$layout_jobs[[index + 1L]] <- job
-    store$layout_labels <- c(store$layout_labels, path)
+    index <- length(queue$layout_jobs)
+    queue$layout_jobs[[index + 1L]] <- job
+    queue$layout_labels <- c(queue$layout_labels, path)
   }
   # The last chunk made before the layout ended, both its parts, whole: a
   # gene's values are asked for right after its indices, the next genes of a
@@ -275,13 +314,14 @@
     length = n_values,
     chunk = function(first, count, chunk_length, chunk_first = first, chunk_last = first + count - 1) {
       size <- sizes[[which]]
-      if (.layout_done(store, index)) {
+      if (later && is.null(queue$layouts)) .layouts_start(queue)
+      if (.layout_done(queue, index)) {
         made$block <- NULL
-        return(.native_layout_slice(store$layouts, index, which, (first - 1) * size, count * size, chunk_length * size))
+        return(.native_layout_slice(queue$layouts, index, which, (first - 1) * size, count * size, chunk_length * size))
       }
       start <- chunk_first - 1
       if (!identical(made$start, start)) {
-        made$block <- .native_layout_block(store$layouts, index, start, chunk_last)
+        made$block <- .native_layout_block(queue$layouts, index, start, chunk_last)
         made$start <- start
       }
       .native_raw_slice(made$block[[which]], (first - 1 - start) * size, count * size, chunk_length * size)
@@ -290,16 +330,24 @@
   list(indices = part(1L), values = part(2L))
 }
 
+# A queue of matrices to lay out: their jobs, in order, and their names
+# (`queue`: the store, whose own is X's; a layer has one of its own).
+.layout_queue <- function(queue = new.env(parent = emptyenv())) {
+  queue$layout_jobs <- list()
+  queue$layout_labels <- character()
+  queue
+}
+
 # Start laying out the matrices a memory store queued (.laid_out_arrays()):
 # every job's arguments made now (the pointers counted, on R's thread), its
 # scratch files in R's session folder (each removed once mapped), each
-# matrix on every core (.deflate_threads(); two under R CMD check).
+# matrix on every core the process may use (.usable_cores()).
 # `park` (tests): every thread stands that many units into its share until
 # .native_layouts_unpark().
 .layouts_start <- function(store, park = -1) {
   jobs <- lapply(store$layout_jobs, function(job) job())
   paths <- tempfile(rep(c("cellucid-layout-indices-", "cellucid-layout-values-"), length(jobs)))
-  store$layouts <- .native_layouts_start(jobs, paths, .deflate_threads(), park)
+  store$layouts <- .native_layouts_start(jobs, paths, .usable_cores(), park)
   store$layout_jobs <- NULL
   invisible(store)
 }
@@ -309,24 +357,32 @@
 # or disk ran out).
 .layout_done <- function(store, index) {
   state <- .native_layout_state(store$layouts, index)
-  if (state[[1L]] == 3) .abort(store$layout_labels[[index + 1L]], " could not be laid out gene-major for the viewer (the viewer was stopped, or out of memory or disk).")
+  if (state[[1L]] == 3) .viewer_refused("viewer-layout-failed", store$layout_labels[[index + 1L]], " could not be laid out gene-major for the viewer (the viewer was stopped, or out of memory or disk). Once that is mended, show the viewer again.")
   state[[1L]] == 2
 }
 
-# Wait until every matrix of the store's layouts is laid out (or `timeout`
-# seconds), as cellucid-python's PriorityStore.laid_out() does; stops with a
-# failed one's error.
+# Stop a store's layouts now (the viewer stopped), begun or not, and let their
+# scratch files go.
+.layouts_stop <- function(store) {
+  for (queue in c(list(store), store$later_layouts)) if (!is.null(queue$layouts)) .native_layouts_stop(queue$layouts)
+  .backed_release_layouts(store)
+}
+
+# Wait until every matrix of the store's layouts that are begun is laid out (or
+# `timeout` seconds), as cellucid-python's PriorityStore.laid_out() does; stops
+# with a failed one's error.
 .store_laid_out <- function(store, timeout = Inf) {
+  for (queue in store$later_layouts) .store_laid_out(queue, timeout)
   if (is.null(store$layouts)) return(invisible(store))
   deadline <- proc.time()[["elapsed"]] + timeout
   for (index in seq_along(store$layout_labels) - 1L) {
     repeat {
       state <- .native_layout_state(store$layouts, index)
       if (state[[1L]] >= 2) break
-      if (proc.time()[["elapsed"]] > deadline) .abort(store$layout_labels[[index + 1L]], " was not laid out within ", timeout, " s.")
+      if (proc.time()[["elapsed"]] > deadline) .viewer_refused("viewer-layout-timeout", store$layout_labels[[index + 1L]], " was not laid out within ", timeout, " s.")
       Sys.sleep(0.005)
     }
-    if (state[[1L]] == 3) .abort(store$layout_labels[[index + 1L]], " could not be laid out gene-major for the viewer.")
+    if (state[[1L]] == 3) .viewer_refused("viewer-layout-failed", store$layout_labels[[index + 1L]], " could not be laid out gene-major for the viewer.")
   }
   invisible(store)
 }
@@ -353,12 +409,12 @@
 # sorted by new row (src/chunks.c), never a reordered copy of the matrix. A
 # served store lays it out once in the background (.laid_out_arrays()).
 # `sizes` are the bytes of an index and of a value (`dtype`).
-.renumbered_arrays <- function(store, path, matrix, new_row, sizes, dtype, block_values) {
+.renumbered_arrays <- function(store, path, matrix, new_row, sizes, dtype, block_values, first = TRUE) {
   n_values <- length(matrix@x)
   if (store$memory) {
     return(.laid_out_arrays(store, path, n_values, sizes, function() list(
       1L, matrix@i, matrix@p, matrix@x, as.integer(new_row), integer(0), matrix@p, as.integer(sizes[[1L]]), dtype
-    )))
+    ), first))
   }
   held <- new.env(parent = emptyenv())
   block <- function(index) {

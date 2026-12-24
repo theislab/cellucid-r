@@ -12,8 +12,9 @@
 # highlight groups, user-defined categorical fields (labels, annotations,
 # clusters), continuous fields, the obs columns a computation made in it
 # (origin "computed", each under its key: a Gene signature's scores among
-# them), gene sets, the visible cells
-# and the cells it opened. Cells are 1-based positions here, as everywhere in
+# them), gene sets, the visible cells and the cells it opened, and the names
+# given to the dataset's own columns and their categories, which a pull gives
+# the object's (R/viewer-names.R). Cells are 1-based positions here, as everywhere in
 # this package; the wire's are 0-based.
 #
 # Column names, one scheme:
@@ -52,7 +53,7 @@
 .categorical_column <- function(codes, categories, cells, n, missing_code) {
   codes <- as.double(codes)
   codes[codes == missing_code] <- NA
-  if (any(!is.na(codes) & (codes < 0 | codes >= length(categories)))) .abort("A code names no category.")
+  if (any(!is.na(codes) & (codes < 0 | codes >= length(categories)))) .round_trip_refused("object-column-code", "A code names no category.")
   placed <- if (is.null(cells)) codes else {
     out <- rep(NA_real_, n)
     out[cells + 1] <- codes
@@ -71,28 +72,60 @@
   out
 }
 
+# What Cellucid holds cannot be written onto this object, or what this object
+# holds cannot be shown in Cellucid, and why: an error of class
+# cellucid_round_trip_error, raised by cellucid_apply_session(),
+# cellucid_pull() and the push functions before anything is written or sent.
+# Its `code` names the rule that refused ("apply-other-cell-order",
+# "pull-name-taken", "push-cell-count"), the same in cellucid-python
+# (cellucid.RoundTripError); a rule the web app holds too has the web app's.
+.round_trip_refused <- function(code, ...) {
+  stop(.coded_error("cellucid_round_trip_error", code, ...))
+}
+
 # --- The object: its columns and its record -----------------------------------
 
 .object_kind <- function(data) {
   if (methods::is(data, "Seurat")) return("seurat")
   if (methods::is(data, "SummarizedExperiment")) return("se")
   if (is.data.frame(data)) return("data.frame")
-  .abort("Pull into a Seurat, SingleCellExperiment or SummarizedExperiment object, or a data frame of its cells.")
+  .round_trip_refused("pull-object-type", "Pull into a Seurat, SingleCellExperiment or SummarizedExperiment object, or a data frame of its cells.")
 }
 
+# The names of an object's cells, one a cell, as they are read for the viewer
+# (R/dataset-from.R) and for everything written back: a repeated one repeated;
+# the cells of an object that names none are their numbers from 0.
 .object_cells <- function(data) {
-  switch(.object_kind(data),
-    seurat = rownames(methods::slot(data, "meta.data")),
+  cells <- switch(.object_kind(data),
+    seurat = .seurat_cells(methods::slot(data, "meta.data"), .seurat_assays(data)),
     se = colnames(data),
     data.frame = rownames(data)
   )
+  if (is.null(cells)) as.character(seq_len(ncol(data)) - 1L) else as.character(cells)
 }
 
-.object_column_names <- function(data) {
+# The cell table of the object, the columns the viewer shows of it: Seurat
+# meta.data with its identities (.seurat_cell_table), colData, a data frame.
+.object_cell_table <- function(data) {
   switch(.object_kind(data),
-    seurat = names(methods::slot(data, "meta.data")),
-    se = names(SummarizedExperiment::colData(data)),
-    data.frame = names(data)
+    seurat = .seurat_cell_table(data),
+    se = SummarizedExperiment::colData(data),
+    data.frame = data
+  )
+}
+
+.object_column_names <- function(data) names(.object_cell_table(data))
+
+# The object with `write` made on its cell table: the one writer of its columns.
+# `identities`: the name a Seurat object's active_ident has once written.
+.object_with_cell_table <- function(data, write, identities = "active_ident") {
+  switch(.object_kind(data),
+    seurat = .seurat_with_cell_table(data, write(.seurat_cell_table(data)), identities),
+    se = {
+      SummarizedExperiment::colData(data) <- write(SummarizedExperiment::colData(data))
+      data
+    },
+    data.frame = write(data)
   )
 }
 
@@ -111,18 +144,43 @@
     data.frame = attr(data, "cellucid", exact = TRUE)
   )
   if (is.null(record)) return(list())
-  if (!is.list(record)) .abort("The object's cellucid record must be a list.")
+  if (!is.list(record)) .round_trip_refused("object-uns", "The object's cellucid record must be a list.")
   for (key in intersect(.object_record_text_keys, names(record))) {
     text <- record[[key]]
     if (is.character(text) && length(text) == 1L && !is.na(text)) {
       record[[key]] <- tryCatch(jsonlite::parse_json(text, simplifyVector = FALSE), error = function(error) {
-        .abort("The object's cellucid$", key, " is text that is not JSON: ", conditionMessage(error))
+        .applied_record_refused(data, key, "it is not JSON")
       })
     }
   }
   record
 }
 .object_record_text_keys <- c("history_applied", "computed", "analyses", "in_place")
+
+# What earlier applies recorded on the object under `key` of its cellucid
+# record: a list of the history model's `model` records, oldest first, each
+# checked as `as_json` makes it (the JSON of an entry R holds). One this
+# version cannot read (another version wrote it, or it was changed) is refused
+# with what to do about it, never read loosely: the rule, its code and its
+# advice are the web app's (appliedRecords in
+# app/history/exports/anndata-copy.js) and cellucid-python's too.
+.applied_records <- function(data, key, model, as_json) {
+  entries <- .object_record(data)[[key]]
+  if (is.null(entries)) return(list())
+  if (!is.list(entries) || !is.null(names(entries))) .applied_record_refused(data, key, "it is not a list")
+  for (at in seq_along(entries)) {
+    tryCatch(.history_check_record(model, as_json(entries[[at]]), paste0(key, "[", at - 1L, "]")),
+             cellucid_history_model_error = function(error) .applied_record_refused(data, key, conditionMessage(error)))
+  }
+  entries
+}
+
+.applied_record_refused <- function(data, key, why) {
+  place <- paste0(switch(.object_kind(data), seurat = "object@misc$cellucid", se = "metadata(object)$cellucid",
+                         data.frame = "attr(object, \"cellucid\")"), "$", key)
+  .round_trip_refused("object-record", "This version of cellucid cannot read ", place, ", which an earlier apply or copy wrote: ", why, ". ",
+                      "Delete it (", place, " <- NULL) and go on; everything else that was written stays.")
+}
 
 .object_with_record <- function(data, record) {
   switch(.object_kind(data),
@@ -242,18 +300,7 @@
     for (plan in plans) table[[plan$name]] <- plan$values
     table
   }
-  data <- switch(.object_kind(data),
-    seurat = {
-      methods::slot(data, "meta.data") <- write(methods::slot(data, "meta.data"))
-      data
-    },
-    se = {
-      SummarizedExperiment::colData(data) <- write(SummarizedExperiment::colData(data))
-      data
-    },
-    data.frame = write(data)
-  )
-  .with_colors(data, colors)
+  .with_colors(.object_with_cell_table(data, write), colors)
 }
 
 # --- The viewer's results -----------------------------------------------------
@@ -269,21 +316,21 @@ cellucid_results <- function(viewer) {
   .require_viewer(viewer)
   inventory <- viewer$results_inventory
   if (is.null(inventory)) {
-    .abort("The viewer has not sent what it holds yet: it does once its dataset has opened. ",
-           "Run this again when the viewer shows the data.")
+    .round_trip_refused("pull-not-sent-yet", "The viewer has not sent what it holds yet: it does once its dataset has opened. ",
+                        "Run this again when the viewer shows the data.")
   }
   if (is.null(viewer$results_dataset)) {
-    .abort("The viewer shows a dataset this session did not open: another one was opened in it. ",
-           "Open '", viewer$dataset_id, "' in the viewer again (or show the viewer again) to pull from it.")
+    .round_trip_refused("pull-dataset-not-opened", "The viewer shows a dataset this session did not open: another one was opened in it. ",
+                        "Open '", viewer$dataset_id, "' in the viewer again (or show the viewer again) to pull from it.")
   }
   if (!identical(viewer$results_dataset, viewer$dataset_id)) {
-    .abort("The viewer's results describe the dataset '", viewer$results_dataset, "', and this viewer serves '",
-           viewer$dataset_id, "': open '", viewer$dataset_id, "' in the viewer again to pull from it.")
+    .round_trip_refused("pull-other-dataset", "The viewer's results describe the dataset '", viewer$results_dataset, "', and this viewer serves '",
+                        viewer$dataset_id, "': open '", viewer$dataset_id, "' in the viewer again to pull from it.")
   }
   missing <- setdiff(inventory, names(viewer$results))
   if (length(missing) > 0L) {
-    .abort("The viewer's results arrived incomplete (", paste(utils::head(missing, 3L), collapse = ", "),
-           " missing); reload the viewer's page to have it send them again.")
+    .round_trip_refused("pull-incomplete", "The viewer's results arrived incomplete (", paste(utils::head(missing, 3L), collapse = ", "),
+                        " missing); reload the viewer's page to have it send them again.")
   }
   unname(viewer$results)
 }
@@ -357,16 +404,19 @@ cellucid_results <- function(viewer) {
   paste0(wanted, "_", number)
 }
 
+# Why a viewer's pull does not write what an unsent result names, and what does.
+.unsent_words <- c(
+  `no-values` = "computed earlier, and its values are not in the browser: color by it in the viewer, then pull again",
+  `not-obs` = "no column of obs: apply the session to write it (cellucid_apply_session(data, cellucid_request_session(viewer)))"
+)
+
+# Why a pull does not write a field this session pushed: the object has it.
+.pushed_words <- "pushed from a notebook (include_pushed = TRUE brings it back)"
+
 # The columns of `results` before naming: each a key, the name it wants, its
 # values and its record; and the results skipped (with why).
 .result_candidates <- function(data, results, options) {
   n <- length(.object_cells(data))
-  for (result in results) {
-    if (result$n_obs != n) {
-      .abort("The viewer shows a dataset of ", result$n_obs, " ", .plural(result$n_obs, "cell"), " and this object has ", n,
-             ": pull into the object the viewer was opened on, with its cells in the same order.")
-    }
-  }
   open <- NULL
   for (result in results) if (identical(result$kind, "subset") && !is.null(result$cells)) open <- result$cells - 1
   candidates <- list()
@@ -387,7 +437,7 @@ cellucid_results <- function(viewer) {
     } else if (result$kind %in% c("categorical", "continuous")) {
       origin <- meta$origin
       if (identical(origin, "notebook") && !options$include_pushed) {
-        skipped[[.result_key(result)]] <- "pushed from a notebook (include_pushed = TRUE brings it back)"
+        skipped[[.result_key(result)]] <- .pushed_words
         next
       }
       if (!options$fields) next
@@ -408,6 +458,7 @@ cellucid_results <- function(viewer) {
       values <- .membership_column(cells, open, n)
       info <- provenance
     } else {
+      if (identical(result$kind, "unsent") && options$fields) skipped[[result$id]] <- .unsent_words[[meta$reason]]
       next
     }
     candidates[[length(candidates) + 1L]] <- list(key = .pulled_key(info), wanted = wanted, values = values, metadata = info,
@@ -439,10 +490,10 @@ cellucid_results <- function(viewer) {
          metadata = candidate$metadata, colors = candidate$colors)
   })
   if (length(state$conflicts) > 0L) {
-    .abort("These columns exist already and no pull from the same source wrote them: ",
-           .format_value_list(state$conflicts),
-           ". Pass on_conflict = \"replace\" to overwrite them, on_conflict = \"suffix\" to write beside them, ",
-           "or another highlight_prefix/field_prefix.")
+    .round_trip_refused("pull-name-taken", "These columns exist already and no pull from the same source wrote them: ",
+                        .format_value_list(state$conflicts),
+                        ". Pass on_conflict = \"replace\" to overwrite them, on_conflict = \"suffix\" to write beside them, ",
+                        "or another highlight_prefix/field_prefix.")
   }
   list(plans = plans, previous = previous)
 }
@@ -521,26 +572,29 @@ cellucid_results <- function(viewer) {
   list(sets = merged, removed = sort(removed, method = "radix"), brought = names_brought)
 }
 
+.validate_pull_flag <- function(value, arg) .validate_flag(value, arg, .round_trip_refused, "pull-option-type")
+
 .pull_options <- function(highlights, fields, visibility, gene_sets, include_pushed, highlight_prefix,
-                          field_prefix, on_conflict, prune) {
+                          field_prefix, on_conflict, prune, renames) {
   options <- list(
     highlights = highlights, fields = fields, visibility = visibility, gene_sets = gene_sets,
-    include_pushed = include_pushed, prune = prune
+    include_pushed = include_pushed, prune = prune, renames = renames
   )
-  for (name in names(options)) .validate_flag(options[[name]], name)
+  for (name in names(options)) .validate_pull_flag(options[[name]], name)
   for (name in c("highlight_prefix", "field_prefix")) {
     value <- get(name)
-    if (!is.character(value) || length(value) != 1L || is.na(value)) .abort(name, " must be one string.")
+    if (!is.character(value) || length(value) != 1L || is.na(value)) .round_trip_refused("pull-option-type", name, " must be one string.")
   }
   if (!is.character(on_conflict) || length(on_conflict) != 1L || !on_conflict %in% .pull_on_conflict) {
-    .abort("on_conflict must be one of ", .format_value_list(.pull_on_conflict), ".")
+    .round_trip_refused("pull-option-value", "on_conflict must be one of ", .format_value_list(.pull_on_conflict), ".")
   }
   c(options, list(highlight_prefix = highlight_prefix, field_prefix = field_prefix, on_conflict = on_conflict))
 }
 
 # Write the named columns, remove `remove`, merge the gene sets (NULL: leave
-# them) and record what was written: the object and the summary.
-.write_pulled <- function(data, plans, previous, remove, sets, held_sets, skipped) {
+# them) and record what was written: the object and the summary. `names`: what
+# was renamed before (.write_viewer_names), which the summary says too.
+.write_pulled <- function(data, plans, previous, remove, sets, held_sets, skipped, names = .no_names_written) {
   data <- .object_with_columns(data, plans, remove)
   record <- .object_record(data)
   pulled <- previous[setdiff(intersect(names(previous), .object_column_names(data)), remove)]
@@ -554,12 +608,34 @@ cellucid_results <- function(viewer) {
   data <- .object_with_record(data, record)
   summary <- list(
     columns = stats::setNames(lapply(plans, `[[`, "metadata"), vapply(plans, `[[`, "", "name")),
-    removed = remove,
+    renamed_columns = names$columns,
+    renamed_categories = names$categories,
+    removed = c(remove, names$removed),
     gene_sets = merged$brought,
     removed_gene_sets = merged$removed,
     skipped = skipped
   )
   list(data = data, summary = summary)
+}
+
+# What cellucid_pull() returns of .write_pulled()'s object and summary. The
+# object alone cannot say that something the person made in the viewer is not
+# in it, so a message does, with what writes it; a field this session pushed
+# is in the object already and is not named. Nor can it say which of its own
+# names a pull changed: another message does.
+.pulled <- function(written, return_summary) {
+  if (return_summary) return(written)
+  summary <- written$summary
+  renamed <- function(names) paste0(names(names), " is now ", unlist(names), collapse = ", ")
+  said <- c(if (length(summary$renamed_columns) > 0L) paste0("\n  ", renamed(summary$renamed_columns)),
+            vapply(names(summary$renamed_categories), function(column) paste0("\n  ", column, ": ", renamed(summary$renamed_categories[[column]])), ""))
+  if (length(said) > 0L) .inform("Renamed as in the viewer:", paste(said, collapse = ""))
+  left <- Filter(function(why) !identical(why, .pushed_words), written$summary$skipped)
+  if (length(left) > 0L) {
+    named <- split(names(left), factor(unlist(left), levels = unique(unlist(left))))
+    .inform("Not written:", paste0("\n  ", vapply(named, paste, "", collapse = ", "), ": ", names(named), collapse = ""))
+  }
+  written$data
 }
 
 cellucid_pull <- function(
@@ -575,25 +651,34 @@ cellucid_pull <- function(
     field_prefix = "",
     on_conflict = "error",
     prune = TRUE,
+    renames = TRUE,
     return_summary = FALSE
 ) {
   if (missing(data) || missing(source)) {
-    .abort("cellucid_pull() needs data (the object) and source (a viewer, or files the web app exported).")
+    .round_trip_refused("pull-source-type", "cellucid_pull() needs data (the object) and source (a viewer, or files the web app exported).")
   }
-  .validate_flag(return_summary, "return_summary")
+  .validate_pull_flag(return_summary, "return_summary")
   options <- .pull_options(highlights, fields, visibility, gene_sets, include_pushed, highlight_prefix,
-                           field_prefix, on_conflict, prune)
+                           field_prefix, on_conflict, prune, renames)
   if (inherits(source, "cellucid_viewer")) {
-    if (length(list(...)) > 0L) .abort("Arguments after source are for a session file; a viewer takes none.")
+    if (length(list(...)) > 0L) .round_trip_refused("pull-option-type", "Arguments after source are for a session file; a viewer takes none.")
     .require_viewer_order(data, source)
     results <- cellucid_results(source)
     found <- .result_candidates(data, results, options)
+    # The object's own names first: the columns written next are named beside the ones it has then.
+    given <- Filter(function(result) identical(result$kind, "names"), results)
+    names <- if (renames && length(given) > 0L) .write_viewer_names(data, given[[1L]]$meta, .pull_column_rule(data, source), prune) else .no_names_written
+    if (!is.null(names$data)) data <- names$data
     named <- .name_candidates(data, found$candidates, on_conflict)
-    held <- vapply(results, function(result) paste(.viewer_source, result$kind, result$id, sep = "\r"), "")
+    # A computed column whose values the browser lacks is still the viewer's.
+    held <- unlist(lapply(results, function(result) {
+      kinds <- if (identical(result$kind, "unsent")) c("categorical", "continuous") else result$kind
+      paste(.viewer_source, kinds, result$id, sep = "\r")
+    }))
     remove <- if (prune) .pruned(data, named$previous, named$plans, held) else character()
     written <- .write_pulled(data, named$plans, named$previous, remove, if (gene_sets) .gene_sets_of(results),
-                             if (prune) held, found$skipped)
-    return(if (return_summary) written else written$data)
+                             if (prune) held, c(found$skipped, names$skipped), names)
+    return(.pulled(written, return_summary))
   }
   paths <- .export_paths(source)
   files <- .results_of_files(paths, data)
@@ -602,11 +687,12 @@ cellucid_pull <- function(
   sets <- .gene_sets_of(files$results)
   extra <- .session_view_arguments(list(...))
   for (path in files$sessions) {
-    # The state the session shows (its active tracker's head), checked as an
+    # The state the session shows (its active history's head), checked as an
     # apply checks it; its names are then settled with every other column of
     # this pull (on_conflict, reuse). A pull writes results; renaming the
     # object's own columns is cellucid_apply_session()'s.
     shown <- .session_columns(data, cellucid_read_session(path), extra)
+    if (fields) found$skipped[names(shown$left_out)] <- shown$left_out
     source <- basename(path)
     for (column in shown$columns) {
       kind <- column$metadata$kind
@@ -635,14 +721,14 @@ cellucid_pull <- function(
   }
   named <- .name_candidates(data, candidates, on_conflict)
   written <- .write_pulled(data, named$plans, named$previous, character(), if (gene_sets) sets, NULL, found$skipped)
-  if (return_summary) written else written$data
+  .pulled(written, return_summary)
 }
 
 # --- The web app's exports ----------------------------------------------------
 
 .export_paths <- function(source) {
   if (!is.character(source) || length(source) == 0L || anyNA(source)) {
-    .abort("source must be a viewer, or the paths of files the web app exported (.csv, .gmt, .cellucid-session).")
+    .round_trip_refused("pull-source-type", "source must be a viewer, or the paths of files the web app exported (.csv, .gmt, .cellucid-session).")
   }
   paths <- character()
   for (item in path.expand(source)) {
@@ -652,10 +738,11 @@ cellucid_pull <- function(
     } else if (file.exists(item)) {
       paths <- c(paths, item)
     } else {
-      .abort(item, " does not exist.")
+      .round_trip_refused("pull-file-missing", item, " does not exist.")
     }
   }
-  if (length(paths) == 0L) .abort(.format_value_list(source), " holds no .csv, .gmt or .cellucid-session file to pull.")
+  if (length(paths) == 0L) .round_trip_refused("pull-folder-empty",
+                                               .format_value_list(source), " holds no .csv, .gmt or .cellucid-session file to pull.")
   paths
 }
 
@@ -679,8 +766,8 @@ cellucid_pull <- function(
     } else if (endsWith(lower, ".cellucid-session")) {
       sessions <- c(sessions, path)
     } else {
-      .abort(basename(path), ": cellucid_pull() reads the web app's exports -- .csv (obs columns), .gmt (gene sets) ",
-             "and .cellucid-session files.")
+      .round_trip_refused("pull-file-type", basename(path), ": cellucid_pull() reads the web app's exports -- .csv (obs columns), .gmt (gene sets) ",
+                          "and .cellucid-session files.")
     }
   }
   list(results = results, sessions = sessions)
@@ -689,30 +776,40 @@ cellucid_pull <- function(
 # What a column of an obs-column CSV holds (its kind row).
 .csv_kinds <- c("highlight", "categorical", "continuous")
 # The first cell of an obs-column CSV's third row, which lists each
-# categorical column's categories in the field's order (a JSON array of
-# strings; empty for the other kinds).
+# categorical column's categories as its legend lists them, an ordered
+# column's in its own order (a JSON array of strings; empty for the other
+# kinds).
 .csv_categories_row <- "categories"
 
 # A column's cell of the categories row: a categorical's categories in the
-# field's order (a JSON array of distinct strings), NULL for the other kinds.
+# order the viewer wrote them (a JSON array of distinct strings), NULL for the
+# other kinds.
+# Cells' text: without the apostrophe the web app writes before one a
+# spreadsheet would run as a formula (csv-export.js csvText).
+.csv_text <- function(cells) sub("^'(?='*\\s*[=+\\-@](?s:.*)[(|!])", "", cells, perl = TRUE)
+
 .csv_categories <- function(listed, column, kind, file) {
   if (!identical(kind, "categorical")) {
-    if (nzchar(listed)) .abort(file, ": the ", kind, " column '", column, "' lists categories; only a categorical column does.")
+    if (nzchar(listed)) .round_trip_refused("pull-csv-categories-kind",
+                                            file, ": the ", kind, " column '", column, "' lists categories; only a categorical column does.")
     return(NULL)
   }
   if (!nzchar(listed)) {
-    .abort(file, ": the categorical column '", column, "' lists no categories (its cell of the '", .csv_categories_row,
-           "' row holds them, as a JSON array of strings).")
+    .round_trip_refused("pull-csv-categories-missing",
+                        file, ": the categorical column '", column, "' lists no categories (its cell of the '", .csv_categories_row,
+                        "' row holds them, as a JSON array of strings).")
   }
   parsed <- tryCatch(jsonlite::parse_json(listed, simplifyVector = FALSE), error = function(error) NULL)
   strings <- is.list(parsed) && is.null(names(parsed)) &&
     all(vapply(parsed, function(value) is.character(value) && length(value) == 1L, logical(1)))
   if (!strings) {
-    .abort(file, ": the categories of the categorical column '", column, "' are not a JSON array of strings: ", listed)
+    .round_trip_refused("pull-csv-categories-json",
+                        file, ": the categories of the categorical column '", column, "' are not a JSON array of strings: ", listed)
   }
   categories <- as.character(unlist(parsed))
   if (anyDuplicated(categories)) {
-    .abort(file, ": the categorical column '", column, "' lists the category '", categories[anyDuplicated(categories)], "' twice.")
+    .round_trip_refused("pull-csv-category-twice",
+                        file, ": the categorical column '", column, "' lists the category '", categories[anyDuplicated(categories)], "' twice.")
   }
   categories
 }
@@ -720,8 +817,9 @@ cellucid_pull <- function(
 # An obs-column CSV the web app exports: a header row (obs_name, then each
 # column's name), a kind row (kind, then each column's kind: highlight,
 # categorical or continuous), a categories row (categories, then each
-# categorical column's categories in the field's order as a JSON array of
-# strings, empty for the other kinds), then a row per cell. Each column is
+# categorical column's categories as its legend lists them, an ordered
+# column's in its own order, as a JSON array of strings, empty for the other
+# kinds), then a row per cell. Each column is
 # written as named, as its kind says -- never guessed from its values; a
 # categorical's levels are the categories row's, in its order, those no cell
 # holds too, and a label it does not list is refused; a cell the file does
@@ -729,22 +827,23 @@ cellucid_pull <- function(
 .read_obs_csv <- function(path, cells) {
   table <- utils::read.csv(path, header = FALSE, colClasses = "character", check.names = FALSE,
                            na.strings = character(), encoding = "UTF-8")
+  table[] <- lapply(table, .csv_text)
   file <- basename(path)
   if (nrow(table) < 3L || !identical(table[1L, 1L], .obs_name_column) || !identical(table[2L, 1L], "kind") ||
       !identical(table[3L, 1L], .csv_categories_row)) {
-    .abort(file, ": an obs-column CSV starts with a header row whose first cell is '", .obs_name_column,
-           "', a kind row whose first cell is 'kind' (then each column's kind: ", paste(.csv_kinds, collapse = ", "),
-           ") and a categories row whose first cell is '", .csv_categories_row,
-           "' (then each categorical column's categories, as a JSON array of strings).")
+    .round_trip_refused("pull-csv-header", file, ": an obs-column CSV starts with a header row whose first cell is '", .obs_name_column,
+                        "', a kind row whose first cell is 'kind' (then each column's kind: ", paste(.csv_kinds, collapse = ", "),
+                        ") and a categories row whose first cell is '", .csv_categories_row,
+                        "' (then each categorical column's categories, as a JSON array of strings).")
   }
   header <- as.character(table[1L, ])
   kinds <- as.character(table[2L, ])
   listed <- as.character(table[3L, ])
-  if (anyDuplicated(header)) .abort(file, ": a column is named twice.")
+  if (anyDuplicated(header)) .round_trip_refused("pull-csv-column-twice", file, ": a column is named twice.")
   for (index in seq_along(header)[-1L]) {
     if (!kinds[[index]] %in% .csv_kinds) {
-      .abort(file, ": the column '", header[[index]], "' is of kind '", kinds[[index]], "', not one of ",
-             paste(.csv_kinds, collapse = ", "), ".")
+      .round_trip_refused("pull-csv-kind", file, ": the column '", header[[index]], "' is of kind '", kinds[[index]], "', not one of ",
+                          paste(.csv_kinds, collapse = ", "), ".")
     }
   }
   categories_of <- lapply(seq_along(header)[-1L], function(index) {
@@ -752,12 +851,13 @@ cellucid_pull <- function(
   })
   rows <- table[-(1:3), , drop = FALSE]
   names_given <- rows[[1L]]
-  if (anyDuplicated(names_given)) .abort(file, ": the cell '", names_given[anyDuplicated(names_given)], "' is listed twice.")
-  if (anyDuplicated(cells)) .abort("This object's cell names are not unique.")
+  if (anyDuplicated(names_given)) .round_trip_refused("pull-csv-cell-twice",
+                                                      file, ": the cell '", names_given[anyDuplicated(names_given)], "' is listed twice.")
+  if (anyDuplicated(cells)) .round_trip_refused("object-names-twice", "This object's cell names are not unique.")
   positions <- match(names_given, cells)
   if (anyNA(positions)) {
-    .abort(file, ": ", sum(is.na(positions)), " of its cells are not in this object (first: '",
-           names_given[is.na(positions)][[1L]], "').")
+    .round_trip_refused("pull-csv-cell-unknown", file, ": ", sum(is.na(positions)), " of its cells are not in this object (first: '",
+                        names_given[is.na(positions)][[1L]], "').")
   }
   order_of <- order(positions)
   results <- list()
@@ -772,8 +872,8 @@ cellucid_pull <- function(
       lowered <- tolower(text)
       unreadable <- present & !lowered %in% c("true", "false")
       if (any(unreadable)) {
-        .abort(file, ": the highlight column '", column, "' holds '", text[unreadable][[1L]],
-               "'; a highlight column holds true, false or nothing.")
+        .round_trip_refused("pull-csv-highlight", file, ": the highlight column '", column, "' holds '", text[unreadable][[1L]],
+                            "'; a highlight column holds true, false or nothing.")
       }
       results[[length(results) + 1L]] <- c(base, list(
         kind = "highlight", cells = sort(positions[present & lowered == "true"]), values = NULL,
@@ -784,8 +884,8 @@ cellucid_pull <- function(
       numbers <- suppressWarnings(as.numeric(ifelse(present, text, NA)))
       unreadable <- present & (is.na(numbers) | is.infinite(numbers))
       if (any(unreadable)) {
-        .abort(file, ": the continuous column '", column, "' holds '", text[unreadable][[1L]],
-               "'; a continuous column holds finite numbers or nothing.")
+        .round_trip_refused("pull-csv-number", file, ": the continuous column '", column, "' holds '", text[unreadable][[1L]],
+                            "'; a continuous column holds finite numbers or nothing.")
       }
       results[[length(results) + 1L]] <- c(base, list(
         kind = "continuous", cells = positions[order_of], values = numbers[order_of],
@@ -800,8 +900,9 @@ cellucid_pull <- function(
       found <- match(labels, categories)
       unlisted <- labeled & is.na(found)
       if (any(unlisted)) {
-        .abort(file, ": the categorical column '", column, "' holds '", labels[unlisted][[1L]], "', which its categories (the '",
-               .csv_categories_row, "' row) do not list.")
+        .round_trip_refused("pull-csv-category-unlisted",
+                            file, ": the categorical column '", column, "' holds '", labels[unlisted][[1L]], "', which its categories (the '",
+                            .csv_categories_row, "' row) do not list.")
       }
       codes <- ifelse(labeled, found - 1, 4294967295)
       base$value_type <- "uint32"
@@ -822,29 +923,33 @@ cellucid_pull <- function(
 
 cellucid_write_gmt <- function(gene_sets, file, descriptions = NULL) {
   if (!is.list(gene_sets) || is.null(names(gene_sets)) || any(!nzchar(names(gene_sets)))) {
-    .abort("gene_sets must be a named list: each set's name and its genes.")
+    .round_trip_refused("gmt-sets", "gene_sets must be a named list: each set's name and its genes.")
   }
   file <- .validate_required_string(file, "file")
   lines <- character(length(gene_sets))
   taken <- character()
   for (index in seq_along(gene_sets)) {
     name <- .clean_gmt_text(names(gene_sets)[[index]])
-    if (!nzchar(name)) .abort("A gene set needs a name.")
+    if (!nzchar(name)) .round_trip_refused("gmt-set-name", "A gene set needs a name.")
     name <- .unique_gene_set_name(name, taken)
     taken <- c(taken, name)
     genes <- unique(.clean_gmt_text(as.character(gene_sets[[index]])))
     description <- if (is.null(descriptions[[names(gene_sets)[[index]]]])) "" else .clean_gmt_text(descriptions[[names(gene_sets)[[index]]]])
     lines[[index]] <- paste(c(name, description, genes[nzchar(genes)]), collapse = "\t")
   }
-  con <- file(path.expand(file), "wb")
-  on.exit(close(con), add = TRUE)
-  writeLines(enc2utf8(lines), con, sep = "\n", useBytes = TRUE)
+  .replace_whole(path.expand(file), function(partial) {
+    con <- file(partial, "wb")
+    on.exit(close(con), add = TRUE)
+    writeLines(enc2utf8(lines), con, sep = "\n", useBytes = TRUE)
+  })
   invisible(normalizePath(path.expand(file), winslash = "/"))
 }
 
 cellucid_read_gmt <- function(file) {
   file <- .validate_required_string(file, "file")
-  lines <- readLines(path.expand(file), encoding = "UTF-8", warn = FALSE)
+  path <- path.expand(file)
+  if (!file.exists(path) || dir.exists(path)) .round_trip_refused("pull-file-missing", "No file at ", file, ".")
+  lines <- readLines(path, encoding = "UTF-8", warn = FALSE)
   sets <- list()
   for (line in lines) {
     if (!nzchar(trimws(line))) next
@@ -868,32 +973,38 @@ cellucid_read_gmt <- function(file) {
 # priority order, by the original position its record gives the row
 # (.stored_order()). An object holding the same cells in another order --
 # read from such a file as stored, or reordered since -- would take each
-# result in the wrong cells. When the viewer's names are not known here (a
-# file it serves from disk), an object in a file's stored order is still told
-# by its priority record.
+# result in the wrong cells, as one of another number of cells would (some
+# filtered away since). When the viewer's names are not known here (a file it
+# serves from disk), an object in a file's stored order is still told by its
+# priority record.
 .require_viewer_order <- function(data, viewer) {
   # In a verified stored order that moves a cell: a record that does not
   # describe the cells leaves each its own original position. The names must
-  # be the viewer's in order, repeated names included; the record tells an
-  # object in a file's stored order whatever its names.
+  # be the viewer's in order, a repeated one numbered as the viewer is given
+  # it; the record tells an object in a file's stored order whatever its names.
   positions <- .stored_order_of(data)$positions
   stored <- !is.null(positions) && !identical(as.double(positions), as.double(seq_along(positions) - 1))
   names <- viewer$cell_names
   given <- .object_cells(data)
-  if (!is.null(names) && !is.null(given)) {
-    if (length(given) != length(names)) return(invisible())
-    if (identical(as.character(given), as.character(names)) && !stored) return(invisible())
-    if (!anyDuplicated(names) && !anyDuplicated(given)) {
-      missing <- is.na(match(given, names))
-      if (any(missing)) {
-        .abort(sum(missing), " of this object's cells are not cells of the viewer's dataset (first: '",
-               given[missing][[1L]], "'): pass the object the viewer shows.")
-      }
+  shown <- if (is.null(names)) .dataset_cell_count(viewer) else length(names)
+  if (!is.null(shown) && length(given) != shown) {
+    .round_trip_refused("pull-other-cell-count",
+                        "The viewer shows a dataset of ", shown, " ", .plural(shown, "cell"), " and this object has ", length(given),
+                        ": pass the object the viewer shows, with its cells in the same order.")
+  }
+  if (!is.null(names)) {
+    if (anyDuplicated(given)) given <- .make_unique_names(given)$names
+    if (identical(given, as.character(names)) && !stored) return(invisible())
+    missing <- is.na(match(given, names))
+    if (any(missing)) {
+      .round_trip_refused("object-other-cells", sum(missing), " of this object's cells are not cells of the viewer's dataset (first: '",
+                          given[missing][[1L]], "'): pass the object the viewer shows.")
     }
   } else if (!stored) {
     return(invisible())
   }
-  .abort(
+  .round_trip_refused(
+    if (stored) "object-stored-order" else "object-cell-order",
     "This object holds the viewer's cells in another order",
     if (stored) " (a Cellucid-ready file's stored order: uns['cellucid']['priority'])",
     ", and the viewer names cells in their original order. ",
@@ -905,10 +1016,10 @@ cellucid_read_gmt <- function(file) {
 cellucid_subset <- function(data, viewer, which = NULL) {
   .require_viewer(viewer)
   .require_viewer_order(data, viewer)
-  n <- length(.object_cells(data))
   if (is.null(which)) {
     selection <- cellucid_selection(viewer)
-    if (is.null(selection)) .abort("The viewer has sent no selection yet; select cells, or name a highlight group.")
+    if (is.null(selection)) .round_trip_refused("subset-no-selection",
+                                                "The viewer has sent no selection yet; select cells, or name a highlight group.")
     cells <- selection$cells
   } else {
     which <- .validate_required_string(which, "which")
@@ -920,11 +1031,10 @@ cellucid_subset <- function(data, viewer, which = NULL) {
     if (length(matches) != 1L) {
       groups <- vapply(Filter(function(result) identical(result$kind, "highlight"), results),
                        function(result) paste0(result$id, " (", result$meta$label, ")"), "")
-      .abort("'", which, "' names ", length(matches), " highlight groups; name one by id. The viewer holds: ",
-             if (length(groups) == 0L) "no highlight group" else paste(groups, collapse = ", "))
+      .round_trip_refused("subset-group", "'", which, "' names ", length(matches), " highlight groups; name one by id. The viewer holds: ",
+                          if (length(groups) == 0L) "no highlight group" else paste(groups, collapse = ", "))
     }
-    if (matches[[1L]]$n_obs != n) .abort("The viewer shows ", matches[[1L]]$n_obs, " ", .plural(matches[[1L]]$n_obs, "cell"), " and this object has ", n, ".")
-    cells <- matches[[1L]]$cells %||% seq_len(n)
+    cells <- matches[[1L]]$cells %||% seq_along(.object_cells(data))
   }
   if (is.data.frame(data)) data[cells, , drop = FALSE] else data[, cells]
 }
@@ -934,13 +1044,36 @@ cellucid_subset <- function(data, viewer, which = NULL) {
 # the var column its data mapping names the genes by, else the identifiers.
 cellucid_gene_sets <- function(viewer, symbols = FALSE) {
   .require_viewer(viewer)
-  .validate_flag(symbols, "symbols")
+  .validate_pull_flag(symbols, "symbols")
   sets <- .gene_sets_of(cellucid_results(viewer))
   stats::setNames(lapply(sets, function(set) if (symbols) set$entry$symbols %||% set$entry$genes else set$entry$genes),
                   vapply(sets, `[[`, "", "name"))
 }
 
 # --- Pushing into the viewer --------------------------------------------------
+
+# The position in the viewer's dataset of each cell `given` names, never of the
+# place it stands in: names that cannot be looked up (R does not read those of
+# a file it serves) are refused. A name several of its cells have says none of
+# them (cellucid-python refuses it too): match() would take the first, and put
+# a value on a cell nobody meant.
+.pushed_positions <- function(given, cell_names, what) {
+  if (is.null(cell_names)) {
+    .round_trip_refused("push-viewer-names-unknown", "The viewer shows a file, whose cell names R does not hold, so ", what,
+                        " do not say which cell each value is for: give the values in the file's order, without names (unname()).")
+  }
+  if (anyDuplicated(cell_names)) {
+    .round_trip_refused("push-viewer-names-twice", "The viewer's cell names are not unique, so ", what,
+                        " do not say which cell each value is for: push one value per cell, in order and without names.")
+  }
+  positions <- match(given, cell_names)
+  if (anyNA(positions)) {
+    .round_trip_refused("push-cell-unknown", sum(is.na(positions)), " of ", what, " are not cells of the viewer's dataset (first: '",
+                        given[is.na(positions)][[1L]], "').")
+  }
+  if (anyDuplicated(positions)) .round_trip_refused("push-cell-twice", "A cell is named twice by ", what, ".")
+  positions
+}
 
 # The field.push parameters of one column: a named vector or factor aligned by
 # its names to the viewer's cells (some or all), or one value per cell in
@@ -950,20 +1083,16 @@ cellucid_gene_sets <- function(viewer, symbols = FALSE) {
 .field_push_params <- function(values, key, n, cell_names) {
   cells <- NULL
   given <- names(values)
-  if (!is.null(given) && !is.null(cell_names) && !identical(given, cell_names)) {
-    positions <- match(given, cell_names)
-    if (anyNA(positions)) {
-      .abort(sum(is.na(positions)), " of the column's names are not cells of the viewer's dataset (first: '",
-             given[is.na(positions)][[1L]], "').")
-    }
-    if (anyDuplicated(positions)) .abort("The column names a cell twice.")
+  if (!is.null(given) && !identical(given, cell_names)) {
+    positions <- .pushed_positions(given, cell_names, "the column's names")
     order_of <- order(positions)
     values <- values[order_of]
     cells <- positions[order_of] - 1
     if (length(cells) == n) cells <- NULL
   } else if (!is.null(n) && length(values) != n) {
-    .abort("The column has ", length(values), " ", .plural(length(values), "value"), " for the viewer's ", n, " ", .plural(n, "cell"),
-           "; give one per cell in order, or name them by cell.")
+    .round_trip_refused("push-cell-count",
+                        "The column has ", length(values), " ", .plural(length(values), "value"), " for the viewer's ", n, " ", .plural(n, "cell"),
+                        "; give one per cell in order, or name them by cell.")
   }
   n_obs <- n %||% length(values)
   if (is.logical(values)) {
@@ -973,17 +1102,23 @@ cellucid_gene_sets <- function(viewer, symbols = FALSE) {
   }
   cells <- if (is.null(cells)) NULL else .typed_array(cells, "uint32")
   if (is.factor(values) || is.character(values)) {
-    factor_values <- if (is.factor(values)) values else factor(values)
+    # Labels in code-point order, as a file holds them, whatever the computer's locale.
+    factor_values <- if (is.factor(values)) values else factor(values, levels = .sort_code_points(unique(values[!is.na(values)])))
     categories <- levels(factor_values)
-    if (length(categories) == 0L) .abort("The column has no value to push.")
+    if (length(categories) == 0L) .round_trip_refused("push-column-empty", "The column has no value to push.")
     type <- if (length(categories) < 255) "uint8" else if (length(categories) < 65535) "uint16" else "uint32"
     codes <- as.double(as.integer(factor_values) - 1L)
     codes[is.na(codes)] <- 2^(8 * .viewer_value_types[[type]]) - 1
     return(list(key = key, kind = "categorical", categories = as.list(categories), n_obs = n_obs, cells = cells,
                 values = .typed_array(codes, type)))
   }
-  if (!is.numeric(values)) .abort("Push labels (a factor, characters, TRUE/FALSE) or numbers.")
-  if (any(is.infinite(values))) .abort("The column holds an infinity; the viewer takes finite numbers (NA for no value).")
+  if (!is.numeric(values)) .round_trip_refused("push-column-type", "Push labels (a factor, characters, TRUE/FALSE) or numbers.")
+  if (any(is.infinite(values))) .round_trip_refused("push-column-infinite",
+                                                    "The column holds an infinity; the viewer takes finite numbers (NA for no value).")
+  if (any(abs(values) > .float32_max_magnitude, na.rm = TRUE)) {
+    .round_trip_refused("push-column-float32", "The column holds a value beyond the float32 range the viewer takes (about 3.4e38); ",
+                        "scale it first, or push its logarithm.")
+  }
   list(key = key, kind = "continuous", categories = NULL, n_obs = n_obs, cells = cells,
        values = .typed_array(as.double(values), "float32"))
 }
@@ -995,27 +1130,27 @@ cellucid_gene_sets <- function(viewer, symbols = FALSE) {
 .embedding_push_params <- function(values, key, n, cell_names) {
   if (is.data.frame(values)) values <- as.matrix(values)
   if (!is.matrix(values) || !is.numeric(values)) {
-    .abort("Push an embedding as a numeric matrix: one row of 2 or 3 coordinates per cell.")
+    .round_trip_refused("push-embedding-type", "Push an embedding as a numeric matrix: one row of 2 or 3 coordinates per cell.")
   }
-  if (!ncol(values) %in% c(2L, 3L)) .abort("An embedding has 2 or 3 coordinates a cell; this one has ", ncol(values), ".")
+  if (!ncol(values) %in% c(2L, 3L)) .round_trip_refused("push-embedding-width",
+                                                        "An embedding has 2 or 3 coordinates a cell; this one has ", ncol(values), ".")
   cells <- NULL
   given <- rownames(values)
-  if (!is.null(given) && !is.null(cell_names) && !identical(given, cell_names)) {
-    positions <- match(given, cell_names)
-    if (anyNA(positions)) {
-      .abort(sum(is.na(positions)), " of the embedding's row names are not cells of the viewer's dataset (first: '",
-             given[is.na(positions)][[1L]], "').")
-    }
-    if (anyDuplicated(positions)) .abort("The embedding names a cell twice.")
+  if (!is.null(given) && !identical(given, cell_names)) {
+    positions <- .pushed_positions(given, cell_names, "the embedding's row names")
     order_of <- order(positions)
     values <- values[order_of, , drop = FALSE]
     cells <- positions[order_of] - 1
     if (length(cells) == n) cells <- NULL
   } else if (!is.null(n) && nrow(values) != n) {
-    .abort("The embedding has ", nrow(values), " ", .plural(nrow(values), "row"), " for the viewer's ", n, " ", .plural(n, "cell"),
-           "; give one per cell in order, or name the rows by cell.")
+    .round_trip_refused("push-cell-count",
+                        "The embedding has ", nrow(values), " ", .plural(nrow(values), "row"), " for the viewer's ", n, " ", .plural(n, "cell"),
+                        "; give one per cell in order, or name the rows by cell.")
   }
-  if (any(is.infinite(values))) .abort("The embedding holds an infinity; the viewer takes finite coordinates (NA for no position).")
+  if (any(abs(values) > .float32_max_magnitude, na.rm = TRUE)) {
+    .round_trip_refused("push-embedding-infinite", "The embedding holds an infinity, or a coordinate beyond the float32 range the viewer ",
+                        "takes (about 3.4e38); it takes finite coordinates (NA for no position).")
+  }
   rows <- as.double(t(values))
   rows[is.na(rows)] <- NaN
   list(key = key, n_obs = n %||% nrow(values), cells = if (is.null(cells)) NULL else .typed_array(cells, "uint32"),
@@ -1025,15 +1160,25 @@ cellucid_gene_sets <- function(viewer, symbols = FALSE) {
 # The graph.push parameters of one neighbor graph over every cell in order: a
 # sparse or dense square matrix, in compressed rows (the columns of its
 # transpose), stored zeros left out, uint32 row starts and neighbors and
-# float32 weights. The viewer checks the rest (symmetric, weights finite and
-# not negative).
-.graph_push_params <- function(graph, key, n) {
-  matrix <- tryCatch(methods::as(methods::as(methods::as(graph, "dMatrix"), "generalMatrix"), "CsparseMatrix"),
-                     error = function(error) NULL)
-  if (is.null(matrix)) .abort("Push a neighbor graph as a sparse or dense square matrix (a Seurat Graph, a dgCMatrix).")
+# float32 weights. Rows and columns that name their cells are read by the names;
+# a side without them lists the cells as the other does. The viewer checks the
+# rest (symmetric, weights finite and not negative).
+.graph_push_params <- function(graph, key, n, cell_names) {
+  if (!inherits(graph, "Matrix") && !.is_base_numeric_matrix(graph)) {
+    .round_trip_refused("push-graph-type", "Push a neighbor graph as a sparse or dense square matrix (a Seurat Graph, a dgCMatrix).")
+  }
+  matrix <- .as_dgcmatrix(graph)
   if (nrow(matrix) != ncol(matrix) || (!is.null(n) && nrow(matrix) != n)) {
-    .abort("The graph is ", nrow(matrix), " by ", ncol(matrix), " and the viewer's dataset has ", n %||% nrow(matrix), " ",
-           .plural(n %||% nrow(matrix), "cell"), ": a neighbor graph has a row and a column a cell.")
+    .round_trip_refused("push-graph-shape",
+                        "The graph is ", nrow(matrix), " by ", ncol(matrix), " and the viewer's dataset has ", n %||% nrow(matrix), " ",
+                        .plural(n %||% nrow(matrix), "cell"), ": a neighbor graph has a row and a column a cell.")
+  }
+  given <- list(rownames(matrix) %||% colnames(matrix), colnames(matrix) %||% rownames(matrix))
+  if (!is.null(given[[1L]])) {
+    at <- lapply(given, function(names) {
+      if (identical(names, cell_names)) TRUE else order(.pushed_positions(names, cell_names, "the graph's row and column names"))
+    })
+    if (!isTRUE(at[[1L]]) || !isTRUE(at[[2L]])) matrix <- matrix[at[[1L]], at[[2L]], drop = FALSE]
   }
   rows <- Matrix::drop0(Matrix::t(matrix))
   list(key = key, n_obs = nrow(matrix), cells = NULL, indptr = .typed_array(as.double(rows@p), "uint32"),
@@ -1049,10 +1194,10 @@ cellucid_gene_sets <- function(viewer, symbols = FALSE) {
 # once (or when the viewer's channel opens). Nothing waits for the viewer.
 cellucid_push <- function(viewer, values, key = NULL) {
   .require_viewer(viewer)
-  if (is.null(key)) .abort("Name the field in the viewer: key = \"...\".")
+  if (is.null(key)) .round_trip_refused("push-name-missing", "Name the field in the viewer: key = \"...\".")
   key <- .validate_required_string(trimws(key), "key")
-  .act(viewer, "field.push", .field_push_params(values, key, .dataset_cell_count(viewer), viewer$cell_names),
-       "cellucid_push()")
+  .act_push(viewer, "field.push", .field_push_params(values, key, .dataset_cell_count(viewer), viewer$cell_names),
+            "cellucid_push()", names(values))
 }
 
 # An embedding computed in R (a t-SNE, a UMAP with other parameters) as the
@@ -1061,15 +1206,26 @@ cellucid_push <- function(viewer, values, key = NULL) {
 # when the viewer's channel opens). Help page: man/cellucid_push_embedding.Rd.
 cellucid_push_embedding <- function(viewer, values, key) {
   .require_viewer(viewer)
-  if (missing(key) || is.null(key)) .abort("Name the embedding in the viewer: key = \"X_tsne\".")
+  if (missing(key) || is.null(key)) .round_trip_refused("push-name-missing", "Name the embedding in the viewer: key = \"X_tsne\".")
   key <- .validate_required_string(trimws(key), "key")
-  .act(viewer, "embedding.push", .embedding_push_params(values, key, .dataset_cell_count(viewer), viewer$cell_names),
-       "cellucid_push_embedding()")
+  .act_push(viewer, "embedding.push", .embedding_push_params(values, key, .dataset_cell_count(viewer), viewer$cell_names),
+            "cellucid_push_embedding()", .supplied_row_names(values))
 }
 
 cellucid_push_graph <- function(viewer, graph, key) {
   .require_viewer(viewer)
-  if (missing(key) || is.null(key)) .abort("Name the graph in the viewer: key = \"connectivities\".")
+  if (missing(key) || is.null(key)) .round_trip_refused("push-name-missing", "Name the graph in the viewer: key = \"connectivities\".")
   key <- .validate_required_string(trimws(key), "key")
-  .act(viewer, "graph.push", .graph_push_params(graph, key, .dataset_cell_count(viewer)), "cellucid_push_graph()")
+  .act_push(viewer, "graph.push", .graph_push_params(graph, key, .dataset_cell_count(viewer), viewer$cell_names),
+            "cellucid_push_graph()", rownames(graph) %||% colnames(graph))
+}
+
+# Send a push, keeping on its request how it is matched to the viewer's cells
+# (cellucid_action_result() adds it to the answer as `matched`): "name", by
+# the names `given`; "position", one value a cell in order, without names.
+.act_push <- function(viewer, action, params, caller, given) {
+  request <- .act(viewer, action, params, caller)
+  record <- get("record", envir = request, inherits = FALSE)
+  record$matched <- if (is.null(given)) "position" else "name"
+  invisible(request)
 }

@@ -5,10 +5,11 @@
 \alias{cellucid_analysis_quick_set}
 \title{Choose the fields of the quick analysis}
 \usage{
-cellucid_analysis_quick_set(viewer, categorical, continuous, in_ = "panel")
+cellucid_analysis_quick_set(viewer, ..., categorical, continuous, in_ = "panel")
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
+\item{...}{Nothing: the arguments after it are given by name.}
 \item{categorical}{Categorical columns of the cells, by name (their composition). A vector or list of text (at least 1 character) (each once). Left out unless given (the viewer then chooses as its own control does).}
 \item{continuous}{Continuous columns of the cells, by name (their statistics). A vector or list of text (at least 1 character) (each once). Left out unless given (the viewer then chooses as its own control does).}
 \item{in_}{Either exactly \code{"panel"} (The Analysis panel); or a whole number (at least 1) (A floating analysis window, by its number (1 is the first open)). Default \code{"panel"}, the viewer's own. Sent as the parameter \code{in}.}
@@ -18,7 +19,7 @@ A \code{cellucid_action_request}, at once and invisibly: the action is sent now,
 \code{\link{cellucid_action_result}(request)} returns its outcome (what it did, as names, counts and ids), or \code{NULL} when it had nothing to report; \code{request$step} is the history step it made.
 }
 \description{
-The categorical columns whose composition and the continuous columns whose statistics the quick analysis shows (only the kinds given; before a choice it shows the first two obs columns of each); it updates by itself.
+The categorical columns whose composition and the continuous columns whose statistics the quick analysis shows (only the kinds given; before a choice it shows the first two obs columns of each); it draws at once, of the cells the view shows while it hides any.
 }
 \details{
 The viewer's action \code{analysis.quick.set} (Analysis). It changes the viewer's state: one step of the viewer's history, labeled as R's, undone like any other. The state it can change: \code{analysis}.

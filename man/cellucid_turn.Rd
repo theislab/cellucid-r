@@ -27,13 +27,13 @@ on the turn (\code{\link{cellucid_history_note_add}(viewer, target =
 list(turn = id), text = ...)}).
 
 \code{cellucid_last_history_change()}: the latest change of the viewer's
-history it told, \code{list(kind, tracker, head, step, branch)}, or
+history it told, \code{list(kind, history, head, step, branch)}, or
 \code{NULL} before the first: \code{kind} is \code{"step"} (a step
 recorded: \code{step} is its id), \code{"moved"} (the step shown moved:
 undo, redo, a jump, a branch switched to), \code{"edited"} (a note, a
-bookmark, a branch renamed, locked, archived or deleted), \code{"tracker"}
-(a tracker started, used, renamed or removed) or \code{"loaded"} (a session
-loaded); \code{tracker} the tracker in use, \code{head} the step shown and
+bookmark, a branch renamed, locked, archived or deleted), \code{"history"}
+(a history started, used, renamed or removed) or \code{"loaded"} (a session
+loaded); \code{history} the history in use, \code{head} the step shown and
 \code{branch} the active branch.
 }
 \description{
@@ -46,7 +46,7 @@ event: \code{cellucid_last_history_change()} is the latest, and
 \code{\link{cellucid_on}(viewer, "history_changed", handler)} runs code on
 each. The history is read as a session
 (\code{\link{cellucid_request_session}()}, then
-\code{\link{cellucid_trackers}()}) and changed through its actions, the
+\code{\link{cellucid_histories}()}) and changed through its actions, the
 generated \code{cellucid_history_*()} functions
 (\code{\link{cellucid_history_undo}()}, \code{\link{cellucid_history_jump}()},
 \code{\link{cellucid_history_note_add}()}, \ldots), as the State panel and

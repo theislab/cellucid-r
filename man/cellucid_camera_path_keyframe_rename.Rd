@@ -5,12 +5,13 @@
 \alias{cellucid_camera_path_keyframe_rename}
 \title{Rename a camera path keyframe}
 \usage{
-cellucid_camera_path_keyframe_rename(viewer, keyframe, label)
+cellucid_camera_path_keyframe_rename(viewer, keyframe, label, ...)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
 \item{keyframe}{A keyframe, by its label as the Camera path list shows it. Text (at least 1 character). Required.}
 \item{label}{The new label: the shot's name, and its caption while the path plays with captions on. Text (at least 1 character). Required.}
+\item{...}{Nothing: the action takes no other argument.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.

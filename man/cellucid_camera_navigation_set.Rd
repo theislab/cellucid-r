@@ -5,12 +5,13 @@
 \alias{cellucid_camera_navigation_set}
 \title{Set the navigation mode}
 \usage{
-cellucid_camera_navigation_set(viewer, view, mode)
+cellucid_camera_navigation_set(viewer, view, mode, ...)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
 \item{view}{A view: "View N" as the Compare views list numbers its rows (the live view is View 1 while it is shown, the kept views follow in the order they were kept). Text. Required.}
 \item{mode}{"orbit", "planar" or "free" (free-fly). One of \code{"orbit"}, \code{"planar"}, \code{"free"}. Required.}
+\item{...}{Nothing: the action takes no other argument.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.

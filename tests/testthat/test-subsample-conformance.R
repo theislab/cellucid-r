@@ -41,9 +41,7 @@ test_that("ranks and sizes are the specification's", {
     positions <- vapply(item$positions, as.numeric, numeric(1))
     expect_identical(cellucid:::.subsample_rank(item$seed, positions), vapply(item$ranks, as.numeric, numeric(1)))
   }
-  for (item in document$refusals) {
-    expect_error(.subsample_case(item), "cannot hold", label = item$name)
-  }
+  for (item in document$refusals) expect_subsample_refusal(.subsample_case(item), "subsample-minimum-per-category", info = item$name)
   for (item in document$fraction) {
     expect_identical(cellucid:::.subsample_count_from_fraction(item$fraction, item$nObs), as.numeric(item$k))
   }
@@ -71,8 +69,7 @@ test_that("a number's text is the one JavaScript's String() and Python's repr gi
   for (case in cases) expect_identical(text(case[[1L]]), case[[2L]], info = case[[2L]])
   expect_identical(text(c(5L, -2L, 0L, .Machine$integer.max, -.Machine$integer.max)),
                    c("5", "-2", "0", "2147483647", "-2147483647"))
-  expect_error(text(NA_real_), "finite")
-  expect_error(text(Inf), "finite")
+  for (value in list(NA_real_, NA_integer_, NaN, Inf)) expect_protocol_refusal(cellucid:::.js_numbers(value), "protocol-json-number")
 })
 
 test_that("a number's text at the extremes of a double is node's, each double named by its IEEE 754 bits", {
@@ -210,13 +207,41 @@ test_that("uniform and blocks are nested, and requests outside the specification
     if (!is.null(previous)) expect_true(all(previous %in% kept))
     previous <- kept
   }
-  expect_error(cellucid_subsample_cells(10, 0))
-  expect_error(cellucid_subsample_cells(10, 3, seed = -1))
-  expect_error(cellucid_subsample_cells(10, 3, seed = 2^32))
-  expect_error(cellucid_subsample_cells(10, fraction = 0))
-  expect_error(cellucid_subsample_cells(10, 3, fraction = 0.5))
-  expect_error(cellucid_subsample_cells(10, 3, method = "blocks"))
-  expect_error(cellucid_subsample_cells(4, 2, method = "stratified", groupby = factor(c("a", "b", "c", "a")), min_per_group = 1))
+  # Each request by the code of the rule it breaks (cellucid-python's
+  # test_requests_outside_the_specification_are_refused, the same rows).
+  frame <- data.frame(g = c("a", "b", "c", "a"))
+  groups <- factor(c("a", "b", "c", "a"))
+  flat <- matrix(0, 4, 3)
+  cases <- list(
+    list("subsample-positive-integer", 10, 0),
+    list("subsample-positive-integer", 10, "3"),
+    list("subsample-uint32", 10, 3, seed = -1),
+    list("subsample-uint32", 10, 3, seed = 2^32),
+    list("subsample-share", 10, fraction = 0),
+    list("subsample-share", 10, fraction = NaN),
+    list("subsample-size-twice", 10, 3, fraction = 0.5),
+    list("subsample-size-missing", 10),
+    list("subsample-method-unknown", 10, 3, method = "random"),
+    list("subsample-spec-key-missing", 10, 3, method = "blocks"),
+    list("subsample-stratified-field", 10, 3, method = "stratified"),
+    list("subsample-spatial-embedding", 10, 3, method = "spatial"),
+    list("subsample-allocation-unknown", 4, 2, method = "stratified", groupby = groups, allocation = "even"),
+    list("subsample-minimum-per-category", 4, 2, method = "stratified", groupby = groups, min_per_group = 1),
+    list("subsample-values-length", 4, 2, method = "stratified", groupby = groups[1:3]),
+    list("subsample-values-length", 4, 2, method = "spatial", basis = flat[1:3, 1:2]),
+    list("subsample-column-past-width", 4, 2, method = "spatial", basis = flat, columns = c(1, 4)),
+    list("subsample-spatial-columns", 4, 2, method = "spatial", basis = flat, columns = c(1, 2, 3, 1)),
+    list("subsample-spatial-columns", 4, 2, method = "spatial", basis = flat, columns = c(1, NA)),
+    list("subsample-spatial-columns", 4, 2, method = "spatial", basis = flat, columns = c(0, 1)),
+    list("subsample-grid-size", 4, 2, method = "spatial", basis = flat, columns = 1:3, grid_size = 2^20),
+    list("subsample-data-type", "data.h5ad", 2),
+    list("subsample-data-type", 4, 2, method = "stratified", groupby = "g"),
+    list("subsample-data-type", 4, 2, method = "spatial", basis = "UMAP"),
+    list("subsample-no-such-field", frame, 2, method = "stratified", groupby = "group")
+  )
+  for (case in cases) {
+    expect_subsample_refusal(do.call(cellucid_subsample_cells, case[-1L]), case[[1L]], info = case[[1L]])
+  }
   expect_identical(cellucid_subsample_cells(5, 9), 1:5)
 })
 
@@ -229,8 +254,28 @@ test_that("a session's subsample cells are read as the web app writes them", {
   )
   decoded <- cellucid:::.session_cells(record, 1234L)
   expect_identical(decoded$kept, kept)
+  expect_session_refusal(cellucid:::.session_cells(record, 1235L), "session-cells-count", info = "another count")
+  expect_session_refusal(cellucid:::.session_cells(c(record, list(extra = 1)), 1234L), "record-keys", info = "an unknown key")
   record$digest <- strrep("0", 16)
-  expect_error(cellucid:::.session_cells(record, 1234L), "digest")
+  expect_session_refusal(cellucid:::.session_cells(record, 1234L), "session-cells-digest", info = "other cells")
+})
+
+test_that("values that name the cells of an object are each its own cell's, in whatever order they stand", {
+  set.seed(4)
+  cells <- paste0("c", 1:60)
+  frame <- data.frame(g = sample(c("a", "b", "c"), 60, replace = TRUE), row.names = cells)
+  groups <- stats::setNames(frame$g, cells)
+  spots <- matrix(stats::rnorm(120), 60, 2, dimnames = list(cells, NULL))
+  expect_identical(
+    cellucid_subsample_cells(frame, 12, method = "stratified", groupby = rev(groups)),
+    cellucid_subsample_cells(frame, 12, method = "stratified", groupby = "g")
+  )
+  expect_identical(
+    cellucid_subsample_cells(frame, 12, method = "spatial", basis = spots[60:1, ], grid_size = 4),
+    cellucid_subsample_cells(frame, 12, method = "spatial", basis = unname(spots), grid_size = 4)
+  )
+  expect_subsample_refusal(cellucid_subsample_cells(frame, 12, method = "stratified", groupby = groups[-1]), "subsample-values-names")
+  expect_subsample_refusal(cellucid_subsample_cells(frame, 12, method = "spatial", basis = spots[-1, ]), "subsample-values-names")
 })
 
 test_that("categories of plain values are ordered by code point, never by the locale", {
@@ -271,7 +316,7 @@ test_that("an object in a file's stored order is refused until restored, then ke
     }
     if (identical(case$method, "blocks")) request <- c(request, list(block_size = case$blockSize))
     stored <- .stored_cells(frame, 7)
-    expect_error(do.call(cellucid_subsample_cells, c(list(stored), request)), "cellucid_restore_original_order", label = case$name)
+    expect_subsample_refusal(do.call(cellucid_subsample_cells, c(list(stored), request)), "cells-stored-order", info = case$name)
     restored <- cellucid_restore_original_order(stored)
     kept <- do.call(cellucid_subsample_cells, c(list(restored), request))
     expected <- vapply(case$kept, as.numeric, numeric(1))
@@ -290,7 +335,11 @@ test_that("an object in a file's stored order is refused until restored, then ke
   SummarizedExperiment::colData(stored)$cellucid_original_position <- positions
   S4Vectors::metadata(stored)$cellucid <- list(priority = list(seed = 7, specVersion = 1L, nObs = case$nObs, levels = cellucid:::.prefix_levels(case$nObs)))
   request <- list(n_cells = case$k, method = "spatial", seed = case$seed, basis = "SPACE", columns = seq_len(case$dimensions), grid_size = case$gridSize)
-  expect_error(do.call(cellucid_subsample_cells, c(list(stored), request)), "cellucid_restore_original_order")
+  expect_subsample_refusal(do.call(cellucid_subsample_cells, c(list(stored), request)), "cells-stored-order", info = "a constant axis")
+  request$basis <- "TSNE"
+  expect_subsample_refusal(do.call(cellucid_subsample_cells, c(list(cellucid_restore_original_order(stored)), request)),
+                           "subsample-no-such-embedding", info = "an embedding the object lacks")
+  request$basis <- "SPACE"
   kept <- do.call(cellucid_subsample_cells, c(list(cellucid_restore_original_order(stored)), request))
   expect_identical(as.numeric(kept) - 1, vapply(case$kept, as.numeric, numeric(1)))
 })
@@ -299,6 +348,7 @@ test_that("a record that no longer describes the cells warns and takes each row 
   stored <- .stored_cells(data.frame(row.names = paste0("c", 1:200)), 0)
   subset <- stored[1:150, , drop = FALSE]
   attr(subset, "cellucid") <- attr(stored, "cellucid")
-  expect_warning(kept <- cellucid_subsample_cells(subset, 15, seed = 3), "written for 200 cells")
+  said <- expect_warning(kept <- cellucid_subsample_cells(subset, 15, seed = 3))
+  expect_identical(conditionMessage(said), cellucid:::.stored_order_of(subset)$notice)
   expect_identical(kept, cellucid_subsample_cells(150, 15, seed = 3))
 })

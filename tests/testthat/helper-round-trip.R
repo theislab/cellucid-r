@@ -29,15 +29,16 @@ round_trip_cases <- function(table = round_trip_table()) {
 
 # A golden of the table (golden, mudata, categoricals): its session read, its
 # expected file, and each apply entry by name. The package's copies of the
-# web repository's files (history_golden/, names with underscores).
-round_trip_golden <- function(table, id) {
+# web repository's files (history_golden/, names with underscores). Read once a
+# process (golden_once(), helper-golden-session.R), as every case uses it.
+round_trip_golden <- function(table, id) golden_once(paste0("round-trip:", id), function() {
   files <- table$sessions[[id]]
   # history-golden-mudata.expected.json is history_golden_mudata.expected.json: the name's dashes, not its extension's.
   copy <- function(name) testthat::test_path("fixtures", "history_golden", paste0(gsub("-", "_", sub("\\..*$", "", name)), sub("^[^.]*", "", name)))
   expected <- jsonlite::read_json(copy(files$expected), simplifyVector = FALSE)
   list(id = id, path = copy(files$session), session = cellucid_read_session(copy(files$session)), expected = expected,
        entries = stats::setNames(expected$apply$sequence, vapply(expected$apply$sequence, function(entry) entry$name, "")))
-}
+})
 
 # The object an input fixture holds (the web repository's tests/fixtures/).
 round_trip_input <- function(input) {
@@ -78,14 +79,24 @@ as_json_value <- function(value) jsonlite::parse_json(jsonlite::toJSON(value, au
                                                        simplifyVector = FALSE)
 
 # A value of expected.json as R holds it: an array ({shape, values}) a vector
-# or a matrix, a list of numbers a vector.
+# or an array of its shape, a list of numbers a vector.
 expected_value <- function(value) {
   if (!is.list(value)) return(value)
   if (!is.null(value$shape) && !is.null(value$values)) {
     shape <- as.integer(unlist(value$shape))
-    # A float array's NaN is null in JSON (PCA's mean and std outside the selection): NaN again here, as written.
-    values <- unlist(lapply(value$values, function(entry) if (is.null(entry)) NaN else entry))
-    if (length(shape) == 2L) return(matrix(values, nrow = shape[[1L]], ncol = shape[[2L]], byrow = TRUE))
+    # A float array's NaN is null in JSON (PCA's mean and std outside the selection), its infinity a name (the log2 of
+    # no edge at all): each a number again here, as written.
+    infinity <- c(Infinity = Inf, `-Infinity` = -Inf)
+    values <- unlist(lapply(value$values, function(entry) {
+      if (is.null(entry)) NaN else if (is.character(entry) && entry %in% names(infinity)) infinity[[entry]] else entry
+    }))
+    if (length(shape) > 1L) {
+      # Each value's place, the last axis running fastest.
+      places <- as.matrix(expand.grid(lapply(rev(shape), seq_len)))[, rev(seq_along(shape)), drop = FALSE]
+      held <- array(values, dim = shape)
+      held[places] <- values
+      return(held)
+    }
     # An array of one value is kept as one (array(x, 1)), told from a scalar, as the apply keeps it (.computed_record).
     return(if (identical(shape, 1L)) array(values, dim = 1L) else values)
   }
@@ -103,8 +114,13 @@ expected_sparse <- function(value) {
 }
 
 # A column of expected.json (its values, null where a row holds none) as R
-# writes it: NA there, the values by their dtype.
+# writes it: NA there, the values by their dtype, labels as a factor.
 expected_column <- function(element) {
+  if (!is.null(element$categories)) {
+    categories <- unlist(element$categories)
+    codes <- as.integer(unlist(element$codes))
+    return(factor(categories[ifelse(codes < 0L, NA, codes + 1L)], levels = categories))
+  }
   values <- element$values
   missing <- vapply(values, is.null, logical(1L))
   kind <- element$encoding %||% element$dtype
@@ -128,25 +144,22 @@ expected_rows <- function(rows, width) {
   out
 }
 
-# A uns['rank_genes_groups'] record of expected.json (record arrays, data
-# frames) as R holds one: a data frame a record array, one column a group;
-# pts by gene.
-expected_rank_genes_groups <- function(record) {
-  frame <- function(columns, names, row_names = NULL) {
-    out <- data.frame(stats::setNames(lapply(columns, function(column) unlist(column$values)), names), check.names = FALSE)
-    if (!is.null(row_names)) rownames(out) <- row_names
+# An analysis's record of expected.json (uns['rank_genes_groups'],
+# uns['enrichment']) as R holds one: a record array a data frame, one column a
+# group; a data frame one named by its rows; every other part itself. A number
+# there is none of (null) is NaN.
+expected_analysis <- function(record) {
+  column <- function(item) unlist(lapply(item$values, function(value) if (is.null(value)) NaN else value))
+  frame <- function(columns, row_names = NULL) {
+    out <- data.frame(stats::setNames(lapply(columns, column), vapply(columns, function(item) item$name, "")), check.names = FALSE)
+    if (!is.null(row_names)) rownames(out) <- unlist(row_names)
     out
   }
-  out <- list(params = record$params)
-  for (field in c("names", "scores", "logfoldchanges", "pvals", "pvals_adj")) {
-    fields <- record[[field]][["$records"]]$fields
-    out[[field]] <- frame(fields, vapply(fields, function(item) item$name, ""))
-  }
-  for (field in intersect(c("pts", "pts_rest"), names(record))) {
-    columns <- record[[field]][["$frame"]]$columns
-    out[[field]] <- frame(columns, vapply(columns, function(item) item$name, ""), unlist(record[[field]][["$frame"]]$index))
-  }
-  out
+  lapply(record, function(part) {
+    if (!is.null(part[["$records"]])) return(frame(part[["$records"]]$fields))
+    if (!is.null(part[["$frame"]])) return(frame(part[["$frame"]]$columns, part[["$frame"]]$index))
+    part
+  })
 }
 
 # Numbers as float32 holds them: a session's field values and a viewer's
@@ -179,11 +192,9 @@ round_trip_held <- function(object, path, structure = NULL) {
   element <- c(round_trip_element(path), list(structure = structure))
   seurat <- methods::is(object, "Seurat")
   latent <- NULL
-  if (element$slot == "varm" && !identical(structure, "varm.table")) {
-    latent <- cellucid:::.computed_place(object, list(slot = "obsm", key = "X_pca", modality = element$modality, structure = "obsm.latent"))
-  }
-  if (identical(structure, "uns.decomposition")) {
-    latent <- cellucid:::.computed_place(object, list(slot = "obsm", key = "X_pca", modality = element$modality, structure = "obsm.latent"))
+  if ((element$slot == "varm" && !identical(structure, "varm.table")) || identical(structure, "uns.decomposition")) {
+    latent <- cellucid:::.computed_place(object, list(slot = "obsm", key = round_trip_components(object, path), modality = element$modality,
+                                                      structure = "obsm.latent"))
   }
   place <- cellucid:::.computed_place(object, element, latent)
   if (!is.null(place$reason)) return(NULL)
@@ -216,6 +227,8 @@ round_trip_held <- function(object, path, structure = NULL) {
     },
     loadings = if (seurat) methods::slot(methods::slot(object, "reductions")[[name]], "feature.loadings") else
       attr(SingleCellExperiment::reducedDim(object, name), "rotation", exact = TRUE),
+    layer = if (seurat) SeuratObject::LayerData(object[[place$frame$name]], name) else
+      SummarizedExperiment::assay(cellucid:::.object_experiment(object, place$frame), name),
     graph = if (seurat) methods::slot(object, "graphs")[[name]] else SingleCellExperiment::colPair(object, name, asSparse = TRUE),
     record = ,
     decomposition = {
@@ -277,6 +290,33 @@ round_trip_graph <- function(name, graph, want, carried, n) {
   if (length(failures) == 0L) "" else paste0(name, ": ", paste(failures, collapse = ", "))
 }
 
+# Counts without their ambient RNA (genes x cells) against the golden's reading of them: how many, their sum, and
+# every one of some cells.
+round_trip_layer <- function(name, value, want) {
+  layer <- methods::as(methods::as(methods::as(value, "CsparseMatrix"), "generalMatrix"), "dMatrix")
+  failures <- character()
+  if (!identical(rev(dim(layer)), as.integer(unlist(want$shape)))) failures <- c(failures, paste("shape", paste(rev(dim(layer)), collapse = "x")))
+  if (length(layer@x) != want$nnz) failures <- c(failures, paste("nnz", length(layer@x)))
+  if (!isTRUE(all.equal(sum(layer@x), as.double(want$data_sum), tolerance = 1e-9))) failures <- c(failures, paste("sum", sum(layer@x)))
+  for (cell in names(want$rows)) {
+    take <- seq.int(layer@p[[as.integer(cell) + 1L]] + 1L, length.out = diff(layer@p)[[as.integer(cell) + 1L]])
+    row <- want$rows[[cell]]
+    if (!identical(layer@i[take], as.integer(unlist(row$indices))) || !identical(layer@x[take], as.double(unlist(row$data)))) {
+      failures <- c(failures, paste("cell", cell))
+    }
+  }
+  if (length(failures) == 0L) "" else paste0(name, ": ", paste(failures, collapse = ", "))
+}
+
+# The obsm key of the components whose loadings, or whose record, the element `path` is: those of the result that
+# wrote it, as the object records its results; X_pca for loadings the object holds of its own.
+round_trip_components <- function(object, path) {
+  records <- Filter(function(record) path %in% unlist(record$keys), cellucid::cellucid_computed_applied(object))
+  if (length(records) == 0L) return("X_pca")
+  elements <- lapply(unlist(records[[length(records)]]$keys), round_trip_element)
+  Filter(function(element) identical(element$slot, "obsm"), elements)[[1L]]$key
+}
+
 # The session's own element `key` of the result `id`, with the cells it was computed on.
 round_trip_carried <- function(golden, id, key) {
   result <- golden$session$computed[[id]]
@@ -292,6 +332,16 @@ round_trip_result_of <- function(golden, held) {
   records[[length(records)]]$id
 }
 
+# The golden's values of the cells of the modality of `name` (a vector, or a matrix of rows of cells) on the `n` cells
+# the object holds: NA for a cell the modality did not measure.
+round_trip_on_cells <- function(name, wanted, n, golden) {
+  modality <- round_trip_element(name)$modality
+  if (is.null(modality) || NROW(wanted) == n) return(wanted)
+  dataset <- golden$expected$dataset
+  at <- match(unlist(dataset$obs_names), unlist(dataset$mod[[modality]]$obs_names))
+  if (is.matrix(wanted)) wanted[at, , drop = FALSE] else wanted[at]
+}
+
 # A computed element against computed.elements of the golden's expected file.
 round_trip_computed <- function(object, name, held, golden) {
   want <- golden$expected$computed$elements[[held$key]] %||% golden$expected$computed$replaced[[1L]][[held$key]]
@@ -301,12 +351,25 @@ round_trip_computed <- function(object, name, held, golden) {
   if (is.null(value)) return(paste0(name, ": absent"))
   n <- golden$expected$dataset$n_obs
   if (!is.null(want$categories)) {
-    return(round_trip_labels(name, value, unlist(held$categories %||% want$categories), as.integer(unlist(want$codes))))
+    codes <- round_trip_on_cells(name, as.integer(unlist(want$codes)), length(value), golden)
+    return(round_trip_labels(name, value, unlist(held$categories %||% want$categories), codes))
   }
   if (!is.null(want$encoding) || !is.null(want$dtype)) {
     wanted <- expected_column(want)
+    if (identical(round_trip_element(name)$slot, "obs")) wanted <- round_trip_on_cells(name, wanted, length(value), golden)
     return(round_trip_differs(name, unname(if (is.factor(value)) as.character(value) else value), wanted))
   }
+  if (!is.null(want$table)) {
+    # A table of rows of its own: its columns in their order; a labeling's categories by the names an apply gave them.
+    wanted <- lapply(want$table, expected_column)
+    names(wanted) <- vapply(want$table, function(column) column$name, "")
+    for (labels in unlist(want$labels)) {
+      renamed <- wanted[[labels]] %in% names(held$names)
+      wanted[[labels]][renamed] <- unlist(held$names)[wanted[[labels]][renamed]]
+    }
+    return(round_trip_differs(name, as.list(value), wanted))
+  }
+  if (!is.null(want$of)) return(round_trip_layer(name, value, want))
   if (!is.null(want$nnz)) {
     return(round_trip_graph(name, value, want, round_trip_carried(golden, round_trip_result_of(golden, held), held$key), n))
   }
@@ -325,7 +388,10 @@ round_trip_computed <- function(object, name, held, golden) {
         return(paste0(name, ": columns ", paste(columns, collapse = ", ")))
       }
     }
-    return(round_trip_differs(name, unname(as.matrix(value)), wanted))
+    # A layer holds its cells as columns.
+    value <- if (identical(structure, "layers.normalized")) t(as.matrix(value)) else as.matrix(value)
+    if (round_trip_element(name)$slot %in% c("obsm", "layers")) wanted <- round_trip_on_cells(name, wanted, nrow(value), golden)
+    return(round_trip_differs(name, unname(value), wanted))
   }
   if (identical(structure, "uns.cells")) return(round_trip_differs(name, as.vector(value), unlist(want$value)))
   if (identical(structure, "uns.abstraction")) {
@@ -359,7 +425,7 @@ round_trip_computed <- function(object, name, held, golden) {
 round_trip_states <- function(golden, entry_name) {
   through <- match(entry_name, names(golden$entries))
   lapply(rev(golden$entries[seq_len(through)]), function(entry) {
-    cellucid_step_state(cellucid_tracker(golden$session, entry$expect[[1L]]), entry$expect[[3L]])
+    cellucid_step_state(cellucid_history(golden$session, entry$expect[[1L]]), entry$expect[[3L]])
   })
 }
 
@@ -375,7 +441,7 @@ round_trip_domain <- function(object, name, held, golden, states, n) {
     return(round_trip_differs(name, unname(value), unlist(column[[1L]]$values), "the session"))
   }
   if (identical(held$kind, "analysis-result")) {
-    return(round_trip_differs(name, value, expected_rank_genes_groups(golden$expected$apply$analyses[[held$key]]), "the session"))
+    return(round_trip_differs(name, value, expected_analysis(golden$expected$apply$analyses[[held$key]]), "the session"))
   }
   if (identical(held$kind, "highlight")) {
     for (page in unlist(lapply(states, function(state) state$highlights$pages), recursive = FALSE)) {
@@ -400,22 +466,6 @@ round_trip_domain <- function(object, name, held, golden, states, n) {
     placed[placed == cellucid:::.session_code_types[[part$type]]] <- -1L
     codes[at] <- placed
     return(round_trip_labels(name, value, vapply(field$categories, cellucid:::.category_label, ""), codes))
-  }
-  if (!is.null(field$sourceField)) {
-    # A copy of a column: the values of the element it copies, as float32.
-    source <- field$sourceField
-    computed <- golden$expected$computed$elements
-    wanted <- if (!is.null(computed[[paste0("obs/", source$sourceKey)]])) {
-      expected_column(computed[[paste0("obs/", source$sourceKey)]])
-    } else {
-      # A column of an obsm element: `X_diffmap[1]` is X_diffmap's second column.
-      key <- sub("\\[\\d+\\]$", "", source$sourceKey)
-      column <- if (identical(key, source$sourceKey)) as.integer(source$sourceIndex %||% 0L) else as.integer(sub(".*\\[(\\d+)\\]$", "\\1", source$sourceKey))
-      rows <- computed[[paste0("obsm/", key)]]
-      if (is.null(rows)) return(paste0(name, ": the golden holds no ", source$sourceKey))
-      expected_rows(rows$rows, as.integer(unlist(rows$shape))[[2L]])[, column + 1L]
-    }
-    return(round_trip_differs(name, round_trip_float32(value), round_trip_float32(wanted), "the session"))
   }
   part <- cellucid:::.session_column_part(field$values, "Float32Array", n, "values")
   wanted <- rep(NA_real_, n)
@@ -525,6 +575,10 @@ round_trip_seurat_calls <- function(object, expectation, structures) {
   not_run <- character()
   calls <- list(
     `FetchData(vars=)` = function(name, element) SeuratObject::FetchData(object, vars = name),
+    `FetchData(layer=)` = function(name, element) {
+      assay <- object[[element$modality %||% SeuratObject::DefaultAssay(object)]]
+      SeuratObject::FetchData(object, vars = paste0(SeuratObject::Key(assay), rownames(assay)[[1L]]), layer = name)
+    },
     `DimPlot(group.by=)` = function(name, element) Seurat::DimPlot(object, group.by = name, reduction = round_trip_any_reduction(object)),
     `FeaturePlot(features=)` = function(name, element) Seurat::FeaturePlot(object, features = name, reduction = round_trip_any_reduction(object)),
     `assay[[]]` = function(name, element) {
@@ -577,16 +631,14 @@ round_trip_seurat_calls <- function(object, expectation, structures) {
 }
 
 # Whether reticulate runs a Python with umap-learn (CELLUCID_UMAP_PYTHON, else
-# CELLUCID_PYTHON, else python3; never on CRAN), looked for once a run: "" when
+# CELLUCID_PYTHON, else python3), looked for once a run: "" when
 # it does, else why not. Never reticulate's own choice: it would download an
 # interpreter of its own.
 round_trip_umap <- new.env()
 round_trip_umap_python <- function() {
   if (is.null(round_trip_umap$why)) {
     python <- optional_python("import umap, sklearn, scipy, numpy", c("CELLUCID_UMAP_PYTHON", "CELLUCID_PYTHON"), "umap-learn")
-    round_trip_umap$why <- if (!identical(Sys.getenv("NOT_CRAN"), "true")) {
-      "on CRAN, where no Python is run"
-    } else if (is.null(python)) {
+    round_trip_umap$why <- if (is.null(python)) {
       "no Python with umap-learn: set CELLUCID_UMAP_PYTHON"
     } else if (!requireNamespace("reticulate", quietly = TRUE)) {
       "reticulate is not installed"
@@ -602,8 +654,9 @@ round_trip_umap_python <- function() {
 round_trip_seurat_name <- function(object, path, structure, call) {
   element <- round_trip_element(path)
   if (element$slot %in% c("obsm", "obsp", "uns") || identical(structure, "varm.loadings")) {
-    key <- if (identical(structure, "varm.loadings") || identical(call, "Stdev(reduction=)")) "X_pca" else element$key
-    slot <- if (identical(structure, "varm.loadings") || identical(call, "Stdev(reduction=)")) "obsm" else element$slot
+    of_components <- identical(structure, "varm.loadings") || identical(call, "Stdev(reduction=)")
+    key <- if (of_components) round_trip_components(object, path) else element$key
+    slot <- if (of_components) "obsm" else element$slot
     place <- cellucid:::.computed_place(object, list(slot = slot, key = key, modality = element$modality, structure = structure))
     held <- cellucid:::.computed_held(object, place)
     return(held$name %||% place$name)
@@ -813,7 +866,7 @@ expect_round_trip <- function(kase, reader, failures, not_run = character()) {
 # with its report taken off, weighs the same.
 round_trip_report_size <- function(object, golden, entry) {
   apply_once <- function(data) {
-    cellucid_apply_session(data, golden$session, tracker = entry$tracker, branch = entry$branch, step = entry$step,
+    cellucid_apply_session(data, golden$session, history = entry$history, branch = entry$branch, step = entry$step,
                            dry_run = FALSE, overwrite = isTRUE(entry$overwrite))
   }
   bare <- object

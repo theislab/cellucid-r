@@ -5,18 +5,19 @@
 \alias{cellucid_history_recording_pause}
 \title{Pause recording}
 \usage{
-cellucid_history_recording_pause(viewer, tracker)
+cellucid_history_recording_pause(viewer, ..., history)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
-\item{tracker}{A tracker by its name or its id (history_summary lists them); the tracker in use when left out. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
+\item{...}{Nothing: the arguments after it are given by name.}
+\item{history}{A history by its name or its id (history_summary lists them); the history in use when left out. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
 \code{\link{cellucid_action_result}(request)} returns its outcome: a list of \code{head} (The step shown now), \code{since} (When it was paused (milliseconds since 1970)).
 }
 \description{
-Pause the history of a tracker: changes still apply but make no step until it is resumed, and an agent's change cannot be undone on its own meanwhile.
+Pause a history: changes still apply but make no step until it is resumed, and an agent's change cannot be undone on its own meanwhile.
 }
 \details{
 The viewer's action \code{history.recording.pause} (History). It moves the viewer's history, as the person's Undo, Redo or a click on a step does: it makes no step of the history.

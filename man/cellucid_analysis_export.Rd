@@ -7,34 +7,44 @@
 \usage{
 cellucid_analysis_export(
   viewer,
+  ...,
   all = FALSE,
   analysis,
   diagnostic,
-  format = "csv",
+  dpi,
+  format,
+  height,
   in_,
   pick,
-  result
+  result,
+  width,
+  save_to = NULL
 )
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
+\item{...}{Nothing: the arguments after it are given by name.}
 \item{all}{Marker genes as CSV only: every gene of every group (the All genes CSV) instead of the shown markers. \code{TRUE} or \code{FALSE}. Default \code{FALSE}, the viewer's own.}
-\item{analysis}{The analysis: markers (marker genes), differential (differential expression), dotplot, signature (gene signature), composition, quick, detailed, correlation. One of \code{"markers"}, \code{"differential"}, \code{"dotplot"}, \code{"signature"}, \code{"composition"}, \code{"quick"}, \code{"detailed"}, \code{"correlation"}. Left out unless given (the viewer then chooses as its own control does).}
+\item{analysis}{The analysis: markers (marker genes), differential (differential expression), enrichment, compare (compare results), dotplot (dot plot), signature (gene signature), samples, composition, clones, communication, genome-heatmap (genome heatmap), quick, detailed, correlation. One of \code{"markers"}, \code{"differential"}, \code{"enrichment"}, \code{"compare"}, \code{"dotplot"}, \code{"signature"}, \code{"samples"}, \code{"composition"}, \code{"clones"}, \code{"communication"}, \code{"genome-heatmap"}, \code{"quick"}, \code{"detailed"}, \code{"correlation"}. Left out unless given (the viewer then chooses as its own control does).}
 \item{diagnostic}{With result: the diagnostic, by its id as compute_result lists them; the first when left out. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
-\item{format}{csv: the table; png, svg: the plot, at the size its download buttons write. One of \code{"csv"}, \code{"png"}, \code{"svg"}. Default \code{"csv"}, the viewer's own.}
+\item{dpi}{With png: its resolution; the one set beside the plot's buttons when left out. One of \code{150}, \code{300}, \code{600}. Left out unless given (the viewer then chooses as its own control does).}
+\item{format}{csv: the table; png, svg, pdf: the plot as a figure's panel, on white, its text 5 to 7 pt at any size. One of \code{"csv"}, \code{"png"}, \code{"svg"}, \code{"pdf"}. Default the ending of \code{save_to}, else \code{"csv"}.}
+\item{height}{With png, svg or pdf: the plot's printed height in millimetres; the height set beside the plot's buttons when left out. A number (more than 0). Left out unless given (the viewer then chooses as its own control does).}
 \item{in_}{With analysis: where it is, the panel (when left out) or a window by its number. Either exactly \code{"panel"} (The Analysis panel); or a whole number (at least 1) (A floating analysis window, by its number (1 is the first open)). Left out unless given (the viewer then chooses as its own control does). Sent as the parameter \code{in}.}
 \item{pick}{With result: what to choose above the diagnostic's plot (a metric, a group, a lineage), each by the key and value its picks offer; the plot's own choice for any left out. A vector or list of a named list (each once). Left out unless given (the viewer then chooses as its own control does).}
 \item{result}{A computed result whose diagnostic is meant, by an element it wrote as slot/key (as compute_result names it). Text. Left out unless given (the viewer then chooses as its own control does).}
+\item{width}{With png, svg or pdf: the plot's printed width in millimetres (a journal's single column is 89, its double column 183); the width set beside the plot's buttons when left out. A number (more than 0). Left out unless given (the viewer then chooses as its own control does).}
+\item{save_to}{Where to write the file on this computer: the path of a file (a file there is replaced, its folders are made, and its ending chooses the \code{format}), or of a folder, for the file under its own name, numbered where that is taken. The outcome's \code{saved} is then its path. Left out, the browser downloads the file.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
-\code{\link{cellucid_action_result}(request)} returns its outcome: a list of \code{analysis} (The analysis exported (null for a diagnostic)), \code{bytes}, \code{file} (The file written), \code{format}, \code{result} (The computed result whose diagnostic was exported (null for an analysis)).
+\code{\link{cellucid_action_result}(request)} returns its outcome: a list of \code{analysis} (The analysis exported (null for a diagnostic)), \code{bytes}, \code{file} (The file written), \code{format}, \code{height}, \code{made_with} (Where another version of Cellucid made what the file holds: which method, and what makes it with this one. Tell the person), \code{note} (What an image leaves out at this size ("9 of 15 gene names fit")), \code{result} (The computed result whose diagnostic was exported (null for an analysis)), \code{width} (An image's printed width in millimetres: larger than asked where what is written on the plot needs the room, as its height).
 }
 \description{
-Write a file of an analysis, as its buttons do: its whole result table as CSV (its expanded view's CSV button: differential expression every gene with scanpy's columns, scores, logfoldchanges, pvals, pvals_adj, pct_nz_group, pct_nz_reference, auroc, means, cells; marker genes the shown markers of each group, or with all every gene of every group; the dot plot one row per group and gene; gene signature every cell's score per set and page, per set and group with a Group by field; composition the results per cell type with a test, else the counts; correlation each page's statistics), or its plot as PNG or SVG (its plot's buttons). Or a computed result's diagnostic (result, diagnostic, pick), as its Computed details' buttons write it: its table as CSV, its plot as PNG or SVG. Refused, saying why, when there is no result or it is out of date (run it again first).
+Write a file of an analysis, as its buttons do: its whole result table as CSV (its expanded view's CSV button: differential expression every gene with scanpy's columns, scores, logfoldchanges, pvals, pvals_adj, pct_nz_group, pct_nz_reference, auroc, means, cells, and of a run within each category or with a Reference every comparison's genes in one table, the category and the comparison first; marker genes the shown markers of each group, or with all every gene of every group; the dot plot one row per group and gene; gene signature every cell's score per set and page, per set and group with a Group by field; composition the results per cell type with a test, else the counts; correlation each page's statistics; enrichment every set of every group; communication every interaction that passes its limits, with LIANA's columns), or its plot as PNG, SVG or PDF (its plot's buttons). Or a computed result's diagnostic (result, diagnostic, pick), as its Computed details' buttons write it: its table as CSV, its plot as PNG, SVG or PDF. Refused, saying why, when there is no result or the page changed since (run it again first); a result another version of Cellucid made is written as it was saved, and made_with says so.
 }
 \details{
-The viewer's action \code{analysis.export} (Exports). It acts outside the viewer's state and history (a file the person receives in the browser, a publication, or what the browser keeps for later visits), which Undo does not take back: it makes no step of the history.
+The viewer's action \code{analysis.export} (Exports). It acts outside the viewer's state and history, which Undo does not take back: it makes no step of the history.
 
 When an agent (Claude, ChatGPT) runs it, the viewer asks the person first (writes-file); from R it is not asked.
 }

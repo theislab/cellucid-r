@@ -1,19 +1,31 @@
-# Value rules for the arguments of cellucid_prepare(). Each function answers
+# Value rules for the arguments of the exported functions. Each function answers
 # one question about one argument and returns the value it accepted, so a
 # caller's mistake is named before anything is written. The reporter for
 # arguments that were never supplied at all lives here too, because it
 # quotes the same rules these functions enforce.
 
-.validate_flag <- function(value, arg) {
+# A flag of an apply or a pull is refused by the class and the code of their
+# options (`refuse`, `code`), as cellucid-python refuses it.
+.validate_flag <- function(value, arg, refuse = .argument_refused, code = "argument-flag") {
   if (
     !is.logical(value) ||
       length(value) != 1L ||
       is.na(value) ||
       is.object(value)
   ) {
-    .abort(arg, " must be exactly TRUE or FALSE.")
+    refuse(code, arg, " must be exactly TRUE or FALSE.")
   }
   value
+}
+
+# How long a call waits for the viewer, in seconds (Inf: for as long as it
+# takes). A call that collects an answer takes 0 (`zero`): the answer that is
+# there, without waiting; one that waits for what comes after it does not.
+.validate_timeout <- function(timeout, zero = TRUE) {
+  if (!is.numeric(timeout) || length(timeout) != 1L || is.na(timeout) || timeout < 0 || (timeout == 0 && !zero)) {
+    .argument_refused("argument-timeout", "timeout must be one ", if (zero) "non-negative" else "positive", " number of seconds.")
+  }
+  timeout
 }
 
 .validate_string <- function(value, arg) {
@@ -23,7 +35,7 @@
       is.na(value) ||
       is.object(value)
   ) {
-    .abort(arg, " must be exactly one string.")
+    .argument_refused("argument-text", arg, " must be exactly one string.")
   }
   value
 }
@@ -31,7 +43,8 @@
 .validate_required_string <- function(value, arg) {
   value <- .validate_string(value, arg)
   if (!nzchar(value) || !identical(value, trimws(value))) {
-    .abort(
+    .argument_refused(
+      "argument-text",
       arg,
       " must be one non-empty string without leading or trailing whitespace."
     )
@@ -88,11 +101,11 @@
 # prefix ("zarr." is "zarr.zip"). Anything else is refused with the choices.
 .validate_format <- function(format) {
   if (!is.character(format) || length(format) != 1L || is.na(format) || is.object(format)) {
-    .abort(.format_choices, "\nGot ", .format_value(format), ".")
+    .argument_refused("argument-format", .format_choices, "\nGot ", .format_value(format), ".")
   }
   position <- pmatch(format, names(.output_formats), nomatch = 0L)
   if (position == 0L) {
-    .abort(.format_choices, "\nGot \"", format, "\".")
+    .argument_refused("argument-format", .format_choices, "\nGot \"", format, "\".")
   }
   names(.output_formats)[[position]]
 }
@@ -108,7 +121,7 @@
     !is.na(zarr_format) && zarr_format %in% c(2, 3)) {
     return(as.integer(zarr_format))
   }
-  .abort("zarr_format must be 2 or 3, got ", .format_value(zarr_format), ".")
+  .argument_refused("argument-zarr-format", "zarr_format must be 2 or 3, got ", .format_value(zarr_format), ".")
 }
 
 .format_value <- function(value) {
@@ -135,7 +148,8 @@
     ".",
     collapse = "\n"
   )
-  .abort(
+  .argument_refused(
+    "argument-required",
     "cellucid_prepare() is missing ",
     counted,
     ":\n",
@@ -156,7 +170,7 @@
       value < 1 ||
       value > .Machine$integer.max
   ) {
-    .abort(arg, " must be one positive integer.")
+    .argument_refused("argument-positive-integer", arg, " must be one positive integer.")
   }
   as.integer(value)
 }
@@ -169,10 +183,11 @@
       is.object(values) ||
       !is.null(dim(values))
   ) {
-    .abort(what, " must be a native character vector.")
+    .argument_refused("argument-texts", what, " must be a native character vector.")
   }
   if (anyNA(values) || any(!nzchar(values))) {
-    .abort(
+    .argument_refused(
+      "argument-texts",
       what,
       " must contain only non-missing, non-empty strings."
     )

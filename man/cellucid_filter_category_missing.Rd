@@ -5,19 +5,20 @@
 \alias{cellucid_filter_category_missing}
 \title{Show or hide cells without a category}
 \usage{
-cellucid_filter_category_missing(viewer, field, visible)
+cellucid_filter_category_missing(viewer, field, visible, ...)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
-\item{field}{A categorical column of the cells by name (source "obs"). A named list. Required. \describe{\item{\code{key}}{The column name as the app shows it. Text (at least 1 character). Required.}\item{\code{source}}{Exactly \code{"obs"}. Required.}}}
+\item{field}{A categorical column of the cells by name (source "obs"). The name of a column of the cells or a named list. Required. \describe{\item{\code{key}}{The column name as the app shows it. Text (at least 1 character). Required.}\item{\code{source}}{Exactly \code{"obs"}. Required.}}}
 \item{visible}{\code{TRUE} or \code{FALSE}. Required.}
+\item{...}{Nothing: the action takes no other argument.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
 \code{\link{cellucid_action_result}(request)} returns its outcome (what it did, as names, counts and ids), or \code{NULL} when it had nothing to report; \code{request$step} is the history step it made.
 }
 \description{
-Show or hide the cells of a categorical column that have no category (the legend's Missing row).
+Show or hide the cells of a categorical column that have no category (the legend's Missing row). The result says how many cells the view shows then (\code{shown}).
 }
 \details{
 The viewer's action \code{filter.category.missing} (Filters). It changes the viewer's state: one step of the viewer's history, labeled as R's, undone like any other. The state it can change: \code{filters}.

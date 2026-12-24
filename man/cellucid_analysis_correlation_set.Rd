@@ -5,11 +5,12 @@
 \alias{cellucid_analysis_correlation_set}
 \title{Set correlation options}
 \usage{
-cellucid_analysis_correlation_set(viewer, options, in_ = "panel", show = FALSE)
+cellucid_analysis_correlation_set(viewer, options, ..., in_ = "panel", show = FALSE)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
-\item{options}{A named list. Required. \describe{\item{\code{colorBy}}{Color by. Text. Optional.}\item{\code{method}}{Method. One of \code{"pearson"}, \code{"spearman"}. Optional.}\item{\code{variableX}}{X axis: a field (continuous_obs, categorical_obs) or a gene (gene_expression) by key, or null. Either \code{NULL}; or a named list. Optional. \describe{\item{\code{key}}{Text (at least 1 character). Required.}\item{\code{type}}{One of \code{"continuous_obs"}, \code{"gene_expression"}. Required.}}}\item{\code{variableY}}{Y axis: a field (continuous_obs, categorical_obs) or a gene (gene_expression) by key, or null. Either \code{NULL}; or a named list. Optional. \describe{\item{\code{key}}{Text (at least 1 character). Required.}\item{\code{type}}{One of \code{"continuous_obs"}, \code{"gene_expression"}. Required.}}}}}
+\item{options}{A named list. Required. \describe{\item{\code{cells}}{Cells: auto (visible while the view hides cells, else all), all, visible (the cells the view shows) or page:<name> (a highlight page's cells, only the visible ones while the view hides cells; a step says which: visible:page:<name> or all:page:<name>). Text. Optional.}\item{\code{colorBy}}{Color by. Text. Optional.}\item{\code{method}}{Method. One of \code{"pearson"}, \code{"spearman"}. Optional.}\item{\code{variableX}}{X axis: a numeric field (continuous_obs) or a gene (gene_expression, or a feature of a modality not mapped as <modality>:<feature>) by key, or null. Either \code{NULL}; or a named list. Optional. \describe{\item{\code{key}}{Text (at least 1 character). Required.}\item{\code{type}}{One of \code{"continuous_obs"}, \code{"gene_expression"}. Required.}}}\item{\code{variableY}}{Y axis: a numeric field (continuous_obs) or a gene (gene_expression, or a feature of a modality not mapped as <modality>:<feature>) by key, or null. Either \code{NULL}; or a named list. Optional. \describe{\item{\code{key}}{Text (at least 1 character). Required.}\item{\code{type}}{One of \code{"continuous_obs"}, \code{"gene_expression"}. Required.}}}}}
+\item{...}{Nothing: the arguments after it are given by name.}
 \item{in_}{Either exactly \code{"panel"} (The Analysis panel); or a whole number (at least 1) (A floating analysis window, by its number (1 is the first open)). Default \code{"panel"}, the viewer's own. Sent as the parameter \code{in}.}
 \item{show}{Also open it in the Analysis panel (with in "panel"), as another analysis's "send to" does. \code{TRUE} or \code{FALSE}. Default \code{FALSE}, the viewer's own.}
 }
@@ -18,7 +19,7 @@ A \code{cellucid_action_request}, at once and invisibly: the action is sent now,
 \code{\link{cellucid_action_result}(request)} returns its outcome (what it did, as names, counts and ids), or \code{NULL} when it had nothing to report; \code{request$step} is the history step it made.
 }
 \description{
-Change options of the correlation analysis (only those given); nothing runs.
+Change options of the correlation analysis (only those given); nothing runs. It draws a scatter plot of two genes or numbers of the cells against each other.
 }
 \details{
 The viewer's action \code{analysis.correlation.set} (Analysis). It changes the viewer's state: one step of the viewer's history, labeled as R's, undone like any other. The state it can change: \code{analysis}.

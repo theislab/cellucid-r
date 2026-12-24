@@ -5,23 +5,25 @@
 \alias{cellucid_history_report}
 \title{Make the printable report}
 \usage{
-cellucid_history_report(viewer, as = "file", file, pictures = "none")
+cellucid_history_report(viewer, ..., as = "file", file, pictures = "none", save_to = NULL)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
-\item{as}{file: an .html file downloaded to the person's computer, which they open, print or save as PDF; text: the same HTML document in the result (no pictures). One of \code{"file"}, \code{"text"}. Default \code{"file"}, the viewer's own.}
-\item{file}{The file's name; the dataset's name and "history report" when left out. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
+\item{...}{Nothing: the arguments after it are given by name.}
+\item{as}{file: an .html file downloaded to the person's computer, which they open, print or save as PDF; text: the same HTML document in the result (no pictures); methods: a .txt file of the methods text alone (what history_methods answers); script: a .py file of the steps as a script for scanpy (what history_script answers). One of \code{"file"}, \code{"text"}, \code{"methods"}, \code{"script"}. Default \code{"file"}, the viewer's own.}
+\item{file}{The file's name (its ending is added when it has none: .html, .txt for the methods, which may be .md, or .py for the script); the dataset's name and "history report" ("methods", "script") when left out. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
 \item{pictures}{The steps that get a picture of the views after them (each is shown in turn and drawn, then the history returns to the step shown). A file only. Either one of \code{"none"}, \code{"default"} (none; or default: the bookmarks, the last step of each group and the step shown); or a vector or list of text (at least 1 item, each once) (These steps of the branch shown). Default \code{"none"}, the viewer's own.}
+\item{save_to}{Where to write the file on this computer: the path of a file (a file there is replaced, its folders are made), or of a folder, for the file under its own name, numbered where that is taken. The outcome's \code{saved} is then its path. Left out, the browser downloads the file.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
-\code{\link{cellucid_action_result}(request)} returns its outcome: a list of \code{as}, \code{branch}, \code{bytes} (Its size), \code{file} (The file written (as file)), \code{html} (The report as one HTML document (as text)), \code{pictures} (Pictures in it), \code{steps} (Steps in it), \code{to} (The last step it covers, or null at the branch's tip), \code{tracker}.
+\code{\link{cellucid_action_result}(request)} returns its outcome: a list of \code{as}, \code{branch}, \code{bytes} (Its size), \code{file} (The file written (none as text)), \code{history}, \code{html} (The report as one HTML document (as text)), \code{pictures} (Pictures in it), \code{steps} (Steps in it), \code{to} (The last step it covers, or null at the branch's tip).
 }
 \description{
-The State panel's printable report of the branch shown up to the step shown (the dataset, the methods text, every step with who took it, its parameters, what it changed and its notes, then the pseudocode), as an .html file the person receives (asked first) or as its text; with pictures of the views after the steps chosen (a file only).
+The State panel's printable report of the branch shown up to the step shown (the dataset, the methods text, every step with who took it, its parameters, what it changed and its notes, then the pseudocode), as an .html file the person receives (asked first) or as its text; with pictures of the views after the steps chosen (a file only). Or the methods text alone, as a .txt file.
 }
 \details{
-The viewer's action \code{history.report} (History). It acts outside the viewer's state and history (a file the person receives in the browser, a publication, or what the browser keeps for later visits), which Undo does not take back: it makes no step of the history.
+The viewer's action \code{history.report} (History). It acts outside the viewer's state and history, which Undo does not take back: it makes no step of the history.
 
 When an agent (Claude, ChatGPT) runs it, the viewer asks the person first (writes-file); from R it is not asked.
 }

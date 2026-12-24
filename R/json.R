@@ -18,12 +18,15 @@
 # in order; an empty one is structure(list(), names = character())), an
 # unnamed list an array, a length-one logical, number or string a scalar, and
 # a vector of any other length (or one wrapped in I()) an array of scalars.
+# What is no JSON value is refused by the viewer protocol's code for the rule
+# (.refuse_frame()): "protocol-json-number" for a number that is not finite,
+# "protocol-json" for anything else.
 
 # Strings as JSON string literals, as JSON.stringify writes them.
 .js_strings <- function(text) {
   if (length(text) == 0L) return(character())
   text <- enc2utf8(as.character(text))
-  if (anyNA(text)) .abort("JSON holds no NA text.")
+  if (anyNA(text)) .refuse_frame("JSON holds no NA text.", code = "protocol-json")
   plain <- !grepl("[\"\\\\\001-\037]", text, useBytes = TRUE)
   out <- paste0("\"", text, "\"")
   if (!all(plain)) {
@@ -50,11 +53,11 @@
 .js_numbers <- function(numbers) {
   if (length(numbers) == 0L) return(character())
   if (is.integer(numbers)) {
-    if (anyNA(numbers)) .abort("JSON holds no NA.")
+    if (anyNA(numbers)) .refuse_frame("JSON holds no NA.", code = "protocol-json-number")
     return(as.character(numbers))
   }
   numbers <- as.double(numbers)
-  if (any(!is.finite(numbers))) .abort("JSON holds finite numbers only, not NA, NaN or an infinity.")
+  if (any(!is.finite(numbers))) .refuse_frame("JSON holds finite numbers only, not NA, NaN or an infinity.", code = "protocol-json-number")
   .native_number_text(numbers)
 }
 
@@ -63,11 +66,11 @@
   if (is.factor(value)) value <- as.character(value)
   if (is.character(value)) return(.js_strings(value))
   if (is.logical(value)) {
-    if (anyNA(value)) .abort("JSON holds no NA.")
+    if (anyNA(value)) .refuse_frame("JSON holds no NA.", code = "protocol-json")
     return(ifelse(value, "true", "false"))
   }
   if (is.numeric(value)) return(.js_numbers(value))
-  .abort("JSON holds text, numbers, TRUE/FALSE, lists and NULL; not ", class(value)[[1L]], ".")
+  .refuse_frame("JSON holds text, numbers, TRUE/FALSE, lists and NULL; not ", class(value)[[1L]], ".", code = "protocol-json")
 }
 
 # The texts of a list's items: its scalars written together, one call a
@@ -99,14 +102,14 @@
 .js_json <- function(value) {
   if (is.null(value)) return("null")
   if (inherits(value, "cellucid_typed_array")) {
-    .abort("A typed array is carried in a binary frame's body, not in JSON.")
+    .refuse_frame("A typed array is carried in a binary frame's body, not in JSON.", code = "protocol-json")
   }
   if (is.list(value) && !is.data.frame(value)) {
     keys <- names(value)
     if (is.null(keys)) {
       return(paste0("[", paste(.js_texts(value, .js_json), collapse = ","), "]"))
     }
-    if (anyDuplicated(keys)) .abort("A JSON object names a key twice.")
+    if (anyDuplicated(keys)) .refuse_frame("A JSON object names a key twice.", code = "protocol-json")
     if (length(value) == 0L) return("{}")
     parts <- paste0(.js_strings(keys), ":", .js_texts(value, .js_json))
     return(paste0("{", paste(parts, collapse = ","), "}"))
@@ -116,7 +119,7 @@
     if (length(value) == 1L && !inherits(value, "AsIs")) return(scalars)
     return(paste0("[", paste(scalars, collapse = ","), "]"))
   }
-  .abort("JSON holds text, numbers, TRUE/FALSE, lists and NULL; not ", class(value)[[1L]], ".")
+  .refuse_frame("JSON holds text, numbers, TRUE/FALSE, lists and NULL; not ", class(value)[[1L]], ".", code = "protocol-json")
 }
 
 # --- Canonical text of a stored value --------------------------------------------

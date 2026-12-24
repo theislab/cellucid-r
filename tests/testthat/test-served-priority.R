@@ -89,7 +89,7 @@ test_that("a cell keeps the original position cellucid_prepare() gives it, by th
     viewer <- new.env()
     serving <- caught(cellucid:::.serve_object(viewer, data, list(dataset_id = "s", dataset_name = "S"), "s",
                                                quiet = TRUE, cache_bytes = 268435456))
-    preparing <- caught(cellucid_prepare(file.path(tempfile(), "again.zarr"), "zarr", data = data,
+    preparing <- caught(cellucid_prepare(file.path(tempfile(), "again.zarr"), "zarr", data = data, layers = "counts",
                                          dataset_id = "s", dataset_name = "S", priority_seed = cellucid:::.served_priority_seed))
     expect_identical(serving$said, preparing$said, info = name)
     for (part in cases[[name]][[3L]]) expect_true(any(grepl(part, serving$said, fixed = TRUE)), info = paste(name, part))

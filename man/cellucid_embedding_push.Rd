@@ -5,7 +5,7 @@
 \alias{cellucid_embedding_push}
 \title{Add an embedding}
 \usage{
-cellucid_embedding_push(viewer, key, n_obs, cells, dimensions, values, show = FALSE)
+cellucid_embedding_push(viewer, key, n_obs, cells, dimensions, values, ..., show = FALSE)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
@@ -13,7 +13,8 @@ cellucid_embedding_push(viewer, key, n_obs, cells, dimensions, values, show = FA
 \item{n_obs}{The cells of the dataset the array belongs to. A whole number (at least 0). Required.}
 \item{cells}{Cells: 1-based positions, \code{TRUE}/\code{FALSE} for every cell, or the cell names of the object the viewer shows, each once (sent as original positions). Required.}
 \item{dimensions}{The coordinates of a row. One of \code{2}, \code{3}. Required.}
-\item{values}{The rows one after another. A column, one value per cell named: numbers (\code{NA}: no value), or a factor (its codes; \code{NA}: no category). Required.}
+\item{values}{The rows one after another. A vector, not a matrix: numbers (\code{NA}: no value), or a factor (its codes; \code{NA}: no category). Required.}
+\item{...}{Nothing: the arguments after it are given by name.}
 \item{show}{Show it once it is added. \code{TRUE} or \code{FALSE}. Default \code{FALSE}, the viewer's own.}
 }
 \value{

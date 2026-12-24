@@ -2,8 +2,8 @@
 # reads it, modality by modality, with the values R put in. The test runs
 # wherever a Python with mudata is found: the interpreter named by
 # CELLUCID_MUDATA_PYTHON, else CELLUCID_PYTHON, else python3 on the PATH
-# (require_python(), helper-objects.R). It is skipped otherwise, and on CRAN;
-# where CELLUCID_MUDATA_PYTHON names an interpreter without mudata it fails.
+# (require_python(), helper-objects.R). It is skipped otherwise; where
+# CELLUCID_MUDATA_PYTHON names an interpreter without mudata it fails.
 
 mudata_python <- function() {
   require_python("import mudata", c("CELLUCID_MUDATA_PYTHON", "CELLUCID_PYTHON"), "mudata")

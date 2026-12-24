@@ -5,11 +5,13 @@
 \alias{cellucid_field_export}
 \title{Export a field}
 \usage{
-cellucid_field_export(viewer, field)
+cellucid_field_export(viewer, field, ..., save_to = NULL)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
-\item{field}{A column of the cells by name (source "obs"), categorical or continuous. A named list. Required. \describe{\item{\code{key}}{The column name as the app shows it. Text (at least 1 character). Required.}\item{\code{source}}{A column of the cells. Exactly \code{"obs"}. Required.}}}
+\item{field}{A column of the cells by name (source "obs"), categorical or continuous. The name of a column of the cells or a named list. Required. \describe{\item{\code{key}}{The column name as the app shows it. Text (at least 1 character). Required.}\item{\code{source}}{A column of the cells. Exactly \code{"obs"}. Required.}}}
+\item{...}{Nothing: the arguments after it are given by name.}
+\item{save_to}{Where to write the file on this computer: the path of a file (a file there is replaced, its folders are made), or of a folder, for the file under its own name, numbered where that is taken. The outcome's \code{saved} is then its path. Left out, the browser downloads the file.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
@@ -19,7 +21,7 @@ A \code{cellucid_action_request}, at once and invisibly: the action is sent now,
 Write a column of the cells (categorical or continuous) as an obs-column CSV, as its Export button in Color by does: every open cell and its value, which cellucid.pull() in Python and cellucid_pull() in R read back.
 }
 \details{
-The viewer's action \code{field.export} (Exports). It acts outside the viewer's state and history (a file the person receives in the browser, a publication, or what the browser keeps for later visits), which Undo does not take back: it makes no step of the history.
+The viewer's action \code{field.export} (Exports). It acts outside the viewer's state and history, which Undo does not take back: it makes no step of the history.
 
 When an agent (Claude, ChatGPT) runs it, the viewer asks the person first (writes-file); from R it is not asked.
 }

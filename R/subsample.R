@@ -11,6 +11,16 @@
 
 .subsample_methods <- c("uniform", "blocks", "stratified", "spatial")
 
+# A subsample that breaks one exact rule: an error of class
+# cellucid_subsample_error whose `code` names it, as the web app's subsample
+# does ("subsample-share", "subsample-spec-key-missing") and as
+# cellucid-python's SubsampleError; a rule only the packages check has a code
+# of theirs ("subsample-size-twice", tests/testthat/fixtures/refusal_codes.json).
+# src/subsample.c raises the same class.
+.subsample_refused <- function(code, ...) {
+  stop(.coded_error("cellucid_subsample_error", code, ...))
+}
+
 # The cell count of what cellucid_subsample_cells() is given, whose columns
 # (rows of a data frame) are each its own original position. An object in a
 # Cellucid-ready file's verified stored order (.stored_order()) is refused, as
@@ -23,12 +33,14 @@
     return(.subsample_uint32(x, "x"))
   }
   if (!(inherits(x, "Seurat") || methods::is(x, "SummarizedExperiment") || is.data.frame(x))) {
-    .abort("x must be a Seurat object, a SingleCellExperiment or SummarizedExperiment, a data.frame of cells, or the cell count.")
+    .subsample_refused("subsample-data-type", "x must be a Seurat object, a SingleCellExperiment or SummarizedExperiment, ",
+                       "a data.frame of cells, or the cell count.")
   }
   stored <- .stored_order_of(x)
   if (!is.null(stored$notice)) .warn(stored$notice)
   if (!is.null(stored$positions)) {
-    .abort(
+    .subsample_refused(
+      "cells-stored-order",
       "This object holds its cells in a Cellucid-ready file's stored order (uns['cellucid']['priority']), ",
       "and a subsample names cells by their original position, so x[, kept] would take other cells than the ",
       "viewer opens. Put them back first: x <- cellucid_restore_original_order(x)."
@@ -40,37 +52,53 @@
 .subsample_uint32 <- function(value, label, minimum = 0) {
   if (!is.numeric(value) || length(value) != 1L || is.na(value) || value != floor(value) ||
       value < minimum || value > 4294967295) {
-    .abort(label, " must be one whole number in [", minimum, ", 2^32 - 1].")
+    .subsample_refused(if (minimum == 0) "subsample-uint32" else "subsample-positive-integer",
+                       label, " must be one whole number in [", minimum, ", 2^32 - 1].")
   }
   as.double(value)
 }
 
 # The cells' metadata column `name` (Seurat meta.data, colData, a data.frame).
 .subsample_column <- function(x, name) {
-  frame <- if (inherits(x, "Seurat")) {
-    x@meta.data
-  } else if (methods::is(x, "SummarizedExperiment")) {
-    as.data.frame(SummarizedExperiment::colData(x))
-  } else if (is.data.frame(x)) {
-    x
-  } else {
-    .abort("groupby names a column, so x must be an object with cell metadata.")
+  if (!inherits(x, "Seurat") && !methods::is(x, "SummarizedExperiment") && !is.data.frame(x)) {
+    .subsample_refused("subsample-data-type", "groupby names a column, so x must be an object with cell metadata.")
   }
-  if (!name %in% names(frame)) .abort("The cell metadata has no column '", name, "'.")
-  frame[[name]]
+  frame <- .object_cell_table(x)
+  if (!name %in% names(frame)) .subsample_refused("subsample-no-such-field", "The cell metadata has no column '", name, "'.")
+  column <- frame[[name]]
+  if (methods::is(column, "Rle")) as.vector(column) else column
+}
+
+# The place among the values given beside an object (`what`) of each of its
+# cells, by the names they give theirs (`names`), which hold every cell of the
+# object; NULL where they stand in its order, or name none, and where x is a
+# count, whose cells are the values themselves.
+.subsample_rows <- function(names, x, what) {
+  if (is.null(names) || is.numeric(x)) return(NULL)
+  cells <- .object_cells(x)
+  if (identical(names, cells)) return(NULL)
+  if (anyDuplicated(names)) {
+    .subsample_refused("subsample-values-names", what, " names a cell twice (first: '", names[[anyDuplicated(names)]], "').")
+  }
+  rows <- match(cells, names)
+  if (anyNA(rows)) {
+    .subsample_refused("subsample-values-names", what, " names its cells, and has none for ", sum(is.na(rows)), " of the cells of x (first: '",
+                       cells[is.na(rows)][[1L]], "'): name them as x does, or pass the values alone (unname()), one a cell in x's order.")
+  }
+  rows
 }
 
 # The embedding `name` (a Seurat reduction, a reducedDim).
 .subsample_embedding <- function(x, name) {
   if (inherits(x, "Seurat")) {
-    if (!name %in% names(x@reductions)) .abort("The Seurat object has no reduction '", name, "'.")
+    if (!name %in% names(x@reductions)) .subsample_refused("subsample-no-such-embedding", "The Seurat object has no reduction '", name, "'.")
     return(x@reductions[[name]]@cell.embeddings)
   }
   if (methods::is(x, "SingleCellExperiment")) {
-    if (!name %in% SingleCellExperiment::reducedDimNames(x)) .abort("The object has no reducedDim '", name, "'.")
+    if (!name %in% SingleCellExperiment::reducedDimNames(x)) .subsample_refused("subsample-no-such-embedding", "The object has no reducedDim '", name, "'.")
     return(.reduced_dim_matrix(SingleCellExperiment::reducedDim(x, name)))
   }
-  .abort("basis names an embedding, so x must be a Seurat object or a SingleCellExperiment.")
+  .subsample_refused("subsample-data-type", "basis names an embedding, so x must be a Seurat object or a SingleCellExperiment.")
 }
 
 # The subsample size a fraction of n_obs cells stands for, exactly: the
@@ -82,7 +110,7 @@
 # doubles, every step exact), at least 1 and at most n_obs.
 .subsample_count_from_fraction <- function(fraction, n_obs) {
   if (!is.numeric(fraction) || length(fraction) != 1L || !is.finite(fraction) || fraction <= 0 || fraction > 1) {
-    .abort("fraction must be one number in (0, 1].")
+    .subsample_refused("subsample-share", "fraction must be one number in (0, 1].")
   }
   text <- .native_number_text(as.double(fraction))
   parts <- regmatches(text, regexec("^(\\d+)(?:\\.(\\d*))?(?:[eE]([+-]?\\d+))?$", text))[[1]]
@@ -119,24 +147,33 @@ cellucid_subsample_cells <- function(x, n_cells = NULL, fraction = NULL, method 
   n_obs <- .subsample_n_obs(x)
   seed <- .subsample_uint32(seed, "seed")
   if (!is.character(method) || length(method) != 1L || !method %in% .subsample_methods) {
-    .abort("method must be one of ", paste0("'", .subsample_methods, "'", collapse = ", "), ".")
+    .subsample_refused("subsample-method-unknown", "method must be one of ", paste0("'", .subsample_methods, "'", collapse = ", "), ".")
   }
-  if (is.null(n_cells) == is.null(fraction)) .abort("Give exactly one of n_cells and fraction.")
+  if (is.null(n_cells) == is.null(fraction)) {
+    .subsample_refused(if (is.null(n_cells)) "subsample-size-missing" else "subsample-size-twice", "Give exactly one of n_cells and fraction.")
+  }
   k <- if (is.null(fraction)) .subsample_uint32(n_cells, "n_cells", minimum = 1) else .subsample_count_from_fraction(fraction, n_obs)
   positions <- if (k >= n_obs) {
     seq_len(n_obs) - 1
   } else if (method == "uniform") {
     .native_subsample_uniform(n_obs, k, seed)
   } else if (method == "blocks") {
-    if (is.null(block_size)) .abort("method 'blocks' needs block_size (the web app shows the one it used).")
+    if (is.null(block_size)) .subsample_refused("subsample-spec-key-missing", "method 'blocks' needs block_size (the web app shows the one it used).")
     .native_subsample_blocks(n_obs, k, seed, .subsample_uint32(block_size, "block_size", minimum = 1))
   } else if (method == "stratified") {
-    if (is.null(groupby)) .abort("method 'stratified' needs groupby.")
+    if (is.null(groupby)) .subsample_refused("subsample-stratified-field", "method 'stratified' needs groupby.")
     if (!is.character(allocation) || length(allocation) != 1L || !allocation %in% c("proportional", "balanced")) {
-      .abort("allocation must be 'proportional' or 'balanced'.")
+      .subsample_refused("subsample-allocation-unknown", "allocation must be 'proportional' or 'balanced'.")
     }
-    values <- if (is.character(groupby) && length(groupby) == 1L && n_obs != 1) .subsample_column(x, groupby) else groupby
-    if (length(values) != n_obs) .abort("groupby has ", length(values), " ", .plural(length(values), "value"), " for ", n_obs, " ", .plural(n_obs, "cell"), ".")
+    values <- if (is.character(groupby) && length(groupby) == 1L && n_obs != 1) {
+      .subsample_column(x, groupby)
+    } else {
+      groupby[.subsample_rows(names(groupby), x, "groupby") %||% seq_along(groupby)]
+    }
+    if (length(values) != n_obs) {
+      .subsample_refused("subsample-values-length", "groupby has ", length(values), " ", .plural(length(values), "value"),
+                         " for ", n_obs, " ", .plural(n_obs, "cell"), ".")
+    }
     # Categories in code-point order (a factor keeps its own), as Python's
     # pandas Categorical and the web app order them: never the locale's.
     groups <- if (is.factor(values)) values else factor(values, levels = sort(unique(values[!is.na(values)]), method = "radix"))
@@ -146,18 +183,26 @@ cellucid_subsample_cells <- function(x, n_cells = NULL, fraction = NULL, method 
     .native_subsample_split(strata, n_categories + 1, k, seed, allocation,
                             .subsample_uint32(min_per_group, "min_per_group"))
   } else {
-    if (is.null(basis)) .abort("method 'spatial' needs basis.")
-    coordinates <- if (is.character(basis) && length(basis) == 1L) .subsample_embedding(x, basis) else basis
-    coordinates <- as.matrix(coordinates)
-    if (nrow(coordinates) != n_obs) .abort("basis has ", nrow(coordinates), " ", .plural(nrow(coordinates), "row"), " for ", n_obs, " ", .plural(n_obs, "cell"), ".")
-    if (length(columns) < 1L || length(columns) > 3L) .abort("columns names one to three embedding columns.")
-    if (!is.numeric(columns) || anyNA(columns) || any(columns != floor(columns)) || any(columns < 1) || any(columns > ncol(coordinates))) {
-      .abort("columns must name embedding columns from 1 to ", ncol(coordinates), "; got c(", paste(columns, collapse = ", "), ").")
+    if (is.null(basis)) .subsample_refused("subsample-spatial-embedding", "method 'spatial' needs basis.")
+    coordinates <- if (is.character(basis) && length(basis) == 1L) {
+      as.matrix(.subsample_embedding(x, basis))
+    } else {
+      as.matrix(basis)[.subsample_rows(.supplied_row_names(basis), x, "basis") %||% seq_len(NROW(basis)), , drop = FALSE]
+    }
+    if (nrow(coordinates) != n_obs) {
+      .subsample_refused("subsample-values-length", "basis has ", nrow(coordinates), " ", .plural(nrow(coordinates), "row"),
+                         " for ", n_obs, " ", .plural(n_obs, "cell"), ".")
+    }
+    if (length(columns) < 1L || length(columns) > 3L) .subsample_refused("subsample-spatial-columns", "columns names one to three embedding columns.")
+    whole <- is.numeric(columns) && !anyNA(columns) && all(columns == floor(columns)) && all(columns >= 1)
+    if (!whole || any(columns > ncol(coordinates))) {
+      .subsample_refused(if (whole) "subsample-column-past-width" else "subsample-spatial-columns",
+                         "columns must name embedding columns from 1 to ", ncol(coordinates), "; got c(", paste(columns, collapse = ", "), ").")
     }
     coordinates <- coordinates[, columns, drop = FALSE]
     storage.mode(coordinates) <- "double"
     if (as.double(grid_size)^ncol(coordinates) >= 2^53) {
-      .abort("grid_size^", ncol(coordinates), " boxes are more than are numbered exactly (2^53).")
+      .subsample_refused("subsample-grid-size", "grid_size^", ncol(coordinates), " boxes are more than are numbered exactly (2^53).")
     }
     boxes <- .native_subsample_boxes(as.vector(t(coordinates)), ncol(coordinates),
                                      .subsample_uint32(grid_size, "grid_size", minimum = 1))
@@ -184,39 +229,45 @@ cellucid_subsample_cells <- function(x, n_cells = NULL, fraction = NULL, method 
 # the keys of its method; returns it normalized (numbers as doubles, columns
 # a vector).
 .validate_subsample_spec <- function(spec, label) {
-  if (!.is_json_object(spec)) .session_damaged(label, " must be an object.")
+  if (!.is_json_object(spec)) .session_damaged("subsample-spec-object", label, " must be an object.")
   method <- spec[["method"]]
-  if (!.is_json_string(method) || !method %in% .subsample_methods) .session_damaged(label, " names an unknown subsample method.")
+  if (!.is_json_string(method) || !method %in% .subsample_methods) {
+    .session_damaged("subsample-method-unknown", label, " names an unknown subsample method.")
+  }
   method_keys <- list(uniform = character(), blocks = "blockSize", stratified = c("field", "allocation", "minPerCategory"),
                       spatial = c("embedding", "columns", "gridSize"))[[method]]
   allowed <- c("method", "nObs", "k", "seed", method_keys)
-  if (!setequal(names(spec), allowed) || anyDuplicated(names(spec))) {
-    .session_damaged(label, " of ", method, " must have exactly ", paste(allowed, collapse = ", "), ".")
+  if (length(setdiff(names(spec), allowed)) > 0L || anyDuplicated(names(spec))) {
+    .session_damaged("subsample-spec-key-extra", label, " of ", method, " must have exactly ", paste(allowed, collapse = ", "), ".")
+  }
+  if (length(setdiff(allowed, names(spec))) > 0L) {
+    .session_damaged("subsample-spec-key-missing", label, " of ", method, " must have exactly ", paste(allowed, collapse = ", "), ".")
   }
   uint32 <- function(value, what, minimum = 0) {
     if (!.is_safe_integer(value) || is.logical(value) || value < minimum || value > 4294967295) {
-      .session_damaged(label, " ", what, " must be a whole number from ", minimum, " to 2^32 - 1.")
+      .session_damaged(if (minimum == 0) "subsample-uint32" else "subsample-positive-integer",
+                       label, " ", what, " must be a whole number from ", minimum, " to 2^32 - 1.")
     }
     as.double(value)
   }
   out <- list(method = method, nObs = uint32(spec[["nObs"]], "nObs"), k = uint32(spec[["k"]], "k", 1), seed = uint32(spec[["seed"]], "seed"))
-  if (out$k >= out$nObs) .session_damaged(label, " keeps every cell; it is no subsample.")
+  if (out$k >= out$nObs) .session_damaged("subsample-keeps-every-cell", label, " keeps every cell; it is no subsample.")
   if (identical(method, "blocks")) out$blockSize <- uint32(spec[["blockSize"]], "blockSize", 1)
   if (identical(method, "stratified")) {
-    if (!.is_text(spec[["field"]])) .session_damaged(label, " must name its obs field.")
+    if (!.is_text(spec[["field"]])) .session_damaged("subsample-stratified-field", label, " must name its obs field.")
     if (!.is_json_string(spec[["allocation"]]) || !spec[["allocation"]] %in% c("proportional", "balanced")) {
-      .session_damaged(label, " allocation must be proportional or balanced.")
+      .session_damaged("subsample-allocation-unknown", label, " allocation must be proportional or balanced.")
     }
     out$field <- spec[["field"]]
     out$allocation <- spec[["allocation"]]
     out$minPerCategory <- uint32(spec[["minPerCategory"]], "minPerCategory")
   }
   if (identical(method, "spatial")) {
-    if (!.is_text(spec[["embedding"]])) .session_damaged(label, " must name its embedding.")
+    if (!.is_text(spec[["embedding"]])) .session_damaged("subsample-spatial-embedding", label, " must name its embedding.")
     columns <- spec[["columns"]]
     if (!.is_json_array(columns) || length(columns) < 1L || length(columns) > 3L ||
         !all(vapply(columns, function(column) .is_safe_integer(column) && !is.logical(column) && column >= 0, TRUE))) {
-      .session_damaged(label, " must name one to three embedding columns.")
+      .session_damaged("subsample-spatial-columns", label, " must name one to three embedding columns.")
     }
     out$embedding <- spec[["embedding"]]
     out$columns <- vapply(columns, as.double, 0)
@@ -230,21 +281,29 @@ cellucid_subsample_cells <- function(x, n_cells = NULL, fraction = NULL, method 
 # value of a session names its cells by original position: a subsample's
 # session knows the cells kept.
 .session_cells <- function(cells, cell_count) {
-  if (!is.list(cells) || !setequal(names(cells), c("spec", "kept", "digest")) || anyDuplicated(names(cells))) {
-    .session_manifest_error("cells must have exactly spec, kept and digest")
+  # In the order the web app checks it (decodeCellSubsetRecord, then the
+  # fingerprint's count), so a record both refuse is refused by the same code.
+  if (!.is_json_object(cells)) .session_manifest_error("record-type", "cells must be a record")
+  if (!setequal(names(cells), c("spec", "kept", "digest")) || anyDuplicated(names(cells))) {
+    .session_manifest_error("record-keys", "cells must have exactly spec, kept and digest")
   }
   spec <- .validate_subsample_spec(cells[["spec"]], "its manifest cells.spec")
-  if (!identical(spec$k, as.numeric(cell_count))) {
-    .session_manifest_error("cells must keep exactly the fingerprint cell count")
-  }
   if (!is.character(cells[["kept"]]) || length(cells[["kept"]]) != 1L || !grepl("^[A-Za-z0-9+/]*={0,2}$", cells[["kept"]])) {
-    .session_manifest_error("cells.kept must be base64")
+    .session_manifest_error("session-cells-kept", "cells.kept must be base64")
   }
-  kept <- .subsample_decode_cell_set(jsonlite::base64_dec(cells[["kept"]]), spec$nObs)
-  if (length(kept) != spec$k) .session_manifest_error("cells.kept must list exactly k cells")
-  if (!is.character(cells[["digest"]]) || length(cells[["digest"]]) != 1L ||
-      !identical(.subsample_digest(spec$nObs, kept), cells[["digest"]])) {
-    .session_manifest_error("cells.digest does not match its cells")
+  if (!is.character(cells[["digest"]]) || length(cells[["digest"]]) != 1L || !grepl("^[0-9a-f]{16}$", cells[["digest"]])) {
+    .session_manifest_error("session-digest-format", "cells.digest must be 16 lowercase hex digits")
+  }
+  kept <- tryCatch(
+    .subsample_decode_cell_set(jsonlite::base64_dec(cells[["kept"]]), spec$nObs),
+    cellucid_codec_error = function(error) .session_manifest_error(error$code, "cells.kept: ", conditionMessage(error))
+  )
+  if (length(kept) != spec$k) .session_manifest_error("session-cells-kept-count", "cells.kept must list exactly k cells")
+  if (!identical(.subsample_digest(spec$nObs, kept), cells[["digest"]])) {
+    .session_manifest_error("session-cells-digest", "cells.digest does not match its cells")
+  }
+  if (!identical(spec$k, as.numeric(cell_count))) {
+    .session_manifest_error("session-cells-count", "cells must keep exactly the fingerprint cell count")
   }
   list(spec = spec, kept = kept, digest = cells[["digest"]])
 }
@@ -258,31 +317,35 @@ cellucid_subsample_cells <- function(x, n_cells = NULL, fraction = NULL, method 
 # have the cell-set digest `digest`. Checked as the web app's
 # decodeGeneSampleRecord and cellucid-python's _decode_genes check it.
 .session_genes <- function(genes, cell_count) {
-  if (!is.list(genes) || !setequal(names(genes), c("cells", "order", "digest")) || anyDuplicated(names(genes))) {
-    .session_manifest_error("genes must have exactly cells, order and digest")
+  if (!.is_json_object(genes)) .session_manifest_error("record-type", "genes must be a record")
+  if (!setequal(names(genes), c("cells", "order", "digest")) || anyDuplicated(names(genes))) {
+    .session_manifest_error("record-keys", "genes must have exactly cells, order and digest")
   }
   cells <- genes[["cells"]]
   if (!is.numeric(cells) || length(cells) != 1L || cells != floor(cells) || !(cells >= 1 && cells < cell_count)) {
-    .session_manifest_error("genes.cells must be a count of open cells below the fingerprint cell count")
+    .session_manifest_error("session-genes-cells", "genes.cells must be a count of open cells below the fingerprint cell count")
   }
   order <- genes[["order"]]
   if (!is.null(order)) {
-    if (!is.list(order) || !setequal(names(order), c("method", "seed", "blockSize")) || anyDuplicated(names(order)) ||
-        !identical(order[["method"]], "blocks")) {
-      .session_manifest_error("genes.order must be {method: 'blocks', seed, blockSize}")
+    if (!.is_json_object(order)) .session_manifest_error("record-type", "genes.order must be a record")
+    if (!setequal(names(order), c("method", "seed", "blockSize")) || anyDuplicated(names(order))) {
+      .session_manifest_error("record-keys", "genes.order must have exactly method, seed and blockSize")
+    }
+    if (!identical(order[["method"]], "blocks")) {
+      .session_manifest_error("cell-order-method", "genes.order must be {method: 'blocks', seed, blockSize}")
     }
     seed <- order[["seed"]]
     if (!is.numeric(seed) || length(seed) != 1L || seed != floor(seed) || seed < 0 || seed > 4294967295) {
-      .session_manifest_error("genes.order.seed must be a uint32")
+      .session_manifest_error("cell-order-seed", "genes.order.seed must be a uint32")
     }
     block_size <- order[["blockSize"]]
     if (!is.numeric(block_size) || length(block_size) != 1L || block_size != floor(block_size) || block_size < 1) {
-      .session_manifest_error("genes.order.blockSize must be a positive count")
+      .session_manifest_error("cell-order-block-size", "genes.order.blockSize must be a positive count")
     }
   }
   digest <- genes[["digest"]]
   if (!is.character(digest) || length(digest) != 1L || !grepl("^[0-9a-f]{16}$", digest)) {
-    .session_manifest_error("genes.digest must be 16 lowercase hex digits")
+    .session_manifest_error("session-digest-format", "genes.digest must be 16 lowercase hex digits")
   }
   list(cells = cells, order = order, digest = digest)
 }

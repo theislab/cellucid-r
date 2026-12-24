@@ -35,7 +35,7 @@ cellucid_session_result(request, file = NULL, timeout = 60)
 \code{"session_bundle"}, \code{"result"} (a result made or changed, as
 \code{\link{cellucid_results}()} lists them), \code{"result_removed"},
 \code{"results"} (every result the viewer holds), \code{"history_changed"}
-(every change of the viewer's history: \code{kind}, \code{tracker},
+(every change of the viewer's history: \code{kind}, \code{history},
 \code{head}, \code{step}, \code{branch}; see
 \code{\link{cellucid_last_history_change}()}), \code{"session_loaded"} (a
 session \code{\link{cellucid_load_session}()} pushed in, loaded),
@@ -53,10 +53,14 @@ An action the viewer carried out arrives as \code{"action_result"}
 \code{NULL}, \code{unrecorded}, why a change made no step or \code{NULL},
 and its \code{outcome}); one it refused, or another command it
 could not carry out, as \code{"command_error"} (\code{command},
-\code{requestId}, \code{reason}): with no handler for it, and no
+\code{requestId}, \code{reason}, \code{code}, the rule it broke, and
+\code{kind}, the kind of refusal, each \code{NULL} when the viewer named
+none): with no handler for it, and no
 \code{\link{cellucid_action_result}()} or \code{cellucid_session_result()}
-waiting for it, R warns. Any other name is refused (a misspelt one would
-never be heard), the names cellucid-python's hooks take. For
+waiting for it, R warns (in a Jupyter notebook, where the viewer is heard
+between cells: once, with the next call that names the viewer, unless a cell
+has collected the refusal by then). Any other name is refused (a misspelt one
+would never be heard), the names cellucid-python's hooks take. For
 \code{cellucid_off()}, \code{NULL} removes every handler.}
 \item{handler}{A function of one argument, the event: a list of its fields.
 Cells are 1-based positions in every event, as the actions take them:
@@ -88,7 +92,7 @@ one received before the call is not returned.
 and the dimensions shown. \code{cellucid_request_session()} returns the
 request (printed as waiting, answered or failed);
 \code{cellucid_session_result()} the session the viewer sent, read and
-checked (\code{\link{cellucid_read_session}()}: its history, every tracker
+checked (\code{\link{cellucid_read_session}()}: every history
 and every step), its \code{.cellucid-session} file kept at \code{file} (or a
 temporary file). A session is always asked for, then collected -- the one
 way, in a notebook and outside one (cellucid-python's
@@ -105,10 +109,15 @@ selected cell, however many), the cell under the pointer, a click, the data
 mapping it applied, an action's answer, a command it could not carry out.
 \code{cellucid_on()} runs
 a handler for each event of a kind, whenever R is idle; a handler that fails
-gives a warning and the others still run. \code{cellucid_request_session()}
+gives a warning and the others still run. In a Jupyter notebook what a handler
+prints, says with \code{message()} or warns, its failure too, appears under the
+viewer. A \code{"ready"} handler registered
+once the viewer is ready (in a notebook the viewer loads after the cell that
+showed it ends) runs at once, in that call, with the \code{ready} event the
+viewer sent; one that fails then stops the call with its error. \code{cellucid_request_session()}
 asks the viewer for its session, the file the viewer's Save session writes:
 the history of every step taken in it (what you highlighted, colored,
-annotated and arranged, and what R and agents did), every tracker and branch.
+annotated and arranged, and what R and agents did), every history and branch.
 }
 \details{
 Handlers run on R's main thread while R is idle, so an RStudio or Positron
@@ -117,6 +126,17 @@ console stays usable. \code{cellucid_wait_event()},
 \code{cellucid_session_result()} wait by running R's event loop (outside a
 notebook), and stop with what to
 do when the viewer does not answer in time.
+
+A wait that cannot be answered stops with an error of class
+\code{cellucid_viewer_error} whose \code{code} names the reason
+(\code{"viewer-timeout"}, \code{"viewer-stopped"},
+\code{"viewer-between-cells"}, \code{"host-other-release"}: the page and
+the package are of different releases, and the message says which to update); an event there is none of, or another argument
+that breaks a rule, with one of class \code{cellucid_argument_error}. A
+session the viewer could not send, or sent damaged, stops
+\code{cellucid_session_result()} with a \code{cellucid_viewer_error} whose
+\code{code} and \code{kind} are those the viewer named, else the \code{code}
+is \code{"viewer-session-refused"}.
 }
 \examples{
 if (interactive() && requireNamespace("SeuratObject", quietly = TRUE)) {

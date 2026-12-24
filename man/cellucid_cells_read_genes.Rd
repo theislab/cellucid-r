@@ -5,11 +5,12 @@
 \alias{cellucid_cells_read_genes}
 \title{Read genes for more cells}
 \usage{
-cellucid_cells_read_genes(viewer, cells)
+cellucid_cells_read_genes(viewer, cells, ...)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
 \item{cells}{How many of the open cells; more than are open reads every one. A whole number (at least 1). Required.}
+\item{...}{Nothing: the action takes no other argument.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.

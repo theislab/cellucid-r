@@ -36,8 +36,10 @@ cell has no coordinate variation to draw.}
 cells; with \code{"uniform"} and \code{"blocks"} a smaller subsample is inside
 a larger one.}
 \item{groupby}{\code{"stratified"}: a cell metadata column name
-(\code{meta.data}, \code{colData}), or one value per cell (a factor keeps its
-level order). Cells without a value are one more stratum.}
+(\code{meta.data}, \code{colData}; \code{"active_ident"} for a Seurat object's
+\code{Idents()}), or one value per cell (a factor keeps its
+level order): in the cells' order, or named by the cells of \code{x} in any
+order. Cells without a value are one more stratum.}
 \item{allocation}{\code{"stratified"}: \code{"proportional"} (largest
 remainder) or \code{"balanced"} (equal shares, water-filled).}
 \item{min_per_group}{\code{"stratified"}: each category first gets this many
@@ -46,7 +48,8 @@ cells (or all it has).}
 from the file's chunk layout and shows it; give that value to reproduce its
 cells.}
 \item{basis}{\code{"spatial"}: a reduction name (a Seurat reduction, a
-\code{reducedDim}), or a matrix of coordinates, one row per cell.}
+\code{reducedDim}), or a matrix of coordinates, one row per cell: in the cells'
+order, or with the names of the cells of \code{x} as row names in any order.}
 \item{columns}{\code{"spatial"}: the embedding columns used, one to three.}
 \item{grid_size}{\code{"spatial"}: boxes per axis.}
 }
@@ -71,6 +74,10 @@ native code (exact 32- and 64-bit integer arithmetic, and the spatial grid in
 binary64 operations that are never fused), held with the web app and the
 Python package to one shared conformance fixture
 (\code{tests/testthat/fixtures/subsample_conformance.json}).
+A request that breaks a rule is refused with an error of class
+\code{cellucid_subsample_error} whose \code{code} names the rule, as the web
+app's subsample does (\code{"subsample-share"}) and as Python's
+\code{SubsampleError} does.
 }
 \examples{
 kept <- cellucid_subsample_cells(10000, fraction = 0.1, seed = 0)

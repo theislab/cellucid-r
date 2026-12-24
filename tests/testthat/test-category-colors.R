@@ -18,6 +18,6 @@ test_that("the colors are the web app's", {
 
 test_that("a count is a non-negative whole number", {
   for (count in list(-1, 1.5, NA, "2", c(1, 2))) {
-    expect_error(cellucid:::.default_category_colors(count), "non-negative whole number")
+    expect_argument_refusal(cellucid:::.default_category_colors(count), "argument-category-count")
   }
 })

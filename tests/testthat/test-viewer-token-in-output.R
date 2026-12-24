@@ -36,6 +36,26 @@ test_that("cellucid_view(pane = \"none\") says the address to open, once, with i
   ))
   on.exit(cellucid_stop(viewer), add = TRUE)
   expect_identical(grep(viewer$viewer_token, said, fixed = TRUE, value = TRUE), paste0("Open ", viewer$viewer_url, " in a browser.\n"))
+  # In a script, whose end is the address's, the call that keeps it answering is said.
+  expect_identical(any(grepl("wait = TRUE", said, fixed = TRUE)), !interactive())
+})
+
+test_that("cellucid_serve(wait = TRUE) answers until the viewer is stopped, by a handler or an interrupt", {
+  skip_without_sce()
+  serve <- function(id) cellucid_serve(
+    small_sce(alt = FALSE), dataset_id = id, port = 0L, serve_web_ui = FALSE, wait = TRUE, quiet = TRUE
+  )
+  held <- function(id) Filter(function(viewer) identical(viewer$dataset_id, id), cellucid_viewers())[[1L]]
+  running <- NULL
+  later::later(function() {
+    running <<- held("waits")$running
+    cellucid_stop(held("waits"))
+  })
+  expect_false(serve("waits")$running)
+  expect_true(running)
+  # The condition Ctrl+C raises (a signal is ignored in a process started in the background, as a check may be).
+  later::later(function() stop(structure(class = c("interrupt", "condition"), list(message = "", call = NULL))))
+  expect_false(serve("interrupted")$running)
 })
 
 test_that("cellucid_mcp(open = ) says the address to open once, on standard error, and no other line says its token", {

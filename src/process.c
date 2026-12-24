@@ -1,7 +1,7 @@
 /*
  * Whether a process runs on this machine, never signaling it (R/output.R:
  * the staging folders a killed cellucid_prepare() left are removed by the
- * next one), as cellucid-python's _scratch._process_alive() asks: kill(pid,
+ * next one), as cellucid-python's _owners.process_alive() asks: kill(pid,
  * 0) on Linux and macOS, OpenProcess() and its exit code on Windows (where a
  * signal ends a process). A process that runs but may not be asked (another
  * user's) counts as running.
@@ -37,9 +37,9 @@ SEXP cellucid_process_alive(SEXP pid) {
 }
 
 /*
- * The physical memory of this machine in bytes (R/viewer-api.R: what a
- * served store keeps follows it, as cellucid-python's
- * _served_store.machine_memory_bytes() does): sysconf() on Linux and macOS,
+ * The physical memory of this machine in bytes (R/native.R: the memory a
+ * process may use is this or a cgroup's limit, whichever is less, as
+ * cellucid-python's _scratch.usable_memory_bytes() has it): sysconf() on Linux and macOS,
  * GlobalMemoryStatusEx() on Windows; NA where neither answers.
  */
 SEXP cellucid_physical_memory(void) {

@@ -3,7 +3,7 @@
 # sockets that never say hello or keep sending after a violation, the
 # package unloading, and the random credentials.
 
-test_that("viewer credentials come from the system and leave .Random.seed alone", {
+test_that("viewer credentials and the free port come from the system and leave .Random.seed alone", {
   set.seed(42)
   first <- cellucid:::.random_hex(16L)
   after_first <- runif(1L)
@@ -16,6 +16,19 @@ test_that("viewer credentials come from the system and leave .Random.seed alone"
   expect_false(identical(first, second))
   # ... and drawing one does not move the caller's random stream.
   expect_identical(after_first, expected)
+
+  # Nor does the port of a viewer started on any free one: two sessions with
+  # one seed draw apart, or one would take the port the other lets go.
+  ports <- vapply(1:5, function(i) {
+    set.seed(42)
+    cellucid:::.free_port("127.0.0.1")
+  }, 1L)
+  expect_gt(length(unique(ports)), 1L)
+  expect_identical(runif(1L), expected)
+  # A session that has drawn nothing yet still has no state of its own.
+  rm(".Random.seed", envir = globalenv())
+  cellucid:::.free_port("127.0.0.1")
+  expect_false(exists(".Random.seed", envir = globalenv(), inherits = FALSE))
 })
 
 test_that("a HEAD answer carries the Content-Length of the GET", {
@@ -27,18 +40,64 @@ test_that("a HEAD answer carries the Content-Length of the GET", {
     expect_identical(head$status, 200L, info = key)
     expect_identical(as.numeric(head$headers[["content-length"]]), as.numeric(length(get$body)), info = key)
     expect_length(head$body, 0L)
-    # httpuv gzips any answer to a client that accepts gzip, unless told the
-    # body is sent as it is: then there would be no Content-Length at all.
     expect_identical(head$headers[["content-encoding"]], "identity", info = key)
     expect_identical(get$headers[["content-encoding"]], "identity", info = key)
   }
   ranged <- http_request(served_url(viewer, ".zmetadata"), list(Range = "bytes=2-9"), method = "HEAD")
   expect_identical(ranged$status, 206L)
   expect_identical(ranged$headers[["content-length"]], "8")
-  plain <- list(`Accept-Encoding` = "identity")
-  asset <- http_request(paste0(viewer$url, "/index.html"), plain)
-  head <- http_request(paste0(viewer$url, "/index.html"), plain, method = "HEAD")
-  expect_identical(as.numeric(head$headers[["content-length"]]), as.numeric(length(asset$body)))
+})
+
+test_that("nothing is compressed for a browser that accepts gzip, and every answer states its length", {
+  skip_without_sce()
+  viewer <- test_viewer(small_sce(alt = FALSE), dataset_id = "s", dataset_name = "S")
+  # httpuv gzips what it is not told to send as it is, one answer after
+  # another on the thread that serves every connection, and states no length.
+  browser <- list(`Accept-Encoding` = "gzip, deflate, br")
+  # (A file of the web app that is kept compressed: test-viewer-server.R.)
+  for (path in c("/index.html", "/_cellucid/health", "/_cellucid/nothing")) {
+    get <- http_request(paste0(viewer$url, path), browser)
+    head <- http_request(paste0(viewer$url, path), browser, method = "HEAD")
+    for (answer in list(get, head)) {
+      expect_identical(answer$headers[["content-encoding"]], "identity", info = path)
+      expect_null(answer$headers[["transfer-encoding"]], info = path)
+      expect_identical(as.numeric(answer$headers[["content-length"]]), as.numeric(length(get$body)), info = path)
+    }
+  }
+  # An answer without a body ends with its headers: the connection's next
+  # answer starts right after them.
+  connection <- socketConnection("127.0.0.1", viewer$port, blocking = FALSE, open = "r+b", timeout = 5)
+  on.exit(close(connection), add = TRUE)
+  ask <- function(method, path, headers = character()) {
+    writeBin(charToRaw(paste0(
+      method, " ", path, " HTTP/1.1\r\nHost: 127.0.0.1:", viewer$port, "\r\nAccept-Encoding: gzip\r\n", headers, "\r\n"
+    )), connection)
+  }
+  received <- raw(0)
+  read_until <- function(pattern) {
+    run_loop_until(function() {
+      received <<- c(received, readBin(connection, "raw", 65536L))
+      length(grepRaw(pattern, received)) > 0L
+    })
+  }
+  ask("GET", sub(viewer$url, "", served_url(viewer, ".zmetadata"), fixed = TRUE), paste0("If-None-Match: ", viewer$etag, "\r\n"))
+  read_until("\r\n\r\n")
+  ask("OPTIONS", "/_cellucid/health")
+  read_until("HTTP/1.1 204[^\r]*\r\n([^\r]+\r\n)+\r\n")
+  ask("GET", "/_cellucid/health")
+  read_until("\"status\":\"ok\"")
+  answers <- strsplit(rawToChar(received), "\r\n\r\n", fixed = TRUE)[[1L]]
+  expect_length(answers, 4L)
+  expect_identical(substr(answers, 1L, 12L)[1:3], c("HTTP/1.1 304", "HTTP/1.1 204", "HTTP/1.1 200"))
+})
+
+test_that("the server's connections send an answer's last bytes without waiting for an acknowledgement", {
+  skip_without_sce()
+  viewer <- test_viewer(small_sce(alt = FALSE), dataset_id = "s", dataset_name = "S")
+  # Set already, when the viewer was bound; no socket listens on port 0.
+  skip_on_os("windows")
+  expect_true(cellucid:::.native_listener_nodelay(viewer$port))
+  expect_identical(cellucid:::.native_listener_nodelay(0L), NA)
 })
 
 test_that("a file's range is read with its version from one open, and a HEAD sizes it", {
@@ -74,6 +133,7 @@ test_that("a file's range is read with its version from one open, and a HEAD siz
   )
   changed <- http_request(url, list(Range = "bytes=100-1099"))
   expect_identical(changed$status, 409L)
+  expect_identical(changed$headers[["cellucid-refusal"]], "viewer-file-changed")
 })
 
 test_that("a damaged request path is a 400, and a failed request names nothing internal", {
@@ -84,40 +144,47 @@ test_that("a damaged request path is a 400, and a failed request names nothing i
     expect_identical(response$status, 400L, info = path)
     expect_false(grepl("Error|error in|URLdecode", rawToChar(response$body)), info = path)
   }
-  # A web asset changed on disk after it was served is refused (it no longer
-  # matches its digest), and the page is told only that the request failed.
-  first <- http_request(paste0(viewer$url, "/index.html"))
-  expect_identical(first$status, 200L)
-  index <- file.path(viewer$web$dir, "index.html")
-  writeBin(c(readBin(index, "raw", file.size(index)), charToRaw("<!-- changed -->")), index)
-  failed <- suppressMessages(http_request(paste0(viewer$url, "/index.html")))
+  # A route that fails says nothing of why to the page.
+  local_mocked_bindings(.datasets_document = function(viewer) stop("a path of this computer"), .package = "cellucid")
+  failed <- suppressMessages(http_request(paste0(viewer$url, "/_cellucid/datasets")))
   expect_identical(failed$status, 500L)
-  expect_identical(rawToChar(failed$body), "Internal server error")
+  expect_identical(failed$headers[["cellucid-refusal"]], "viewer-fault")
+  expect_false(grepl("index.html|digest|SHA|tmp", rawToChar(failed$body)))
 })
 
-test_that("a verified web asset is served from disk, not re-read and re-hashed per request", {
-  cache <- viewer_fixture_web_cache()
-  build <- cellucid:::.establish_web_build(cache, NULL, quiet = TRUE)
-  found <- cellucid:::.read_web_asset(build, "index.html")
-  expect_identical(found$file, file.path(cache, "index.html"))
-  expect_true(exists("index.html", envir = build$verified, inherits = FALSE))
-  calls <- 0L
-  local_mocked_bindings(
-    .verify_asset_bytes = function(asset, bytes) calls <<- calls + 1L,
-    .package = "cellucid"
-  )
-  for (i in 1:3) cellucid:::.read_web_asset(build, "index.html")
-  expect_identical(calls, 0L)
-  # Rewritten in place, the same size, its modification time put back: it
-  # is checked again.
-  index <- file.path(cache, "index.html")
-  modified <- file.mtime(index)
-  bytes <- readBin(index, "raw", file.size(index))
-  Sys.sleep(0.05)
-  writeBin(rev(bytes), index)
-  Sys.setFileTime(index, modified)
-  cellucid:::.read_web_asset(build, "index.html")
-  expect_identical(calls, 1L)
+test_that("what the server cannot give is refused in its own words and code, over HTTP and to a widget", {
+  skip_without_sce()
+  viewer <- test_viewer(small_sce(alt = FALSE), dataset_id = "s", dataset_name = "S")
+  key <- "X/data/0"
+  route <- paste0("_cellucid/anndata/", viewer$served$route_name, "/", key)
+  answers <- function() {
+    over_http <- suppressMessages(http_request(paste0(viewer$url, "/", route)))
+    to_widget <- suppressMessages(cellucid:::.widget_response(viewer, list(method = "GET", path = route)))
+    names(to_widget$headers) <- tolower(names(to_widget$headers))
+    expect_identical(to_widget$status, over_http$status)
+    if (over_http$status >= 400L) expect_identical(to_widget$body, rawToChar(over_http$body))
+    expect_identical(to_widget$headers[["cellucid-refusal"]], over_http$headers[["cellucid-refusal"]])
+    # A page of another origin may read the code.
+    expect_match(over_http$headers[["access-control-expose-headers"]], "Cellucid-Refusal", fixed = TRUE)
+    over_http
+  }
+  given <- answers()
+  expect_identical(given$status, 200L)
+  expect_null(given$headers[["cellucid-refusal"]])
+  words <- "X could not be laid out: free some space in the temporary folder."
+  local_mocked_bindings(.store_body = function(store, key) cellucid:::.viewer_refused("viewer-layout-failed", words), .package = "cellucid")
+  refused <- answers()
+  expect_identical(refused$status, 500L)
+  expect_identical(refused$headers[["cellucid-refusal"]], "viewer-layout-failed")
+  expect_identical(rawToChar(refused$body), words)
+  # An error nobody foresaw may name files: the page is told where it is shown.
+  local_mocked_bindings(.store_body = function(store, key) stop("/secret/folder/pbmc.rds"), .package = "cellucid")
+  failed <- answers()
+  expect_identical(failed$headers[["cellucid-refusal"]], "viewer-fault")
+  expect_false(grepl("secret", rawToChar(failed$body)))
+  cellucid_stop(viewer)
+  stopped <- cellucid:::.widget_response(viewer, list(method = "GET", path = route))
+  expect_identical(stopped$headers[["Cellucid-Refusal"]], "viewer-stopped")
 })
 
 test_that("the Host check applies unless the bind is a non-loopback IP address", {
@@ -185,15 +252,25 @@ test_that("cellucid_wait_event() returns the next event its predicate takes, as 
   expect_identical(event$cell, 2L)
   expect_length(viewer$event_waiters, 0L)
   # An event received before the call is not returned: nothing more comes.
-  expect_error(cellucid_wait_event(viewer, "click", timeout = 0.3), "did not answer within 0.3 seconds \\(waiting for a \"click\" event\\)")
+  expect_viewer_refusal(cellucid_wait_event(viewer, "click", timeout = 0.3), "viewer-timeout")
   expect_length(viewer$event_waiters, 0L)
   # A predicate that fails stops the wait with its reason.
   click(0)
-  expect_error(cellucid_wait_event(viewer, "click", timeout = 10, predicate = function(event) stop("no cells")),
-               "^predicate failed on a \"click\" event: no cells$")
-  expect_error(cellucid_wait_event(viewer, "message"), "^event must be one of \"action_result\", .*\"selection\", \"session_bundle\", \"session_loaded\"; got c\\(\"message\"\\)\\.$")
-  expect_error(cellucid_wait_event(viewer, "click", timeout = 0), "^timeout must be one positive number")
-  expect_error(cellucid_wait_event(viewer, "click", predicate = TRUE), "^predicate must be NULL or a function")
+  failed <- expect_viewer_refusal(cellucid_wait_event(viewer, "click", timeout = 10, predicate = function(event) stop("no cells")), "viewer-predicate")
+  expect_identical(conditionMessage(failed), "predicate failed on a \"click\" event: no cells")
+  expect_argument_refusal(cellucid_wait_event(viewer, "message"), "argument-event")
+  expect_argument_refusal(cellucid_wait_event(viewer, "click", timeout = 0), "argument-timeout")
+  # Every call that waits checks how long it is to wait.
+  asked <- cellucid_request_session(viewer)
+  loaded <- cellucid_load_session(viewer, golden_path())
+  for (timeout in list("a", NA_real_, NULL, c(1, 2), -1)) {
+    expect_argument_refusal(cellucid_wait_event(viewer, "click", timeout = timeout), "argument-timeout")
+    expect_argument_refusal(cellucid_wait_ready(viewer, timeout = timeout), "argument-timeout")
+    expect_argument_refusal(cellucid_session_result(asked, timeout = timeout), "argument-timeout")
+    expect_argument_refusal(cellucid_load_session_result(loaded, timeout = timeout), "argument-timeout")
+    expect_argument_refusal(cellucid_debug_connection(viewer, timeout = timeout), "argument-timeout")
+  }
+  expect_argument_refusal(cellucid_wait_event(viewer, "click", predicate = TRUE), "argument-function")
   ws_close(client)
 })
 
@@ -266,7 +343,7 @@ test_that("cellucid_debug_connection reports the routes, the store and the chann
     buffer <- client$buffer
     n <- if (length(buffer) >= 2L) as.integer(buffer[[2L]]) %% 128L else NA
     if (!is.na(n) && n < 126L && length(buffer) >= 2L + n) {
-      command <- jsonlite::fromJSON(rawToChar(buffer[2L + seq_len(n)]), simplifyVector = FALSE)
+      command <- jsonlite::fromJSON(text_of(buffer[2L + seq_len(n)]), simplifyVector = FALSE)
       client$buffer <- if (length(buffer) > 2L + n) buffer[(3L + n):length(buffer)] else raw(0)
       if (identical(command$type, "ping")) {
         ws_send_json(client, list(type = "pong", requestId = command$requestId, t = 5))
@@ -298,7 +375,7 @@ test_that("a logical vector of cells with NA is refused", {
   cells <- rep(FALSE, 12L)
   cells[[1L]] <- TRUE
   cells[[3L]] <- NA
-  expect_error(cellucid_highlight_cells(viewer, cells), "holds NA at cell 3")
+  expect_action_argument_refusal(cellucid_highlight_cells(viewer, cells), "action-cells-mask")
 })
 
 test_that("quiet = TRUE silences the notes reading the data writes", {
@@ -319,28 +396,18 @@ test_that("a Zarr store whose identity cannot be read is said to be damaged", {
   # (cellucid-python refuses a store whose metadata cannot be read, before
   # its identity is read), so only the identity read meets the damage.
   writeLines("not a zlib stream", file.path(folder, "uns/cellucid/id/0"))
-  expect_error(
-    cellucid_serve(folder, port = 0L, serve_web_ui = FALSE, quiet = TRUE),
-    "holds uns/cellucid/id and it cannot be read .*Write the store again, or give dataset_id = yourself\\.$"
-  )
+  expect_argument_refusal(cellucid_serve(folder, port = 0L, serve_web_ui = FALSE, quiet = TRUE), "argument-file-identity")
   # The name is still needed from the store, and still read.
-  expect_error(
-    cellucid_serve(folder, dataset_name = "F", port = 0L, serve_web_ui = FALSE, quiet = TRUE),
-    "holds uns/cellucid/id and it cannot be read"
-  )
+  expect_argument_refusal(cellucid_serve(folder, dataset_name = "F", port = 0L, serve_web_ui = FALSE, quiet = TRUE), "argument-file-identity")
   # Named by the caller, the store's own id is not needed (as
   # cellucid-python's serve_anndata()): the store's readable name is.
   viewer <- cellucid_serve(folder, dataset_id = "f", port = 0L, serve_web_ui = FALSE, quiet = TRUE)
   expect_identical(viewer$dataset_id, "f")
-  expect_null(viewer$declared_id)
   expect_identical(viewer$dataset_name, args$dataset_name)
   cellucid_stop(viewer)
   # A damaged name the caller replaces is not needed either; one it does not is.
   writeLines("not a zlib stream", file.path(folder, "uns/cellucid/name/0"))
-  expect_error(
-    cellucid_serve(folder, dataset_id = "f", port = 0L, serve_web_ui = FALSE, quiet = TRUE),
-    "holds uns/cellucid/name and it cannot be read .*give dataset_name = yourself\\.$"
-  )
+  expect_argument_refusal(cellucid_serve(folder, dataset_id = "f", port = 0L, serve_web_ui = FALSE, quiet = TRUE), "argument-file-identity")
   viewer <- cellucid_serve(folder, dataset_id = "f", dataset_name = "F", port = 0L, serve_web_ui = FALSE, quiet = TRUE)
   expect_identical(viewer$dataset_name, "F")
   cellucid_stop(viewer)

@@ -7,14 +7,16 @@
 \usage{
 cellucid_compute_condition_enrichment(
   viewer,
+  ...,
   alpha = 0.1,
-  cells = "all",
+  cells = "auto",
   condition = NULL,
-  covariate = NULL,
+  covariates = NULL,
   graph = NULL,
   if_exists = "replace",
   key_added = NULL,
   n_pcs = NULL,
+  paired = FALSE,
   prop = 0.1,
   random_state = 0,
   sample_key = NULL,
@@ -24,18 +26,20 @@ cellucid_compute_condition_enrichment(
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
+\item{...}{Nothing: the arguments after it are given by name.}
 \item{alpha}{The spatial FDR under which a neighborhood is significant. A cell is significant where more than half its neighborhoods are. A number (more than 0, at most 1). Default \code{0.1}, the viewer's own.}
-\item{cells}{The cells it is computed on: every open cell, the cells the view in focus shows, a highlight page, or some categories of a field. The other cells get no value: a missing label, no position, no edge. Either text; or a named list. Default \code{"all"}, the viewer's own. \describe{\item{\code{categories}}{A vector or list of text (at least 1 character) (at least 1 item, each once). Required.}\item{\code{field}}{Text (at least 1 character). Required.}}}
-\item{condition}{\{ field, categories: [reference, test] \}: the condition field and the two categories compared, the reference first, then the test; required. A named list or \code{NULL}. Default \code{NULL}, the viewer's own. \describe{\item{\code{categories}}{A vector or list of text (at least 1 character) (at least 1 item, each once). Required.}\item{\code{field}}{Text (at least 1 character). Required.}}}
-\item{covariate}{A categorical obs key of the samples the test accounts for beside the condition (null: none). Text or \code{NULL} (at least 1 character). Default \code{NULL}, the viewer's own.}
+\item{cells}{The cells it is computed on: every open cell, the cells the view in focus shows, a highlight page, or some categories of a field. What is hidden is not computed: while the view hides cells, Automatic takes the cells shown, and a page or categories the cells shown of them; All open cells takes the hidden ones too. The line above Run says how many cells that is, and the step names the choice it took. The other cells get no value: a missing label, no position, no edge. Either text; or a named list. Default \code{"auto"}, the viewer's own. \describe{\item{\code{among}}{One of \code{"all"}, \code{"visible"}. Optional.}\item{\code{categories}}{A vector or list of text (at least 1 character) (at least 1 item, each once). Required.}\item{\code{field}}{Text (at least 1 character). Required.}}}
+\item{condition}{\{ field, reference, test \}: the condition field and the two of its categories compared; a log fold change over 0 is more of the test; required. A named list or \code{NULL}. Default \code{NULL}, the viewer's own. \describe{\item{\code{field}}{Text (at least 1 character). Required.}\item{\code{reference}}{A category label as the legend shows it. Text (at least 1 character). Required.}\item{\code{test}}{A category label as the legend shows it. Text (at least 1 character). Required.}}}
+\item{covariates}{obs keys of the samples the test accounts for beside the condition, categorical or numeric, each a term of its design (null: none). A sample with no value of one is left out, and so is a field that says nothing more. A vector or list of text (at least 1 character) or \code{NULL} (at least 1 item, each once). Default \code{NULL}, the viewer's own.}
 \item{graph}{The obsp graph with distances (null: its own, condition_enrichment_neighbors, computed first). Text or \code{NULL} (at least 1 character). Default \code{NULL}, the viewer's own.}
-\item{if_exists}{What happens when an earlier computed result has the name. Replace it: the earlier one leaves with this step, and Undo brings it back. Keep both: this one gets the next free number (leiden_2). One of \code{"replace"}, \code{"keep"}. Default \code{"replace"}, the viewer's own.}
-\item{key_added}{The name the result is written under. For a method scanpy names with key_added (neighbors, Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics, QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the file stores is never replaced: the usual name then gets a number, every key of the result together (leiden_2, total_counts_2), and a name you typed is refused with one that is free. Text or \code{NULL} (at least 1 character). Default \code{NULL}, the viewer's own.}
+\item{if_exists}{What happens when an earlier result of the same method has the name. Replace it: the earlier one leaves with this step, and Undo brings it back. Keep both: this one gets the next free number (leiden_2). One of \code{"replace"}, \code{"keep"}. Default \code{"replace"}, the viewer's own.}
+\item{key_added}{The name the result is written under. For a method scanpy names with key_added (neighbors, Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics, QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the file stores is never replaced: the usual name then gets a number, every key of the result together (leiden_2, total_counts_2), and a name you typed is refused with one that is free. Nor is one a result of another method has: this result then gets the number, and says so. Text or \code{NULL} (at least 1 character). Default \code{NULL}, the viewer's own.}
 \item{n_pcs}{The latent's first columns (null: all). A whole number or \code{NULL} (at least 1). Default \code{NULL}, the viewer's own.}
+\item{paired}{true: the conditions are compared within each sample that has cells of both (a donor who gave two organs; at least 2 such), ~ sample + condition, and the other samples are left out; samples_in_both in the result counts them. false: such a sample counts as two. \code{TRUE} or \code{FALSE}. Default \code{FALSE}, the viewer's own.}
 \item{prop}{The share of the cells drawn as the neighborhoods' first cells, each then moved to the cell nearest the median of its nearest neighbors. Milo advises 0.1, or 0.05 to 0.2 for many cells. A number (more than 0, at most 1). Default \code{0.1}, the viewer's own.}
 \item{random_state}{The seed of the draw of the neighborhoods' first cells, and of the search of its own neighbors. The same seed gives the same neighborhoods in every browser and on any number of cores. A whole number (at least 0, at most 4294967295). Default \code{0}, the viewer's own.}
 \item{sample_key}{The sample field (a categorical obs key), or false for no samples (the log-ratio alone); required. Either exactly \code{FALSE}; or text or \code{NULL} (at least 1 character). Default \code{NULL}, the viewer's own.}
-\item{show}{Show the result in the view in focus once it is computed: color by the new field (a result's first, where it writes several), show the new embedding, draw the new graph. If you do something else in the view meanwhile, the result is added without being shown, and its notification and its row in Computed offer Show. Without it the result is added to the dataset and nothing shown changes. \code{TRUE} or \code{FALSE}. Default \code{FALSE}, the viewer's own.}
+\item{show}{Show the result in the view in focus once it is computed: color by the new field (a result's first, where it writes several), show the new embedding, draw the new graph or arrows. If you do something else in the view meanwhile, the result is added without being shown, and its notification and its row in Computed offer Show. Without it the result is added to the dataset and nothing shown changes. \code{TRUE} or \code{FALSE}. Default \code{FALSE}, the viewer's own.}
 \item{use_rep}{The obsm latent space its own neighbors are computed in and its neighborhoods refined in (null: the mapped one, else the best ranked). Text or \code{NULL} (at least 1 character). Default \code{NULL}, the viewer's own.}
 }
 \value{

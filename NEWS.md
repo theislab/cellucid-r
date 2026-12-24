@@ -1,4 +1,1348 @@
-# cellucid 0.9.8 <!-- CELLUCID_VERSION -->
+# cellucid 0.9.9 <!-- CELLUCID_VERSION -->
+
+Version 0.9.9 is a patch release on 0.9.8 and stays in step with the Python
+package of the same version. Stores written by `cellucid_prepare()` with 0.9.8
+are read as before; sessions saved with 0.9.8 are not, and the web app of this
+release opens no viewer of 0.9.8 (below).
+
+## Highlights
+
+- The viewer corrects for batches (Harmony, BBKNN, ComBat), scores the activity
+  of pathways and transcription factors, predicts cell types by CellTypist's
+  models, tests marker genes for published gene sets, finds the ligands and
+  receptors that cell types express together, infers the copy number of a
+  tumor's cells from their expression, and computes RNA velocity.
+- Compute these again: `cellucid_compute_condition_enrichment()` without
+  samples, `cellucid_compute_ingest(center = "reference")` where the
+  reference's counts are in `raw`, and differential expression across samples of
+  data whose `X` holds log values. All three were wrong in 0.9.8. Also the fold
+  changes of Marker genes and Differential expression on normalized, logged
+  values (a Seurat object's `data`, a store of `cellucid_prepare()`): the viewer
+  showed the log2 ratio of the means of the logged values, which is smaller than
+  the log2 fold change. It now reads from the values themselves that they are
+  logged, and in which base. For logged TPM it needs what a matrix's first cells
+  add up to, which `cellucid_prepare()` and a viewer now say
+  (`cellucid_cell_totals`): prepare such a store again. Where the values do not
+  show it (TPM cut to some genes), it takes values that are not counts for
+  logged ones, as scanpy does, and says so: if yours are not logged,
+  set them to As stored under Data mapping, Values. Values that show they are
+  not logged, or that are below 0, get a log2 ratio of the means, named so.
+  And Marker genes against a chosen group, if you used its "% ref": 0.9.5 to
+  0.9.8 gave 0 to the groups listed before the chosen one.
+- If you applied a session with a `gene_expression` of your own, look at its Marker
+  genes: they can name cells (below).
+- Save these again: an object `cellucid_apply_session()` changed, or an AnnData
+  saved with a state, after you computed clusters a second time under the same
+  name. It could hold the marker genes, the PAGA graph, its sizes, the dendrogram
+  or the embedding density of the first clusters beside the second.
+- Some numbers differ from 0.9.8's: marker genes are tested as scanpy does by
+  default, and reference mapping centres by the reference's means and places
+  the cells on its UMAP.
+- Every error of the package has a class and a `code` to tell it by.
+- A viewer in a browser tab opens seven to fourteen times faster.
+
+## Breaking changes
+
+- **The functions of the viewer's actions take by position only what the action
+  requires; the rest goes by its whole name.** `cellucid_field_duplicate(viewer,
+  "leiden", "mine")` stops and says so: write `name = "mine"`. The arguments stood
+  in the alphabet's order, so a new one moved those after it, and a value given by
+  position went to another argument. `cellucid_compute_leiden(viewer, key = "mine")`
+  stops too, and asks whether you mean `key_added`.
+
+- **Session files are format 5, and earlier ones are not read.**
+  `cellucid_read_session()`, `cellucid_apply_session()` and the web app refuse
+  a session saved with 0.9.8 or earlier, naming its version. Open it in the
+  version that saved it, or make it again in this one. Saved states that 0.9.8
+  or earlier kept in a browser can no longer be opened by any version.
+
+- **Update the package with the web app.** `cellucid_view()` and
+  `cellucid_serve()` load the viewer from www.cellucid.com, and the web app of
+  this release opens no viewer of an earlier package: it says that the package
+  is older and how to update it. From now on a page and a package that do not
+  fit each other say so as the viewer opens, and which of them to update, and a
+  call that waits for the viewer ends with the same words
+  (`cellucid_viewer_error`, code `host-other-release`).
+
+- **`cellucid_compute_condition_enrichment()` names its two conditions:**
+  `condition = list(field = "organ", reference = "Bone_marrow", test = "Liver")`,
+  where it took `categories` with the reference first.
+
+- **While the view hides cells, a computation or an analysis that names no
+  cells takes the cells shown.** `cellucid_compute_leiden(viewer)` and the other
+  `cellucid_compute_*()` functions have `cells = "auto"`, as the forms of the
+  viewer have: the visible cells while the view in focus hides any, else every
+  open cell. Give `cells = "all"` to compute on every cell whatever is hidden.
+  The step names the cells it took, and a line above Run says how many.
+- **A highlight page, or some categories, are the cells of them the view shows**
+  while it hides any, in `cells` of a computation and in the `options` of an
+  analysis; they were every one. `cells = "all:page:Monocytes"`, or
+  `among = "all"` beside `field` and `categories`, takes every one whatever is
+  hidden. The step says which were taken.
+- **Hiding cells no longer puts a result out of date.** What
+  `cellucid_compute_list()`, `cellucid_compute_result()` and
+  `cellucid_analysis_result()` answer says in `other_cells` when a result is of
+  other cells than the viewer shows now; run it again for those.
+- **Quick and Detailed draw the visible cells of a page** while the view hides
+  any, and stay as drawn when a filter changes: `cellucid_analysis_list()` then
+  says so in `other_cells`, and the new `cellucid_analysis_redraw(viewer,
+  "detailed")` draws the cells shown now. Of the groups of a field,
+  `options = list(cells = "all")` of `cellucid_analysis_detailed_set()` takes the
+  hidden ones too.
+- **On part of the cells, a computation makes its neighbor graph and its gene
+  selection of those cells first** where the ones there were made on others: the
+  file's own too, as its record says it was made. One
+  named by hand is read as it is: `inputs_of_other_cells` of
+  `cellucid_compute_price()` and the notes of the result say so.
+
+- **What the app called a tracker is a history, and there are no aliases.**
+  `cellucid_trackers()` is `cellucid_histories()`, `cellucid_tracker()` is
+  `cellucid_history()` (its result has class `cellucid_history`), and
+  `cellucid_history_tracker_start()`, `_use()`, `_rename()` and `_remove()` are
+  `cellucid_history_start()`, `cellucid_history_use()`,
+  `cellucid_history_rename()` and `cellucid_history_remove()`. A dataset's
+  first history is "History 1".
+
+- **The argument `tracker` is `history`** in `cellucid_apply_session()`,
+  `cellucid_conversations()` and every `cellucid_history_*()` function that
+  takes one (inside `a`, `b`, `target` and `include` too), and it is the first
+  argument of `cellucid_branches()`, `cellucid_branch()`, `cellucid_steps()`,
+  `cellucid_step()`, `cellucid_step_state()`, `cellucid_step_diff()`,
+  `cellucid_groups()`, `cellucid_group()`, `cellucid_turns()`,
+  `cellucid_notes()`, `cellucid_stale()`, `cellucid_journal()`,
+  `cellucid_methods()` and `cellucid_pseudocode()`. In
+  `cellucid_history_branch_apply()`, `cellucid_history_replay()`,
+  `cellucid_history_verify()`, `cellucid_history_get()` and
+  `cellucid_history_search()` it also stands earlier among the arguments, so
+  name the arguments you pass.
+
+- **What is returned says `history` too.** A session holds `histories` and
+  `active_history` (were `trackers` and `active_tracker`), and the plan and
+  report of an apply, `cellucid_history_applied()`,
+  `cellucid_last_history_change()`, the `history_changed` and `session_loaded`
+  events and the answers of the `cellucid_history_*()` functions hold `history`
+  or `histories` where they held `tracker` or `trackers`.
+
+- **The marker heatmap's clustering keys are `clusterGenes` and
+  `clusterGroups`** (were `clusterRows` and `clusterCols`) in
+  `cellucid_analysis_view_set()`.
+
+- **`cellucid_compute_pca()`, `cellucid_compute_dendrogram()` and
+  `cellucid_compute_gene_trends()` no longer take `show`:** they have nothing a
+  view shows, and it changed nothing.
+
+- **An object that 0.9.8 applied a session to takes no further one as it is.**
+  `cellucid_apply_session()` and `cellucid_history_applied()` check what
+  earlier applies recorded in the object, refuse the record 0.9.8 left and say
+  how to delete it: `metadata(x)$cellucid$history_applied <- NULL`, or
+  `object@misc$cellucid$history_applied <- NULL` for Seurat, and `$analyses` in
+  the same place where it also wrote a Marker genes result. The columns and
+  results it wrote stay.
+
+## The R package
+
+- **The first viewer on a computer opens after a download of 7 MB, not 73.** It
+  downloads what the web app needs with no network, compressed, and leaves the
+  rest (source maps, the app's sources) until the page asks for it. A later
+  viewer asks one question, and an open one is served to its end, also after
+  `cellucid_clear_web_cache()` or a newer viewer. When www.cellucid.com cannot
+  be reached, or sends something else, what is kept is served, and when the
+  folder cannot be written to, the viewer works all the same; a message says so.
+  On a line of 50 Mbit/s or less, the first viewer of 0.9.8 stopped with "Timeout
+  was reached". A package installed in the minutes before its web app is live says
+  so, and to try again. A line that stands still is waited for, a message says so,
+  and what it did not bring is asked for again; one that stays silent ends the call
+  within half a minute, and the next viewer goes on from what is here. The folder
+  can be shared with the Python package's (`web_cache_dir`). It has a new layout: `cellucid_clear_web_cache()`, once,
+  removes the 73 MB that 0.9.8 left in it.
+- **The web app is sent to the browser compressed,** and not at all when the page
+  is loaded again: a third of the bytes through an SSH tunnel.
+- `web_cache_dir` refuses the home folder, the working directory and a
+  symbolic link, as `cellucid_clear_web_cache()` does: clearing it would take
+  what is in it. `cellucid_clear_web_cache()` followed a link and removed the
+  folder it led to; it now refuses one.
+- `cellucid_field_from_table()` adds what is known of each category of a field
+  (the age of each donor) as fields of the cells, or reads the number in its
+  labels.
+- `cellucid_field_combine()` makes one categorical field of what cells have in
+  two others or more, and answers with how many categories it has and how many
+  cells have none.
+- **A copy of a pushed or a computed field is written with the numbers it had when you
+  made it,** by `cellucid_pull()`, `cellucid_apply_session()` and the web app's Save
+  AnnData. They looked for a field of the name it was copied from, and wrote the
+  numbers that one had last, or those of a column of your object of that name, in
+  0.9.8 too; and one copy of a PCA component stopped a whole session that was saved
+  the usual way ("copies the obs column 'X_pca[0]', which must exist exactly once").
+  A copy of a column of your data, or of a gene, is read from that column of the
+  object, never from a field you pushed under the same name. If you have a column that
+  0.9.8 wrote of such a copy, make the copy again and apply a session saved with this
+  version.
+- **A renamed column and a column you pushed under its former name no longer show each
+  other's numbers** in the viewer. If the renamed one had not been looked at yet, both
+  showed whichever was read first, in 0.9.8 too.
+- `cellucid_load_session()` and `cellucid_replay_session()` take the web address
+  of a session file, or one read with `cellucid_read_session()`, as well as a
+  path. R downloads a file at an address, so a host that lets no web page read
+  its files serves it too.
+- `cellucid_replay_session()` applies the steps of a `.cellucid-session` file
+  again on the dataset a viewer shows, which need not be the one they were
+  recorded on: each step by name, in a new history, with a report of what became
+  of every one and what to check, such as a name given to a cluster by its
+  number. The Python package's `cellucid replay` does it without a window.
+- `cellucid_history_script()` asks the open viewer for the steps of a branch as a
+  Python script that repeats them with scanpy. The web app writes it, so a
+  session file has to be open in a viewer (`cellucid_load_session()`); the
+  **History** menu there copies and saves the same script. It reads your own gene
+  sets, networks, ligand-receptor pairs and gene positions from the session file,
+  which carries them. A group of a column of numbers, or of yes and no, is named
+  in it by the text you see.
+- `citation("cellucid")` lists Cellucid itself first, by the version you use, in
+  place of a preprint that is not out yet; the package follows it as before.
+- A gene can be named as people name it: an action given `PD-1` uses PDCD1 where
+  the data have that, and `cellucid_action_result()` says so in a message of class
+  `cellucid_action_names` (`request$said`). A name of several genes is refused with
+  the genes it may be (code `"ambiguous-gene"`), and stays as it is in a list.
+  `cellucid_genes_search()` says which genes a name is of (`called`).
+- `cellucid_field_cut()` makes a new categorical field of ranges of a numeric
+  column or a gene: at `edges`, or in `parts` of as many cells (`labels`,
+  `name`). It answers with the edges and the cells in each range.
+- `cellucid_figure_panel_add()`, `cellucid_figure_panel_set()`,
+  `cellucid_figure_panel_remove()`, `cellucid_figure_page_set()`,
+  `cellucid_figure_page_get()` and `cellucid_figure_page_export()` make one
+  figure of several panels in the viewer (views, an analysis's plot, a computed
+  result's plot, a text) at its printed size, and write it as an SVG, a PNG or a
+  PDF; `cellucid_view_picture(source = "page")` shows it. The viewer's **Figure
+  page** window arranges the same page by hand.
+- Every figure the viewer saves can be a PDF, its page the figure's size and its
+  text text: `cellucid_figure_export_set(download = "pdf")` for a view,
+  `format = "pdf"` in `cellucid_analysis_export()` and
+  `cellucid_figure_page_export()`.
+- A script's computations are of every cell you asked for. A large dataset is on
+  screen while the rest of its cells are still read, and `cellucid_compute_...()`,
+  `cellucid_analysis_run()` or an export right after opening took the cells open so
+  far. They begin once all are open now. `cellucid_dataset_summary()` says how many
+  are to come (`cells$opening`), and with `when_open = TRUE` it answers when they are
+  there.
+- A long step of an agent of `cellucid_mcp()` says how far it is: the agent's app is told
+  what Cellucid is doing while a call runs, as the viewer's own cards say it.
+- The guide an agent reads from `cellucid_mcp()` says how your work reaches your own
+  object from the session file too (`cellucid_apply_session(object, file)`), not only
+  from a viewer that R opened.
+- An agent app gets instructions of one page from `cellucid_mcp()`, with the guide
+  behind them (`cellucid_guide`), and, where it cannot search its tools, a short
+  list with a tool that finds the rest; `tools = "all"` or `"short"` decides it.
+  Claude Code read only the first fifth of the instructions before.
+- An agent of `cellucid_mcp()` is told every caution the page shows on an analysis's
+  result, in the same words, and a run answers it with the top rows of the result and
+  how many there are.
+- An agent of `cellucid_mcp()` knows the samples: `datasets_list` listed none in a
+  viewer of R. Their list is read from the internet once it is asked for. (A path
+  names a dataset with Python's `cellucid mcp` only: R's opens no files itself yet.)
+- `cellucid_mcp(summaries_only = TRUE)` turns "Agents see names and summaries only"
+  on for every dataset the agent works on, before its first call is answered.
+- `cellucid_field_summary()` and `cellucid_vector_field_summary()` are of the cells the
+  view shows, as the analyses are, and say how many it hides (`hidden`). They were of
+  every open cell; `visible_only = FALSE` gives those.
+- An agent app that calls a tool by name through `cellucid_mcp()` and writes its
+  arguments in the wrong place is told where they go: the tool ran with its
+  defaults, and nothing said so.
+- An agent app that asks `cellucid_mcp()` for a tool by a name there is not is told
+  the nearest ones, beside the tools it named rightly. It was refused them all.
+- An agent app that searches the tools of `cellucid_mcp()` by words is also told the
+  names of the next fifteen, below the five it is given whole. A tool that says
+  "remove" was not seen by an agent asked to close something.
+- `cellucid_fields_list()` also answers the deleted fields, with the time each was
+  deleted, and `cellucid_history_summary()` the newest edits in Recently deleted:
+  its `recently_deleted` is now their number and a list.
+- `cellucid_field_group()`, `cellucid_field_combine()`, `cellucid_field_from_table()`,
+  `cellucid_field_create_from_pages()`, `cellucid_category_merge()` and
+  `cellucid_category_delete()` answer how many cells
+  each category they make holds (`cells`).
+- `cellucid_mcp()` asks the person in Claude Code again. An app of MCP's
+  protocol of 2026-07-28, as Claude Code is now, was asked in the viewer's card
+  only, and the viewer named it "Local agent" instead of by its name.
+- `cellucid_apply_session()` and `cellucid_pull()` go by the cells and genes of
+  the object, not by its dataset id. A session saved on the same data under
+  another id (a file, a link, a viewer given `dataset_id =`) was refused.
+- `cellucid_apply_session()` writes values stored by gene (highly variable genes,
+  loadings, trends) only on an object that lists the genes they were computed
+  for, in their order. On as many other genes they landed on the wrong ones.
+- `cellucid_apply_session()` refuses an object without the map that tells the
+  session's cells (`apply-cell-order-missing`); it went on without comparing
+  them.
+- `cellucid_action_result()` of a `cellucid_push()`, `cellucid_push_embedding()`
+  or `cellucid_push_graph()` says how the values were matched to the cells,
+  `matched` `"name"` or `"position"`.
+
+- **`cellucid_view()` and `cellucid_serve()` open a Cell Ranger `outs/` folder, a
+  Space Ranger or Xenium one, and a MatrixMarket folder** (`matrix.mtx.gz` with
+  its barcodes and features, named as 10x or as GEO names them), as the Python
+  package does. 0.9.8 refused them.
+- **Every error the package raises has a class and a `code` that names the rule
+  broken:** `cellucid_argument_error`, `cellucid_viewer_error`,
+  `cellucid_web_cache_error`, `cellucid_round_trip_error`,
+  `cellucid_session_error`, `cellucid_subsample_error`, `cellucid_write_error`,
+  `cellucid_protocol_error` and `cellucid_action_argument_error`, and
+  `cellucid_action_refused` for what the viewer refused (with `reason` and
+  `kind`). Most were plain errors, a GMT file or a folder that is not there among
+  them (`pull-file-missing`, `write-folder-missing`), and `tryCatch(error = )` works
+  as before.
+  Tell them apart by `code`, never by the message; the codes are
+  cellucid-python's. The codes of `cellucid_data_mapping_error` are written as
+  the others are (`mapping-column-count`, where it was `column_count`), a
+  `var_gene_id_column` that cannot name genes is a `cellucid_argument_error`,
+  and a refused session request or load holds the viewer's `code` and `kind`.
+
+- **A refused argument says the form it takes:** a gene named where a field of
+  the cells is meant is answered with how to name it, and a list with its parts.
+  `cellucid_highlight_cells(viewer, cells = cellucid_selection(viewer))`
+  highlights what is selected, as every function with `cells` does; with nothing
+  selected it says that the cells are none, where it said "must be array, not null". `cellucid_figure_export_set(viewer, title = )` works alone. A saved
+  state asked for by its name is answered with its id, and the `mapping` of
+  `cellucid_history_replay()` may give `fields` alone.
+
+- **Values that name their cells are read by the names, in any order.**
+  `TRUE`/`FALSE` or positions with cell names (`which(flags)`) named other cells
+  where they stood in another order than the viewer's cells.
+  `cellucid_push_graph()` reads the row and column names of a matrix, and
+  `cellucid_subsample_cells()` the names of `groupby` and `basis` given beside an
+  object. Where the names cannot be used the call is refused: a push by name to a
+  viewer of a file, whose cell names R does not hold (it put the values in other
+  cells), `cellucid_field_push(values = )` given a named vector
+  (`cellucid_push()` takes it), and `cellucid_prepare()` and
+  `cellucid_transition_drift()` given a graph, a vector field, a matrix or an
+  embedding that names its cells otherwise than the rest.
+
+- **`cellucid_push_graph()` takes a base matrix whatever your session has
+  loaded.** Where no package had loaded Matrix yet, or with the Matrix that comes
+  with R 4.1, it refused a square matrix as if it were none. With that Matrix, an
+  assay that DelayedArray holds as a dense matrix also stopped
+  `cellucid_prepare()` and `cellucid_view()`. A graph refused as no matrix is none
+  now: where Matrix is not installed or the memory does not suffice, that is said.
+
+- **`cellucid_subset(data, viewer)` refuses an object with fewer or more cells than
+  the viewer's, whatever it is asked for.** After a filter of the object, the
+  subset of the selection held other cells than the selected ones, without a word.
+
+- **`cellucid_pull()` and `cellucid_subset()` take the object the viewer shows
+  whatever its cell names are:** a SingleCellExperiment that names a cell twice, one
+  without cell names, a Seurat object whose `meta.data` has other row names than the
+  cells. Each was refused as if it held other cells or another order.
+
+- **The names you give a Seurat object's identities come back.** The viewer shows
+  `Idents()` as `active_ident`; `cellucid_pull()` and `cellucid_apply_session()`
+  give the names you gave its categories to `Idents()`, and make a column of it
+  where you named the field itself. `cellucid_subsample_cells(groupby =
+  "active_ident")` groups by it.
+
+- **A column whose name another column has is refused** by `cellucid_prepare()` and
+  `cellucid_view()`, in `colData`, `rowData` and `meta.data` alike
+  (`argument-key-twice`). The second was left out without a word. The columns of one
+  assay among several (`score_ADT`) are checked as the others are, for a name no
+  store holds and an infinity too.
+
+- **`cellucid_push()` orders the categories of character labels as
+  `cellucid_prepare()` does,** by code point. The computer's locale decided, and with
+  it the colors.
+
+- **`cellucid_methods()` of a session file cites the dataset,** in the web app's
+  words. The citation was missing, and nothing said so. `session$citation` holds
+  it; a file saved with an earlier version has none, so save it again.
+
+- **A Seurat object's reduction `UMAP`, `PCA` or `TSNE` is `X_umap`, `X_pca` or
+  `X_tsne`,** as a SingleCellExperiment's is, in `cellucid_view()`,
+  `cellucid_prepare()`, `cellucid_apply_session()` and the web app. `as.Seurat()`
+  keeps the capitals, and such an object showed `X_UMAP`: a session of the one
+  form of the object did not find its embedding in the other.
+
+- **`cellucid_prepare(force = TRUE)` never replaces the store its own matrix is
+  read from** (`argument-out-path-source`). A matrix kept on disk is read while
+  the new store is written, so nothing would be left to read afterwards.
+
+- **`cellucid_apply_session()` reads a `gene_expression` you give it by its genes.**
+  It took the rows of that matrix, which are the cells, for genes, in 0.9.8 too.
+  **If you applied a session with a `gene_expression` and a `var` of your own, look
+  at two things in the object:**
+  - the Marker genes record (`rank_genes_groups`): it names cells in place of genes,
+    and nothing said so, wherever there are at least as many cells as genes;
+  - a column that is your copy of a gene: its values are another's where the number
+    of cells is a whole multiple of the number of genes.
+
+  Apply the session again with `overwrite = TRUE`. This version does not read a
+  session of 0.9.8: with 0.9.8, put the matrix into the object as its assay and
+  apply without `gene_expression`. In every other case the apply stopped with an
+  error, and works now. An object's own matrix was always read rightly, but for one
+  on disk (BPCells), of which a copied gene stopped the apply.
+
+- **`cellucid_embedding_push(values = )` refuses a matrix.** It took one by
+  columns where the viewer reads rows, so every cell was drawn at coordinates of
+  others. `cellucid_push_embedding()` takes the matrix as it is, and was right; if
+  you gave a matrix to `cellucid_embedding_push()`, push that embedding again.
+  `cellucid_graph_push()`, which refused every real graph, takes the slots of a
+  sparse matrix, and `cellucid_push_graph()` the matrix.
+
+- `cellucid_analysis_dotplot_set()` takes `fields`: numeric columns of the
+  cells (QC metrics, scores, activities) drawn by group beside the genes, or
+  alone; `scale = "auto"`, the default, scales each row once what is drawn has
+  more than one unit.
+- **A matrix whose columns the object names in `metadata(x)` or `misc` shows them
+  by name,** as zellkonverter carries totalVI's `protein_names`:
+  `X_protein_expression[CD3]`. `cellucid_prepare()` writes the names with it.
+- **A viewer in a Jupyter notebook whose kernel does not answer says what that may
+  mean** after 15 seconds: a cell is still running, or the page is one exported
+  from the notebook, which has no kernel.
+- **When R's viewer cannot give something, the page says why.** A matrix that could
+  not be laid out, or a file that could not be read, was known to R, and the page read
+  "is not answering (HTTP 500) … try again later". The page now says R's own sentence;
+  for an error nobody foresaw, it says that the R console shows it.
+- **A viewer that cannot open leaves the keyboard with the notebook.** Its message
+  took the focus from the cell a person was typing in, so the next keys, Ctrl+S
+  among them, went to the viewer.
+
+- **`cellucid_view()` and `cellucid_serve()` show an object's counts beside its
+  normalized values.** Of an assay that has `data` (or `logcounts`) and `counts`
+  0.9.8 showed the first alone, so doublets, QC metrics, a normalization and
+  highly variable genes by `seurat_v3` refused or read log values; now they give
+  what the Python package gives on the same counts. The counts are read from your
+  object, not copied, and by the page only when a method asks.
+- **A viewer adds no `total_counts` to your fields.** One stood among them for an
+  assay that holds counts alone; the page sums the counts itself.
+  `cellucid_prepare()` writes it as before.
+
+- **A vector of genes is enough where a function takes a gene set:**
+  `cellucid_compute_score_genes(viewer, gene_list = c("CD3D", "CD3E"))`. The
+  score is named by `key_added`, else `score`.
+
+- **A group an analysis is given has to exist.** A category its field has not
+  (`categoriesA = list(mode = "subset", ids = list("CD4 T"))` where it is
+  "CD4+ T") was taken, and the run then said "Too few cells", or left it out and
+  said nothing. It is refused with the categories the field has.
+
+- **`cellucid_pull()` names a neighbor graph or a PCA you computed as one it does
+  not write,** with how to write it, as it does a UMAP. One that another step only
+  needed first is not named.
+- **The help pages say an argument that takes one of several forms rightly.** Of
+  `list(mode = "all")` or `list(mode = "subset", ids = ...)` they said that
+  `mode` is exactly "all" and that `ids` is always required.
+
+- **`cellucid_pull()` says why something was not written once,** with every
+  result it is true of.
+
+- **`cellucid_serve(data, wait = TRUE)` keeps a script's viewer open.** `Rscript`
+  ends after its last line, and the address `cellucid_serve()` printed ended with
+  it. With `wait` it serves until `Ctrl+C` or the job's end, and a viewer opened by
+  a script without it says so.
+
+- **A refusal names the function to call.** The viewer's words named an action as
+  Python's method (`compute_liana`); in R they name `cellucid_compute_liana()`. An
+  option a computation needs and was not given is named as its parameter, with the
+  value that says none (`batch_key`, `FALSE` for one sample). An unknown argument
+  of `cellucid_view()` is answered with the ones that say how it opens too (`pane`).
+
+- **The line `cellucid_prepare()` gives for writing another layer works for a
+  Seurat object with split layers** (`counts.1`, `counts.2`): it joins them
+  first.
+
+- **`cellucid_prepare()` and `cellucid_view()` take `NA` and `NaN` in the
+  expression matrix as a missing value,** as the web app always drew them, and
+  refused them before. An infinity is still refused. Each cell's total is not
+  computed for counts with a missing value; name your own column
+  (`total_counts = "nCount_RNA"`). The viewer refuses to normalize such counts
+  without one, where it divided by the sum of the genes that were there.
+
+- `cellucid_prepare(total_counts = )` takes estimated counts (RSEM, Salmon,
+  alevin), whose totals may hold fractions as they do. It refused any matrix
+  with fractions. cellucid-python's `prepare(total_counts=)` takes them too.
+- **`cellucid_methods()` names the seeds** of the steps that drew random numbers,
+  as the web app does.
+- **PCA's note no longer hints that the components after the elbow can be left out:**
+  smaller cell types often need them. If you gave `n_pcs` the elbow in
+  `cellucid_compute_neighbors()`, compute the neighbors again on all components.
+  The (i) of Gene selection's Flavor says on which tissues Pearson residuals did
+  better than the defaults, and on which worse.
+
+- **`cellucid_methods()` names what each computation read, every option changed, and the
+  steps that made the result:** "computed neighbors of X_pca_harmony", "Leiden clusters
+  at resolution 1 from the neighbors of X_pca_harmony". Coloring the cells and opening
+  an analysis are counted with the camera and not listed, and a category hidden and
+  shown again with nothing computed in between is left out and counted. Read again a
+  methods text you copied for a paper.
+
+- **`cellucid_methods()` and `cellucid_pseudocode()` give a long run where it read
+  its inputs,** before what was changed while it went. A step says where that is
+  as `read_at` (`NULL` for any other step).
+- **`cellucid_methods()` and `cellucid_pseudocode()` with no branch named give
+  what the history shows,** the branch shown up to the step shown, as the web
+  app's own copies and report do. They gave the main branch to its last step,
+  steps undone since included. So do `cellucid_history_methods()` and
+  `cellucid_history_pseudocode()`. A branch named is given to its last step, as
+  before.
+
+- **New: `cellucid_color_category_small_on_top()`** draws the groups of a
+  categorical field from the largest to the smallest.
+
+- **New: `cellucid_color_category_palette()` and `cellucid_highlight_box()`.**
+  Sessions and the viewer's events carry Box selections (group type and tool
+  `box`).
+
+- **`cellucid_apply_session()`, `cellucid_prepare()` and `cellucid_view()` read
+  a SingleCellExperiment whose row names repeat a gene** (10x symbols), which
+  stopped with "duplicate 'row.names' are not allowed". The object keeps its
+  row names, its genes are named as cellucid-python names them (made unique,
+  with a message), and a Marker genes record that holds such a gene twice is
+  left out with its reason, because an R data frame cannot hold it.
+
+- **`cellucid_view()`, `cellucid_serve()` and `cellucid_prepare(data = )` take a
+  matrix:** a base matrix, a `dgCMatrix` or a backed one, its rows the genes and
+  its columns the cells. Its cells' metadata and embeddings are `obs` and
+  `embeddings`, if you have them. A list or a data frame is refused with what to
+  pass.
+
+- **A session says which version of each method made a computed result**
+  (`code`). `session$computed` is named `"<id> <code>"`,
+  `cellucid_computed_applied()` lists the code, and `cellucid_apply_session()`
+  replaces a result that another version of a method made with
+  `overwrite = TRUE`, where it was reported as unchanged.
+  `cellucid_analyses_applied()` lists the code of each analysis result.
+
+- **`cellucid_apply_session()` takes a session of the file an object was made
+  from when that session says how the file's `raw` or its layers are read.** An
+  object's view holds neither, so it was refused, though nothing applied is
+  read from them.
+- **`cellucid_apply_session()` writes how a Marker genes result's Wilcoxon test
+  ran** (`tie_correct`, `cellucid_pvals`) and the values it was tested on: the
+  matrix it read, the total each cell was scaled to and whether log1p was
+  taken, and what its fold changes are made of (`fold_change`: the log1p undone,
+  its base, and why). `cellucid_analyses_applied()` reads them. The Python
+  package does the same.
+- **`cellucid_mapping_set(log1p = )` names the matrices it speaks of,** each with
+  `values`: `"log1p"` (in `base`, e when left out), `"stored"` for values that
+  are not logged, or `"automatic"` for what the file says. A matrix it does not
+  name stays as it is, and a saved result says that its values were set so.
+
+- **`cellucid_apply_session()` writes no result of clusters that were replaced.**
+  Marker genes, an enrichment, PAGA, sizes, a dendrogram and an embedding density
+  are written only beside the clusters they were computed by, told by their cells
+  and not by their numbers; the plan's row says why one is left out. One an
+  earlier apply wrote goes with the clusters it was by (`"remove"`).
+  `cellucid_computed_applied()` and `cellucid_analyses_applied()` say which
+  clusters each was of (`of`).
+
+- **`cellucid_apply_session()` writes the step's Enrichment results,** each a
+  list `enrichment` in `misc` or `metadata(x)`: `params`, the library file's
+  record, and `table`, a data frame with a row a group and set and the genes
+  behind it. `cellucid_analyses_applied()` lists them.
+
+- **`cellucid_analysis_result()` takes `genes`,** the genes to read in every
+  category of a differential expression, or in every group of the marker genes,
+  each with why it was not tested where it was not, and `sets` for Enrichment.
+
+- **New: `cellucid_analysis_compare_set()`** sets the viewer's new analysis,
+  Compare results: the changes of one comparison against those of another, a
+  point a gene, from the results the history already holds. It draws and does not
+  test; whether two cell types respond differently is Differential expression's
+  question, within one category against another. `draw = "heatmap"` draws every
+  comparison at once, a column each, with stars where samples were tested.
+
+- **New: `cellucid_compute_ulm()` and `cellucid_analysis_enrichment_set()`,** the
+  activity of pathways and transcription factors, and Enrichment's options.
+  `cellucid_library_list()` lists the published gene sets, networks,
+  ligand-receptor pairs, cell type models and gene positions that methods read, each with its
+  license and paper. A result made again reads the versions it was made with.
+
+- **New: `cellucid_compute_copy_number()`,** the gains and losses of chromosome
+  arms each cell carries, a tumor's among normal ones, inferred from expression
+  as infercnvpy's `tl.infercnv` (inferCNV's approach): name the cell types that
+  are surely normal in `reference`. Each cell gets a score, its mean on every
+  chromosome arm, and a latent space to find a tumor's clones in. The viewer's
+  new analysis, Genome heatmap, draws the groups along the genome, and clusters
+  the cells by their copy number in one press.
+- **New: `cellucid_compute_gene_programs()`,** which genes move together and in
+  which cells, by consensus non-negative matrix factorization as the Python package
+  cNMF does it. `cellucid_apply_session()` writes each cell's share of each
+  program as a reduction (`cnmf`), each gene's score in each program, and the record,
+  the programs by the names you gave them in the viewer.
+  `cellucid_analysis_enrichment_set(viewer, options = list(source = "programs"))`
+  tests what each program is.
+  `cellucid_compute_result(viewer, by = …)` answers the mean of each in each
+  category of a field.
+
+- **New: `cellucid_compute_celltypist()`,** cell type prediction by one of
+  CellTypist's published models or your own `.pkl`: each cell's type, its
+  confidence and the next likely type, and one label for each cluster.
+  `cellucid_apply_session()` writes CellTypist's own column names. *Your files*
+  of a session include a model of cell types.
+
+- **New: `cellucid_prepare(layers = c("spliced", "unspliced"))`** stores more
+  matrices beside `X`, so that a store has what RNA velocity is computed from.
+  A name is a layer of the Seurat assay written, another assay of the object,
+  or an assay of a SingleCellExperiment; or give a named list of matrices.
+
+- **New: `cellucid_compute_velocity()`,** RNA velocity from spliced and
+  unspliced counts, by scVelo's stochastic or steady-state model: an arrow a
+  cell on a layout, with its confidence and length, and in the viewer any gene's
+  phase portrait. `cellucid_apply_session()`
+  writes the arrows as a reduction of the object and the rest as cell and
+  feature metadata, under scVelo's names.
+
+- **New: `cellucid_compute_velocity_fates()`,** the chance that each cell's RNA
+  velocity leads to each of the terminal states you name, by CellRank's
+  kernels. `cellucid_apply_session()` writes them as the reduction
+  `velocity_fate_probabilities`, a column a terminal state.
+
+- **What you call a modality's own column is applied.** In an object of several
+  assays or experiments, a session that renamed `RNA:leiden`, one of its
+  categories or its colors, or that was colored by it, was refused or said the
+  object had no such column. `cellucid_apply_session()` now changes the
+  object's `leiden_RNA`, its colors and scanpy's records of it, and an apply
+  made twice changes nothing the second time. A new name stays the modality's:
+  "Cell type" is `Cell type_RNA`, shown as `RNA:Cell type`.
+  `cellucid_prepare()`, `cellucid_view()` and the web app opening the `.rds`
+  show such a column in its colors (`leiden_RNA_colors`), which they left out.
+
+- **A result of a gene you renamed names it as the object does.** The marker genes and
+  enrichments `cellucid_apply_session()` writes held your name for the gene, which the
+  object has no row of.
+- **scanpy's records follow a category `cellucid_apply_session()` renames:**
+  the groups of a Marker genes record and its `params$reference`, a
+  dendrogram's `categories_ordered` and the samples of the doublet scores, the
+  object's own among them, as an enrichment's groups do. They kept the old name,
+  which scanpy no longer finds in the column. Applying a session twice after a
+  renamed grouping changes nothing the second time: `<column>_sizes` and
+  `dendrogram_<column>` were written again.
+
+- **`cellucid_apply_session()` says the order a field's categories are listed
+  in,** in a row of the plan (`"categories-ordered"`, the categories in `from`).
+  The column is left as it is, because its colors and records are read by its own
+  order.
+
+- **An analysis result says the names its groups have now.** Name the clusters in
+  the viewer after you have found their markers, and the result read from the
+  session or from the viewer says the new names, with every number as it was; it
+  said those of the run. What was renamed since, with the names the run knew, is
+  in `about$renamed_since` of `cellucid_analysis_result()`, and an action
+  finds a group by either name.
+
+- **`cellucid_apply_session()` takes a session with a highlight of a column you
+  made.** Once a category of a merged, cut or grouped column was highlighted, it
+  refused that state and every later one: it "uses the obs column", which your
+  object lacks because the same state makes it.
+- **`cellucid_apply_session()` finds what an earlier apply renamed.** On an
+  object that already holds the names of an earlier step, a category renamed
+  again gets its new name (it was left out: "no category"), a rename taken back
+  in the history is taken back, and names that changed places are told apart,
+  also in a text column. A name that could be two columns or two categories is
+  `"not-applied"`, and its row says which two and what to do.
+
+- **`cellucid_apply_session()` warns when the cells carry other labels** (or
+  numbers) than when the session was saved, in a column its state uses:
+  highlights and fields made from the column are applied as they were saved.
+  The web app says the same when it opens the session, and
+  `session$field_values` holds what is compared.
+
+- **A column whose name has a space at an end is found under that name.** The
+  viewer opens a file whose column is `"Cell type "`, and
+  `cellucid_apply_session()` renames it and its categories in the object.
+  `cellucid_prepare()` still refuses such a name.
+
+- **Marker genes of a group named `NK/T` are written,** without the shares of
+  cells (`pts`), which a file keeps in a column no file can name so, and so are
+  those of a gene the object names twice, which R's data frames cannot name by
+  row; both were left out whole. Doublet scores of such a sample are under
+  `NK_T` and follow it when it is renamed.
+
+- **`cellucid_compute_ingest()` centres the cells by the reference's means by
+  default** (`center = "reference"`). In 0.9.8 the default was the cells' own
+  means (`"query"`), as scanpy's ingest does, so the same mapping can now give
+  other labels; `center = "query"` gives scanpy's result. The new default labels
+  cells better when they hold only some of the reference's cell types, or hold
+  them in other proportions. `center = "reference"` was wrong in 0.9.8 for a
+  reference that keeps its counts in `raw` over more genes than its components,
+  and is right now.
+
+- **`cellucid_compute_ingest()` says when its labels are to be checked,** in one
+  line of its notes for two signs: the mean confidence is under 0.8, or most cells
+  lie outside the reference, farther from it than its own cells lie from each
+  other, as cells of another protocol can (`share_outside` in the result's
+  numbers).
+
+- **`cellucid_compute_ingest()` leaves a gene that either dataset lacks out of
+  both.** It was left out of the cells' side alone, which gave cells that lack
+  many of the reference's genes wrong labels with a high confidence. How many of
+  the components' genes both hold is in the result's record (`ingest$basis`:
+  `genes`, `shared`, `left_out`).
+
+- **The viewer corrects for batches:** `cellucid_compute_harmony(viewer,
+  batch_key = "donor")` moves cells of the same kind from different batches onto
+  each other in the space of the components, for one batch field or several;
+  `cellucid_compute_bbknn(viewer, batch_key = "donor")` joins the batches in one
+  neighbor graph, each cell with
+  its nearest cells in every batch, and `cellucid_compute_combat(viewer,
+  batch_key = "donor", covariates = "condition")` computes principal components
+  of the selected genes with each gene's mean and spread evened out between
+  batches, keeping the differences of the fields named. The next neighbors,
+  UMAP and clusters read the correction. `cellucid_apply_session()` writes it:
+  BBKNN's graph as the other neighbor graphs, Harmony's and ComBat's components as
+  reductions, and `combat_scale` and `combat_shift`, which rebuild the corrected
+  values, as `rowData` columns (Seurat: `misc`). After a correction the viewer
+  offers **Carry over**, which computes the neighbors, UMAP and clusters from
+  before it again on the corrected cells, beside the old ones.
+
+- **The viewer finds the ligands and receptors that cell types express
+  together:** `cellucid_compute_liana(viewer, groupby = "cell_type")` ranks
+  every sender, receiver and pair as LIANA's `mt.rank_aggregate` does, from
+  LIANA's consensus list, CellPhoneDB's or a table of your own, and across
+  human and mouse by one-to-one orthologs.
+  `cellucid_compute_interactions(viewer)` reads the strongest, or how many each
+  two cell types have, and the viewer's new analysis, Communication, draws them.
+
+- **The viewer reads perturbation screens:** `cellucid_compute_edistance(viewer)`
+  says which knockouts, guides or drugs changed the cells and how much, by the
+  energy distance to the control's cells with a permutation test, as pertpy's
+  `DistanceTest`. The control is found by its name or named
+  (`control = list(field = "gene_target", categories = "NT")`), and the result is
+  a data frame with a row a perturbation. `cellucid_compute_mixscape(viewer)`
+  then says in which cells it worked, as pertpy's `Mixscape`: the classes
+  (`STAT1 KO`, `STAT1 NP`, `NT`) are columns of the cells, and a data frame
+  holds each perturbation's share of perturbed cells.
+
+- **A computed result can be a table of its own rows,** such as the
+  interactions between cell types. `cellucid_apply_session()` writes it as a
+  data frame in `metadata()` (Seurat: `misc`), and names its cell types as
+  their column does, also after they are renamed.
+
+- **`cellucid_compute_batch_mixing()` measures a second latent space beside the
+  first** (`compare_to`): how well batches mix and cell types stay apart before
+  and after an integration, in one run. Left out, it is the space the measured
+  one was corrected from; `FALSE` compares nothing.
+
+- **`cellucid_compute_condition_enrichment()` without samples was wrong on many
+  datasets, and is right now.** On a dataset stored in priority order, which is
+  what `cellucid_prepare()` writes, each cell was given the condition of another
+  cell. Compute it again, and do not use a figure made from such a result. Runs
+  with samples were right.
+
+- **`cellucid_compute_ingest()` finds each cell's true nearest reference
+  cells.** Cells far from their reference, of another donor or protocol, could
+  miss most or all of them, and get another label.
+
+- **`cellucid_compute_condition_enrichment(paired = TRUE)` compares the two
+  conditions within each sample that has cells of both,** such as two organs of
+  one donor, and leaves the other samples out. A sample with cells of both
+  conditions is no longer refused: unpaired, it counts as two samples, and the
+  result says how many do.
+
+- **Every `cellucid_compute_*()` function takes a field of your own where it
+  takes a column of the cells:** `cellucid_push(viewer, labels, "mine")`, then
+  `cellucid_compute_paga(viewer, groups = "mine")`. Fields made from highlight
+  pages, merged or duplicated work the same way. They were refused.
+  `cellucid_apply_session()` writes a PAGA or a dendrogram by such a field under
+  the name the field has now, while every cell is in the group it was computed
+  in.
+
+- **`cellucid_view()` takes `height`,** the pixels its output takes in a Jupyter
+  notebook (600 by default), as `show_anndata()` does in Python.
+
+- **`cellucid_prepare(force = TRUE)` never replaces a symbolic link,** as in
+  Python; it put the new store in the link's place.
+
+- **A command sent before the viewer is open is carried out once it is.** In
+  0.9.8 `cellucid_color_by()`, `cellucid_highlight_cells()` or
+  `cellucid_load_session()` right after `cellucid_view()` was refused: "The
+  viewer shows a dataset R did not open".
+
+- **`cellucid_load_session()` keeps its place among your commands.** A coloring
+  sent just before it was given up, and an action sent just after it could land
+  in the history shown before. A damaged file is said to be damaged, as on the
+  page. A session saved with a share of the cells open is loaded on those cells,
+  as the viewer's **Open…** does.
+
+- **`cellucid_viewers()` lists the first started first, and
+  `cellucid_stop_all()` stops every viewer** also when one does not stop. That
+  one is then an error, stays listed and can be stopped again; it was dropped
+  from the list with its server running.
+
+- **`cellucid_stored_remove()` and `cellucid_my_datasets_forget()` reach what an
+  open tab uses too.** It goes once that tab closes, and `held` in the result
+  counts it.
+- **`cellucid_on(viewer, "ready", handler)` registered once the viewer is ready
+  runs the handler at once;** it never ran.
+
+- **In a Jupyter notebook, a command the viewer refuses that no handler takes
+  is warned once, with the next call that names the viewer,** and not at all
+  when a cell has collected the refusal by then; it was warned between cells,
+  where no cell showed it.
+
+- **The commands of one cell act in the order you wrote them.** A
+  `cellucid_color_by()`, a `cellucid_view_keep()` and a second
+  `cellucid_color_by()` are all applied, `cellucid_color_continuous_range()`
+  finds the gene colored just before it, and `cellucid_view_embedding_set()`
+  for two views changes both, where a later command overtook or replaced one
+  still loading. `cellucid_color_by()` and `cellucid_field_duplicate()` take
+  `view`, the view they are for.
+
+- **A viewer's binary message that is short, malformed or names cells beyond
+  the dataset is refused,** and so is a categorical result with more categories
+  than its code type holds, as in Python.
+
+- **`cellucid_push()` and `cellucid_push_embedding()` refuse cell names that
+  several of the viewer's cells share,** which gave the value to the first of
+  them, and numbers too large for the viewer, which arrived as infinite.
+
+- **`cellucid_views_state()` says how many cells each view shows after its
+  filters** (`cells_shown` of `cells_open`).
+
+- **A viewer published to local agents names its owner as the computer, its
+  process namespace and the process** (record schema 3), as the Python package
+  does, so `cellucid_mcp()` neither drives nor removes the record of a viewer
+  in another container of the same computer. A record written by an earlier
+  version is not read: open that viewer again.
+
+- **`R CMD check` runs a short set of tests unless `NOT_CRAN` is `"true"`**
+  (`tests/testthat/sets.R`), as CRAN asked: on this server its tests take 27 s
+  where 0.9.8's took 294 s. CI and `NOT_CRAN=true` run every test, and
+  `tools/check-cran.R` checks the package as CRAN does, failing past the tests'
+  time bound.
+
+- **An SSH tunnel may use another port on your computer.** With 8765 taken
+  there, `ssh -L 9000:127.0.0.1:8765 …` and `http://127.0.0.1:9000/…` answered
+  "Host header does not name this server". The viewer's server now answers to
+  `localhost` and the loopback addresses on any port. Every other name is refused
+  as before, which is what keeps other web pages from your data, and the refusal
+  says how to declare a proxy's name (`allowed_hosts`).
+- **The viewer opens seven to fourteen times faster in a browser tab**, as fast
+  as from Python. A small dataset opened with `cellucid_view()` or
+  `cellucid_serve()` is shown in 1.0 to 2.0 s instead of 14 to 15 s (Chromium,
+  Firefox and WebKit, on one Linux server). Nothing changes in how it is
+  called.
+
+- **A 304 or 204 answer of the viewer's server no longer disturbs the next
+  one** on the same connection.
+
+- **`cellucid_serve()` never shows a chunk of a `.zarr` folder it could not
+  read as empty.** A chunk the system does not open (no permission, a network
+  drive's fault) is said as a failure, and a folder moved or removed while it
+  is served as gone, where both read as empty values.
+
+- **`vector_field_default` works with no other launch default set**, in
+  `cellucid_prepare()` and `cellucid_view()`, where it stopped with
+  "non-character object(s)".
+
+- **`cellucid_prepare()`, `cellucid_view()` and `cellucid_serve()` take a Seurat
+  slide with a second assay** (`Spatial` and `SCT`): the positions are
+  `X_spatial` there, where they took the assay's name and the object was
+  refused. An object whose `meta.data` has other row names than its cells
+  (`1`, `2`) is read under the assay's names, where it was refused.
+- **A reduction of some of the cells is written,** as the viewer shows it from the
+  `.rds`: the other cells have no position in it. `cellucid_prepare()`,
+  `cellucid_view()` and `cellucid_serve()` left it out, saying that an embedding
+  has a position for every cell.
+- **`cellucid_prepare()` leaves out a reduction that has no cell with a value
+  in every column,** and says so; one such reduction (the pseudotimes of many
+  subsamples) stopped the whole file.
+
+- **An argument of the wrong form is refused in the package's own words:** a
+  `timeout` that is not a number of seconds, in every function that takes one,
+  and an `embeddings` of `cellucid_apply_session()` that is no named list. They
+  stopped with an error of R's own, such as "subscript out of bounds".
+
+- **A full disk no longer makes a broken store.** On a disk that filled,
+  `cellucid_prepare()` said that the store was written, with warnings of R's
+  own, and `force = TRUE` had put the cut files in place of the good store. It
+  is now an error that names the file, and the store that was there stays. So
+  are a session, a GMT file, the web app's cache and an agent's link file. If a
+  disk or a quota filled while you wrote a store with an earlier version, write
+  it again.
+
+- **`cellucid_prepare()` cuts the expression matrix into chunks of 65,536
+  values, four times as many as before.** A folder of a large dataset has about a
+  quarter of the files, and every pass over the matrix in the viewer waits for a
+  quarter of the requests: the first marker test of two cell types in 560,646
+  cells took 16 s instead of 30. A large `.zarr.zip` on a web host opens in two
+  thirds of the time. A hundred genes at once in a small or subsampled dataset on
+  a slow host take longer. Write a store again to have it; one written before
+  reads as it did.
+
+- **A store that loses a piece on the way to a reader says so.** Every array
+  `cellucid_prepare()` writes says that all its chunks are stored
+  (`cellucid-every-chunk-stored` in its attributes), so the web app names a file
+  that an upload or a copy left out, where it read zeros or the first category
+  before. A store written with 0.9.8 does not say it; write it again to have the
+  check.
+
+- **A `cellucid_prepare(force = TRUE)` killed in the moment it replaced the old
+  store no longer loses both:** the next one there puts the old store back.
+
+- **A file written again keeps who may read it, and a symbolic link to it stays
+  one.** `cellucid_write_gmt()` and the `file` of `cellucid_session_result()`
+  write the file a link leads to, and it and a replaced `.zarr.zip` have the
+  permissions and the group of the file that was there. A prepared `.zarr`
+  folder has your umask's, as before.
+
+- **Showing an object with a temporary folder too full for its scratch files no
+  longer ends the R session** ("caught bus error"): it is an error that says to
+  free some space or set `TMPDIR`.
+
+- **`cellucid_prepare()` no longer removes the unfinished store another
+  computer, or another container of the same computer, is writing** in the same
+  folder. The name of an unfinished store now holds the computer, its process
+  namespace and the process that write it, as in the Python package.
+
+- **`cellucid_prepare()` and the viewer use the cores and the memory they may
+  use, not the whole machine's.** Compressing a store's chunks and laying out
+  an expression matrix ran a thread for each core `parallel::detectCores()`
+  counted, and a backed matrix's placing pass and a served store's cache were
+  sized from the physical memory, so in a Slurm job, a container or under
+  `taskset` they started far more threads than they had cores (96 on a 96-core
+  node where the job had 8) and sized their work from 754 GiB where the job may
+  hold 100 GiB, past which the kernel kills it. On Linux the cores are now
+  those the process may run on (its affinity), at most a cgroup CPU quota (a
+  container's `--cpus`), `getOption("mc.cores")` where it is set and two under
+  `R CMD check` as before; the memory is the machine's or the smallest cgroup
+  limit on the process (a job's `--mem`, a container's `--memory`; cgroup v1
+  and v2), whichever is less. A laptop sees no change.
+
+- **A session made on an `.h5ad` that keeps its proteins in `obsm` applies to
+  the same data in R** (a `reducedDim` of proteins, as zellkonverter reads it).
+  A result of the proteins or of the RNA is written under its modality's name
+  (`reducedDim(x, "X_pca_prot")`, `total_counts_rna`), and a copy of a protein
+  is read from the table. What has one value a protein is reported and not
+  written: keep the proteins as an `altExp` or an assay for that.
+
+- **An address given to `cellucid_view()` is said to be one,** with the link that
+  opens it in the web app, where it was "Nothing exists at".
+
+- **`cellucid_prepare()` into a folder you may not write in names the folder,**
+  before anything is read, where it stopped with "cannot open the connection".
+
+- **A path is given back whole, whether or not its folder was there.**
+  `cellucid_prepare("results/data.zarr")` returned that relative path when it
+  made the folder `results`, and the absolute one when the folder was there;
+  likewise with a folder below a symbolic link, or under a short name of
+  Windows (`RUNNER~1`). It is now the absolute path with its links followed each
+  time, also of a file that `save_to` names. A `web_cache_dir` that is not there
+  yet is held to the folder it was named in, whatever `setwd()` does later.
+
+- **Names beyond ASCII in an R session that is not UTF-8** (Windows before R
+  4.2, a Latin-1 locale elsewhere). `cellucid_load_session()` of a web address
+  named the file wrongly to the viewer ("cafÃ©" for "café"), the link
+  `cellucid_serve()` writes for a web address led nowhere, and on Linux and
+  macOS a file whose name held such a character was answered with an error.
+
+- **A Xenium folder is named among what the web app opens directly** when
+  `cellucid_serve()` is given one, with how to read it in R
+  (`Seurat::LoadXenium()`).
+
+- **`cellucid_view()` and `cellucid_serve()` open a SpatialData store,** a
+  Zarr folder of images, shapes and tables: the viewer asks which table opens
+  and shows its cells on the image of their tissue.
+
+- **A tissue image of more values than a byte's is written as it is drawn,**
+  from black to white over the range of its whole numbers (two of every thousand
+  cut at each end, so that one hot pixel does not darken it), where those past
+  255 were all white. Four numbers in `tissue_<image>_placement` of a section's
+  `scalefactors` place an image that begins elsewhere than the coordinates or
+  whose pixels are not square.
+- **What an `altExp()` keeps of the cells itself is named.** `cellucid_prepare()`,
+  `cellucid_view()` and `cellucid_serve()` read an alternative experiment's
+  assays and `rowData`, and passed over its `colData` (your clusters of the ADT
+  counts, say), `reducedDims` and `colPairs` without a word. A message now lists
+  them (`reason` `"of-a-modality"`), with the line that puts one beside the
+  object's own, where it is written.
+
+- **An object's record goes with the assays you write.** With
+  `misc$cellucid$defaults$modality = "RNA"`, `modalities = "ADT"` was refused for
+  an argument you never gave. The record (`misc$cellucid`,
+  `metadata(x)$cellucid`) now names each column as the file does, `leiden_ADT` or
+  `ADT:leiden`, and takes the totals of the assays written. What it names and the
+  file does not hold is left out, and a message says so (`reason`
+  `"not-in-the-file"`); what you name is refused as before. An `altExp()` written
+  alone gives its own record where the object has none.
+
+- **An object normalized since its record was made can be prepared again.** A
+  record that names the cells' totals of counts
+  (`misc$cellucid$totalCounts`) stopped `cellucid_prepare()` at a
+  `total_counts` you never gave once the matrix written was the normalized one.
+  The totals are now left out, and a message says how to write the counts with
+  them (`reason` `"totals-of-other-values"`). So are totals that no longer fit
+  the counts. A `total_counts` you pass is refused as before.
+
+- **One assay is written with its own graph:** `modalities = "ADT"` writes
+  `ADT_snn`, where it wrote the active assay's `RNA_snn`.
+
+- **The images of a tissue go with the object.** `cellucid_prepare()`,
+  `cellucid_view()` and `cellucid_serve()` read the images of a Seurat object's
+  Visium slides and a SpatialExperiment's `imgData(x)`, with their scale factors,
+  and the spots' positions as `obsm['spatial']`: the viewer opens on the tissue,
+  its image under the cells. They were left out. The new argument `spatial`
+  gives the images of an object that holds none, and `fullres_images = TRUE`
+  also writes full-resolution ones, with halved copies of each.
+
+- **What `cellucid_prepare()` refuses is said better.** Every column of `obs` or
+  `var` the store cannot hold is named at once (`Unnamed: 0`, `T/NK`, `Cluster`
+  beside `cluster`), with the line that renames them in your object
+  (`data@meta.data`). An infinity in a column of
+  `obs` is named by its row in your data, where it was the row of the store. A
+  genes x cells matrix is said to be one, with `t()`.
+
+- **`cellucid_pull()` right after `cellucid_action_result()` brings what a
+  computation or an edit made.** The viewer answers a command once its results
+  are sent; a computed grouping that nothing had shown yet, and so never came,
+  is sent too.
+
+- **A printed apply plan reads on any screen:** its changes by what happens to
+  them, each with its whole note, where a wide table broke into three.
+
+- **`cellucid_pull()` writes the names you gave your clusters.** A category
+  renamed in the viewer, or a column, is renamed in the object, with its colors
+  and the records of scanpy's that name it. A message says each, or the summary's
+  `renamed_columns` and `renamed_categories`; a name taken back in the viewer is
+  taken back by the next pull, and `renames = FALSE` leaves every name. They
+  needed a session applied.
+
+- **`cellucid_pull()` says what it did not write.** A message, or the summary's
+  `skipped` where you ask for the summary, names a
+  computed embedding, graph or gene statistic, a column whose values are not
+  in the browser, and a new name another column has, each with why.
+  It was silent, and removed a column pulled earlier when the viewer, opened
+  again, did not hold its values.
+
+- **Reading a saved session's computed results into a SingleCellExperiment is
+  faster.** Each pass over an object's modalities read them once for every
+  element it placed, and every SingleCellExperiment getter checks the whole
+  object again, about 4 ms a call; they are now read once a pass. Sessions with
+  many computed results are read about a quarter faster.
+
+- **Applying a session is faster on many cells.** That the object's cells, and
+  the columns the session was made from, are those it was saved on is now worked
+  out in C: a few milliseconds for 100,000 cells, where it took most of the time
+  of `cellucid_apply_session()`.
+
+- **A table a session wrote keeps the names of its columns when they are
+  numbers.** Palantir's fates of the clusters `1` and `2`, applied to a
+  SingleCellExperiment or a Seurat object, were read back by `cellucid_view()`,
+  `cellucid_prepare()` and the next apply as a matrix whose columns count from
+  0, so `palantir_fate_probabilities[1]` was the fate of cluster 2. The record
+  on the object says which elements are tables (`tables` in
+  `cellucid_computed_applied()`).
+
+- **`cellucid_prepare()` keeps the gene names as you gave them** where it makes
+  repeated ones unique (`cellucid_original_name` in the store's `var`), so that
+  the viewer still knows a name of two genes (below). Prepare such an object
+  again.
+
+- **Opening a viewer no longer moves R's random numbers.** With `port = 0`, the
+  free port was drawn with R's own generator, so what an analysis drew after
+  `set.seed()` depended on whether a viewer had been opened, and two sessions
+  with the same seed drew the same port.
+
+- **`web_source_url` may end with a slash.**
+
+- **A column whose name holds a character nobody sees is refused by
+  `cellucid_prepare()`,** a space at its end or a zero-width character, with the
+  line that renames every such column. Such a name was written as it was.
+
+- **A figure or a table to a path.** `cellucid_figure_export(viewer, save_to =
+  "figures/umap.svg")` writes the file where your script runs; the browser
+  downloads nothing. So do `cellucid_analysis_export()`,
+  `cellucid_figure_page_export()`, `cellucid_cells_export()`,
+  `cellucid_field_export()`, `cellucid_history_report()`, `cellucid_history_share()`
+  and `cellucid_history_anndata_save()`, and `cellucid_view_picture()` and
+  `cellucid_analysis_picture()`, whose PNG had to be decoded by hand. `save_to` is a
+  file's path, whose ending chooses the format, or a folder; the answer's `saved` is
+  the file's path.
+
+- **`cellucid_library_file("my_model.pkl")` hands a file of your own to a function
+  that reads the library:** a CellTypist model, gene sets, a network or
+  ligand-receptor pairs. A model is read for its numbers and names, and nothing in
+  it is run.
+
+- **A field given by its name alone is the column of the cells:**
+  `cellucid_color_by(viewer, field = "seurat_clusters")`.
+
+- **The note of the layers or assays not read says how to write one,** for
+  example the counts beside the log-normalized data.
+
+- **`cellucid_view()` of a dataset leaves a viewer of `cellucid_serve()`
+  running;** only a viewer it showed before is stopped.
+
+- **What Seurat computed on a sketch is written.** The reductions and the
+  neighbor graph of an assay of a part of the cells (`SketchData()`) were left
+  out, so a sketched object opened with nothing drawn. They are that modality's
+  now, on its cells, and `embedding_defaults` and `latent_key` may name them
+  (`"sketch:X_umap"`), as in cellucid-python.
+
+- **A file is opened by its name, and a damaged HDF5 file is refused before it is
+  served:** an HDF5 file named `data.txt` was served, which cellucid-python and
+  the web app refuse, and an `.h5ad` file that is empty, cut off or no HDF5 file
+  was refused only by the browser.
+
+- **What a function of `cellucid_on()` prints appears under the viewer in a
+  notebook,** its messages, its warnings and how it failed with it. It runs
+  between cells, where Jupyter shows no output.
+
+- **A gene set you scored in the viewer comes back with `cellucid_pull()`,** and
+  `cellucid_gene_sets()` lists it: the sets of a Gene signature and of Compute's
+  scores. Only sets sent from R and a marker genes result's did.
+
+## In the web app
+
+A link can open a session: `https://www.cellucid.com/?session=` and the address
+of a session file open the dataset with the colors, filters, highlights, results
+and steps saved in it; Share… makes the link. A category or a highlight whose
+name a spreadsheet would run as a formula has an apostrophe before it in a saved
+CSV, which `cellucid_pull()` takes off again.
+
+The gene search finds the features of every assay at once, with the assay's name
+beside each result, so one view can show the gene CD3E and the next the protein
+CD3. A protein is colored, filtered and highlighted by while the RNA stays
+mapped, as its raw counts or as their centered log ratio within each cell
+(Seurat's `NormalizeData(normalization.method = "CLR", margin = 2)`), which
+every test and computation on proteins reads. Detailed compares it over your
+clusters, Correlation draws it against its gene, and Dot plot draws genes and
+proteins together, each with a color scale and a cutoff of its own. Marker genes,
+scores and the other analyses over a list of genes read one assay, and say of a
+protein named there which one to map. PCA of proteins leaves the
+isotype controls and the hashtags out. Two values as axes (`cellucid_compute_value_axes()`) makes
+a map of two of them, CD4 against CD8a, to gate cells on with the lasso.
+Weighted neighbors (`cellucid_compute_weighted_neighbors()`) joins the RNA and
+the proteins in one neighbor graph, as Seurat's `FindMultiModalNeighbors()`
+does, which the next UMAP and clusters read; `RNA.weight` says how much each
+cell leans on its RNA. DSB (`cellucid_compute_dsb()`) normalizes the proteins by
+the droplets with no cell of the run's raw matrix, as the package dsb does, so 0
+is background for every protein; `cellucid_apply_session()` writes the values as
+the layer (Seurat) or assay `dsb` of the proteins. Hashtag samples
+(`cellucid_compute_hashtags()`) says which sample each cell of a pooled run is
+of, and which cells are doublets of two, as Seurat's `HTODemux()` does, under
+its names (`hash.ID`). A
+[tutorial](https://docs.cellucid.com/en/latest/user_guide/web_app/h_analysis/27_tutorial_surface_proteins.html)
+walks a public CITE-seq file from its counts to gated cells.
+
+A file with a 2D and a 3D map whose names rank the same (`X_umap_2d` and
+`X_umap_3d`) opens on the 2D one; it opened on the 3D one. **Map**, at the top
+of **Coloring & filtering**, is the one place for the map of the selected view: 2D
+and 3D while it has both, as keys 2 and 3, a menu while there are several maps,
+and **Make a UMAP** while there is none.
+
+Of two cells at one place, the same one is seen on every map. After a change of
+map, a file whose cells stand in priority order was drawn in another order.
+
+Four samples are new, one for a question each: conditions compared patient by
+patient (Kang), a tissue section with its picture (Maynard), a CRISPR screen with
+proteins (Papalexi) and T cell clones (Wu). The picker says beside each sample
+which maps it has.
+
+A replay on a subset of a file, or on the file with its cells in another order,
+no longer highlights or fills in other cells: a step that names cells by
+position is applied only where the cells are the same, whatever the dataset's
+id, and is flagged with what differs otherwise. Check the selections of a
+replay on such a copy made with an earlier version. A replay on another dataset
+runs an analysis on the settings it was recorded with, or flags it: where a
+category it compares is not there, it compared whatever the form held and was
+reported as applied. **Use instead** in the report now reaches its groups.
+
+A result of an analysis says when the groups it was made of are others now: two
+of your own groups merged, the field sent again or deleted. It stayed as if up to
+date; run again what you changed so. A merge of two other groups, which a
+comparison did not read, leaves it up to date. A new order or color of a group is in every
+result at once, a run is of what there was when it was started, and another matrix
+says how many results it closes (`closed_results`).
+
+Opening another share of the cells (**Subsampling**, `cellucid_cells_open()`)
+keeps every highlight page the same page, so the analyses comparing it and their
+results stay. A highlight and a label set by hand keep the cells closed
+meanwhile and have them again once they are open; they kept only those of the
+smallest share. A stratified share is drawn by the column you name, whatever
+you renamed. Composition of a renamed column that the subsample was balanced by
+is refused, as under the column's own name: its p-values were of the
+subsample's design.
+
+A visit to the app begins with your last dataset and your work on it, or, the
+first time, with a window of the ways to open data; no sample opens by itself, and
+**Start over** closes what is open. One field under the logo (`Ctrl+K`) finds any
+gene, field, analysis, setting or dataset by its name. Coloring & filtering now stands right under Session, a dataset opens at smaller
+points, flat in 1D and 2D and lit in 3D, and Reset camera resets the camera
+alone; in 3D both put every cell in the picture. A gene opens with its zeros in gray, one
+shown as raw counts on a log color scale, and the
+legend says that it shows raw counts and offers them normalized and log1p. The
+legend has category palettes, among them ones that stay apart for colorblind
+readers, its color maps are matplotlib's of the same names, and a highlight
+tints the other cells toward the background. Box is a
+fifth selection tool, drawn with the mouse or the keys. A section of tissue
+stands the way up of its image, with a scale bar where the length of its unit is
+known and over the image the file keeps of it (`cellucid_view_tissue_set()`),
+with the spots of a Visium section at their true size,
+the sections of a file that lie on top of each other can be laid side by side
+(`cellucid_compute_arrange_sections()`), and the spots of a Visium image in an
+object opened as an `.rds` file are in place whichever version of Seurat read
+the image. Compute › Tissue says which cells lie beside which in each section
+(`cellucid_compute_tissue_neighbors()`), as squidpy's `spatial_neighbors_knn`,
+and which cell types lie beside which more, or less, than chance
+(`cellucid_compute_neighborhood_enrichment()`), as its `nhood_enrichment`,
+how far that reaches (`cellucid_compute_co_occurrence()`), as its `co_occurrence`,
+and more in one condition than in another across donors
+(`cellucid_compute_neighborhood_change()`),
+which genes follow the tissue (`cellucid_compute_spatial_genes()`), as its
+`spatial_autocorr`, and which niches the tissue has
+(`cellucid_compute_niches()`), the cells grouped by the types around them.
+The labels on the plot can be given a size, and figures follow it.
+
+Enrichment tests a Marker genes or Differential expression result for gene sets
+(preranked GSEA as fgsea, over-representation) and for the activity of pathways
+and transcription factors (as decoupler's `ulm`), with the reference library's
+sets or your own file. Compute › Scores scores every cell for the pathways of
+PROGENy, the factors of CollecTRI or a network of your own by the same model,
+and colors the cells by any of them. Compute › Cell types predicts cell
+types by CellTypist's models, with the genes behind each label; the row was
+Reference mapping, now the second method in it
+(`cellucid_analysis_open(viewer, analysis = "cell-types")`). Compute ›
+Quality says how much of each cell is ambient RNA, and which genes that is, as
+decontX does (`cellucid_compute_decontx()`), by the raw droplets of the run where
+you give them, and shows genes without it when you choose the corrected counts;
+`cellucid_apply_session()` writes it all into your object under decontX's names,
+the counts without it as the layer (Seurat) or assay `decontXcounts`.
+Community annotation turns such a prediction into suggestions for the field being
+annotated, with the model and its cells as evidence and without a vote; a label
+nobody upvoted is never the consensus. Publish waits for a GitHub that takes more
+than a second to write.
+
+Differential expression across samples and the map of samples read the file's
+counts wherever they are (`matrix = "auto"`: a layer named counts, else `raw`, else
+`X`). They took the matrix shown before: compute again what you compared across
+samples in a file with log values in `X`.
+
+Save… makes the view a dataset of your own catalog opens on: Keep › Starting
+view, or `cellucid_history_share(content = "starting-view")`, whose answer holds
+the entry for `datasets.json`.
+
+The (i) beside a Compute row's Method says what the method chosen does and when
+to take it.
+
+A score with a sign opens in a color map whose middle is 0.
+
+Marker genes against a chosen group give every group the right "% ref", the share
+of the chosen group's cells expressing the gene. In 0.9.5 to 0.9.8 it was 0 for
+each group listed before the chosen one, in the table, the CSV file
+(`pct_nz_reference`), the filter Max % in reference and the ranking by % in − % ref.
+Run it again if you used one of these. Scores, p-values, fold changes and "% in" were
+right, as was every number against the rest, and `rank_genes_groups` never held this
+share of a chosen group. A gene measured in no cell of a group has no "% in" there,
+where it was 0.
+
+Marker genes and differential expression test as scanpy does by default, on
+normalized, log1p values when the matrix holds counts. Gene and cell cycle scores
+(`cellucid_compute_score_genes()`, `cellucid_compute_score_genes_cell_cycle()`) take
+the same values unless you name others, where they took those the view showed, so
+scores of raw counts change. The cell cycle also writes `phase_agreement`, the share
+of ten draws of its control genes that give a cell its phase. An exact p-value is an
+option: that of `wilcox.test(exact = TRUE)` in R 4.6, ties included, for a gene
+fewer than 99 cells express, and a close approximation for the others. Pseudobulk leaves
+out genes with too few counts first, as edgeR's `filterByExpr` does, and says when
+several of its samples are of one donor by another column, or when one group's
+samples are far shallower than the other's; Composition and condition enrichment
+say the first too. The log2 ratio of a cell type with no cells in one condition is
+infinite in Composition's table and CSV file (`read.csv()` reads it as `Inf`), where
+both were blank. In a t-test, a gene that does not vary within either group comes
+first. Samples are tested by limma-trend or, where their depths differ
+much, by edgeR's quasi-likelihood. Paired samples can be tested together with
+those in one group only, as limma's `duplicateCorrelation` does. With samples, differential expression also compares
+several groups with a reference (`compare = "any"`, `reference`) in one model, each
+corrected by itself, or tests any difference among them, the change with a number
+such as age, and changes beyond a smallest one (`treat`); it adjusts for sex,
+batch or age, and compares within every cell type in one run
+(`cellucid_analysis_differential_set()`). `within = "against"` tests what the condition
+changes in one cell type against what it changes in another, on raw counts, by
+edgeR's quasi-likelihood: two lists of genes cannot say it. With few donors that
+result says how many of the genes found may be wrong. Of two groups the result says how many more genes a
+study of more donors would find. `cellucid_analysis_samples_set()` shows
+beforehand what sets the samples apart: a map of them by the expression of every
+cell type and by their shares of the types, and how much of it each field
+(condition, sex, site, depth) explains. Composition is tested as speckle's propeller
+does, with sex, batch or age adjusted for (`adjustFor` of
+`cellucid_analysis_composition_set()`), and a rare cell type is no longer called
+different for being counted in fewer cells. When one type's change only moved the
+shares of the others, the result says so and names the options of the test without it.
+Every comparison of two goes one way: above 0 is more in the group named first, and
+where no reference is chosen, it is the one named like a control (untreated, healthy,
+before), else the one listed first. With `reference`, each of several
+conditions is compared with one of them; the same donors in more than two conditions
+can be paired. The proportions also follow a number, such as age or the days after a
+treatment (`condition`, `compareAs`), within each donor where `paired`. A published gene set is scored by its
+name (`cellucid_compute_score_genes(gene_list = list(name = "Interferon gamma
+response", library = "hallmark-human"))`). Condition enrichment adjusts for
+several fields, numbers among them, by the same rule (`covariates` in the place of
+`covariate`): a sample with no value of one, and a field that says nothing more,
+are left out and named in the result, where they stopped the run.
+  Detailed, Correlation and a figure's legend say when a gene's values are raw counts.
+  Detailed's plot of a gene follows the values shown.
+Least cells of a gene leaves genes out before a gene
+selection, as scanpy's `filter_genes` does, seurat's selection reads a matrix
+that is not counts as log1p values, as scanpy does, and the ribosomal share
+counts every gene that starts with RPS or RPL, so these numbers can differ from
+0.9.8's. A name that a file gives to two genes (10x's `MATR3`) finds neither
+in a gene set, network, interaction list, cell type model or reference, which took
+the first of the two whichever it was, unless your Ensembl ids say which it is; the
+  result says how many genes that left out. Neighbors computed in an object that has
+  a graph already say, in the `notes` of their result, that the next UMAP and
+  clusters read the object's own graph, and how to have them read the new one
+  (`show = TRUE`, or `graph =` in each step). DPT and Palantir start at a cell named
+  by its name in the object (`root = list(field = , category = , cell = )`), which
+  was refused with "Count must be a finite number". `cellucid_history_verify()` said
+  "not reproduced" of every history that compared highlight pages, though each number
+  was the same: run it again on one you took for not reproducible. Reference mapping's
+  form names the components the run projects on. A deleted field is never an input of a computation; each cell's total
+still comes from the column it came from.
+UMAP's `min_dist` can be at most 1.8 times its `spread`, and one above says so
+before the run.
+A marker heatmap of one or two groups shows their means.
+Run again finds a category renamed since, and a session whose computed result
+comes out different when it is made again opens with the new values and says so.
+An analysis set to a cluster of a clustering computed again since asks you to
+choose again, and `cellucid_analysis_differential_set()` and the others refuse a
+category the field does not have, with the ones it has.
+The gene names chosen under Data mapping name the genes of `raw` too, so QC metrics
+finds the mitochondrial genes of a CELLxGENE file, whose counts are there.
+Differential expression and Composition say when samples in both groups were not
+paired, with a button that pairs them. Differential expression also follows a number
+within each donor (`compare = "number"`, `paired = TRUE`), such as days measured several times.
+Where genes are read for some of the open cells, Differential expression with
+Replicates, Samples, Marker genes and Dot plot say which samples and groups they are
+without, "2 of 4 vs 10 of 14 samples": in the viewer, in the CSV, and in the `about`
+of a result that `cellucid_action_result()` returns.
+
+A Compute row says "First gene selection" of what Run computes first, and "Needs"
+only of what you have to choose.
+A gene search that finds nothing says which column of the genes' data holds the
+name, as `feature_name` holds the symbols of a file named by Ensembl ids, and
+names the genes by it in one press. An empty view offers the coordinates the
+data stores as a table ("Show coords"), which no view turns on by itself.
+Numbers below a million are written out, a color bar's ends too (79,500).
+
+A figure of a view is on white from the start; Background: Match viewer takes
+what is behind the cells on screen, its grid or floor with it, as does
+`cellucid_figure_export_set(viewer, background = "viewer")`.
+A figure draws every cell the view shows, whatever the level of detail.
+A figure can be given a height as well as a width, titles its axes by the
+embedding's components, in the coordinates the object holds, and draws the connectivity edges, the volumetric smoke and, in a
+vector figure, the near cells of a 3-D view over the far ones as on screen. A dot
+plot takes a second field, Split by: each cell type once for each condition, the rows of
+Seurat's `DotPlot(split.by = )`. State › Session has Save… and Open… in place of Share… and Load…, a
+save waits for a gene still loading and holds the work as it was when it began,
+and opening or moving panels is no longer a step of the history. A session
+opened on other data says so on its card and names the dataset it was saved on,
+and a session file cut short is refused before another dataset opens. What the app
+chose by itself (the point size, level of detail) is chosen again where a
+session is opened. Once this browser has kept its files, www.cellucid.com opens
+without a connection, with the files on this computer. What a file holds and
+Cellucid leaves out is counted in the Dataset box, with each part and why behind
+the (i); `cellucid_dataset_summary()` returns the list (`not_read`). A notification stays
+while you read it and stands beside an open dialog, and a viewer's tab opened
+again after its session stopped says that R no longer knows this viewer and how
+to open it again. In Community annotation the first Publish from GitHub sync
+goes through for a person with an empty profile, and a half-written suggestion or
+edit is kept. See the documentation and the cellucid-python changelog for the details.
+
+# cellucid 0.9.8
 
 Version 0.9.8 is the CRAN resubmission release: CRAN archived 0.9.7 because
 its check created `~/.cache/cellucid`. 0.9.8's check, examples and tests
@@ -251,6 +1595,9 @@ the same version. Stores written by `cellucid_prepare()` and sessions saved
   step froze (the session's step sentences, made by the web app).
 - `cellucid_compute_price()`'s answer holds `passed_over`: stored latent spaces
   of no recognized name the run could read instead of computing PCA.
+- `cellucid_compute_price()` answers what most runs take (`ms`) apart from the
+  most this one can (`most_ms`, with why in `most_why`), for gene programs and
+  mapping onto a reference; the line before Run in the viewer says the first.
 - **Several modalities.** A session of a dataset with several modalities
   applies to a Seurat object of several assays and to a SingleCellExperiment
   with altExps: a modality's gene columns go to its assay or altExp, its cell

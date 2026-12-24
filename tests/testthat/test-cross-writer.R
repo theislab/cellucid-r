@@ -7,8 +7,7 @@
 # The test runs wherever a Python with cellucid, anndata and zarr is found:
 # the interpreter named by the CELLUCID_PYTHON environment variable, else
 # python3 on the PATH (require_python(), helper-objects.R). It is skipped
-# otherwise, and on CRAN; where CELLUCID_PYTHON names an interpreter without
-# them it fails.
+# otherwise; where CELLUCID_PYTHON names an interpreter without them it fails.
 
 cellucid_python <- function() {
   require_python("import cellucid, anndata, zarr, scipy", "CELLUCID_PYTHON", "cellucid, anndata and zarr")
@@ -23,6 +22,12 @@ cross_writer_matrix <- function(x) {
   }
   if (is.null(dim(x))) x <- matrix(x, ncol = 1L)
   list(kind = "dense", type = typeof(x), shape = I(dim(x)), values = I(as.vector(t(x))))
+}
+
+# An image, its values by rows, then columns, then colors.
+cross_writer_image <- function(image) {
+  by_row <- aperm(image, rev(seq_along(dim(image))))
+  list(type = typeof(image), shape = I(dim(image)), values = I(if (is.raw(by_row)) as.integer(by_row) else as.vector(by_row)))
 }
 
 cross_writer_column <- function(name, values) {
@@ -74,7 +79,14 @@ cross_writer_input <- function(args) {
     rownames(var) <- NULL
     spec$var <- cross_writer_frame(var, gene_names)
   }
+  if (!is.null(args$layers)) spec$layers <- lapply(args$layers, cross_writer_matrix)
   if (!is.null(args$connectivities)) spec$connectivities <- cross_writer_matrix(args$connectivities)
+  if (!is.null(args$spatial)) {
+    spec$spatial <- lapply(args$spatial, function(section) list(
+      scalefactors = section$scalefactors, images = lapply(section$images, cross_writer_image)
+    ))
+    spec$arguments$fullres_images <- isTRUE(args$fullres_images)
+  }
   if (!is.null(args$vector_fields)) {
     spec$vector_fields <- lapply(args$vector_fields, function(bindings) lapply(bindings, cross_writer_matrix))
   }
@@ -105,6 +117,10 @@ cross_writer_cases <- function() {
   many_levels <- factor(rep(sprintf("type_%03d", 1:127), length.out = 6L), levels = sprintf("type_%03d", 1:127))
   full <- base
   full$gene_expression <- with_stored_zeros(base$gene_expression)
+  # Layers beside it: one sparse of other values, one with counts float32 cannot hold, one dense.
+  unspliced <- base$gene_expression
+  unspliced@x <- unspliced@x / 3
+  full$layers <- list(unspliced = unspliced, counts = big_counts, smoothed = as.matrix(base$gene_expression) / 7)
   full$obs$many <- many_levels
   full$obs$stage <- factor(c("early", "late", "mid", "early", NA, "late"), levels = c("early", "mid", "late"), ordered = TRUE)
   full$obs$whole <- c(1, 2, 3, 4, 5, 6)
@@ -131,6 +147,33 @@ cross_writer_cases <- function() {
   # categorical (its values in code-point order); a longer list kept as given.
   full$obs_colors <- list(cluster = c("#0000aa", "#00aa00", "#aa0000"), tissue = c("#111111", "#222222", "#333333"))
 
+  # Images of a section: fractions past both ends and NaN, whole numbers past a byte's with a hot and a dead pixel, bytes with an opacity, gray, colors first,
+  # and a full-resolution one halved twice, with an odd row and column at each halving.
+  pixels <- function(...) array(as.raw((seq_len(prod(...)) * 7919) %% 256), c(...))
+  section <- base
+  section$embeddings$spatial <- cbind(1:6, 6:1) * 100
+  section$fullres_images <- TRUE
+  section$spatial <- list(
+    V1_A = list(
+      images = list(
+        hires = array(c(NaN, seq(-0.1, 1.2, length.out = 300 * 40 * 3 - 1)), c(300L, 40L, 3L)),
+        lowres = pixels(20, 30, 4),
+        gray = array(as.integer(c(65535, 0, seq_len(1198) * 7)), c(40L, 30L)),
+        channels = pixels(3, 9, 8),
+        fullres = pixels(4102, 11, 3)
+      ),
+      scalefactors = list(
+        spot_diameter_fullres = 89.5, tissue_hires_scalef = 0.17, tissue_lowres_scalef = 0.05,
+        tissue_gray_scalef = 1, tissue_channels_scalef = 1
+      )
+    ),
+    # An image that begins beside the first and whose pixels are not square, its halved copy with it.
+    V1_B = list(images = list(fullres = pixels(2050, 4, 3)), scalefactors = list(fiducial_diameter_fullres = 144, tissue_fullres_placement = c(0.5, 0.25, 1000, -20))),
+    # Stains the cut at each end leaves no range: on a few pixels only, and of one value.
+    sparse = list(images = list(stain = array(as.integer(c(5000, 5900, rep(0, 1198))), c(40L, 30L))), scalefactors = list(tissue_stain_scalef = 1)),
+    flat = list(images = list(stain = array(4000L, c(40L, 30L))), scalefactors = list(tissue_stain_scalef = 1))
+  )
+
   dense_names <- list(NULL, c("g1", "g2", "g3"))
   embedding <- list(X_umap = matrix(seq_len(8) / 4, ncol = 2))
   latent_embeddings <- c(embedding, list(X_pca = matrix(c(0.5, 1, 2, 4, 3, 1, 0, 2, 7, 1, 1, 9), ncol = 3)))
@@ -139,7 +182,7 @@ cross_writer_cases <- function() {
     "integer counts float32 holds exactly" = modifyList(base, list(gene_expression = counts)),
     "integer counts above 2^24" = modifyList(base, list(gene_expression = big_counts)),
     "a count above 2^24 in a gene gene_identifiers leaves out" = modifyList(
-      base, list(gene_expression = big_counts, gene_identifiers = c("ENSG2", "ENSG3"))
+      base, list(gene_expression = big_counts, layers = list(counts = big_counts, twice = 2 * counts), gene_identifiers = c("ENSG2", "ENSG3"))
     ),
     "dense fractions" = list(
       embeddings = embedding, dataset_id = "dense", dataset_name = "Dense",
@@ -158,7 +201,8 @@ cross_writer_cases <- function() {
     "a latent key and no category of 10 cells" = list(
       embeddings = latent_embeddings, dataset_id = "latent", dataset_name = "Latent", latent_key = "X_pca",
       obs = data.frame(group = factor(c("a", "b", "a", "b")), flag = c(TRUE, FALSE, NA, TRUE))
-    )
+    ),
+    "the images of a section" = section
   )
 }
 
@@ -198,6 +242,8 @@ test_that("R and Python write the same AnnData from the same input", {
   expect_identical(dtype(2L, "X/data"), "<f4")
   expect_identical(dtype(3L, "X/data"), "<f8")
   expect_identical(dtype(4L, "X/data"), "<f4")
+  expect_identical(vapply(c("layers/unspliced/data", "layers/counts/data", "layers/smoothed"), dtype, "", case = 1L, USE.NAMES = FALSE), c("<f4", "<f8", "<f4"))
+  expect_identical(dtype(4L, "layers/counts/data"), "<f4")
   expect_identical(dtype(5L, "X"), "<f4")
   expect_identical(dtype(6L, "X"), "<f8")
   expect_length(store_array(stores[[1L]], "X/data"), length(cases[[1L]]$gene_expression@x) - 2L)
@@ -266,8 +312,21 @@ stored_content <- function(path) {
   if (is.null(inflated)) bytes else inflated
 }
 
+# Two files of a store hold the same. What a matrix's first cells add up to is
+# compared as numbers: two platforms' math libraries differ in its last digits.
+expect_same_stored <- function(actual, expected, info) {
+  contents <- lapply(c(actual, expected), stored_content)
+  said <- lapply(contents, function(bytes) grepRaw("\"cellucid_cell_totals\":\\[\\[[^\"]*\\]\\]", bytes, all = TRUE, value = TRUE))
+  if (length(said[[1L]]) == 0L) return(expect_identical(contents[[1L]], contents[[2L]], info = info))
+  apart <- function(bytes, parts) Reduce(function(text, part) sub(rawToChar(part), "", text, fixed = TRUE), parts, rawToChar(bytes))
+  expect_identical(apart(contents[[1L]], said[[1L]]), apart(contents[[2L]], said[[2L]]), info = info)
+  totals <- lapply(said, function(parts) {
+    lapply(parts, function(part) jsonlite::fromJSON(paste0("{", text_of(part), "}"))$cellucid_cell_totals)
+  })
+  expect_equal(totals[[1L]], totals[[2L]], tolerance = 1e-12, info = info)
+}
+
 test_that("the MuData cases cellucid-python checks itself against are what this package writes", {
-  skip_on_cran()
   skip_without_sce()
   fixtures <- testthat::test_path("fixtures", "cross_writer_mudata")
   # Kept in the repository for cellucid-python, not in the built package
@@ -288,8 +347,8 @@ test_that("the MuData cases cellucid-python checks itself against are what this 
       expect_identical(sort(written), sort(kept), info = name)
       paths <- if (identical(ending, ".json")) paste0(name, ending) else file.path(paste0(name, ending), written)
       for (path in paths) {
-        expect_identical(
-          stored_content(file.path(root, path)), stored_content(file.path(fixtures, path)),
+        expect_same_stored(
+          file.path(root, path), file.path(fixtures, path),
           info = paste(name, path, "(regenerate with fixtures/cross_writer_mudata/generate.R)")
         )
       }

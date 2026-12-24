@@ -48,7 +48,7 @@ buttons do, and record no step:
 
 ```{r, eval=FALSE}
 cellucid_color_by(viewer, field = list(source = "obs", key = "groups"))
-cellucid_highlight_cells(viewer, colnames(pbmc_small)[1:20], color = "#377eb8")
+cellucid_highlight_cells(viewer, colnames(pbmc_small)[1:20], label = "First cells")
 history <- cellucid_action_result(cellucid_history_get(viewer))
 cellucid_history_undo(viewer)  # the highlight is taken back; redo brings it again
 
@@ -73,16 +73,16 @@ web app exports (obs-column CSV files, GMT gene sets, `.cellucid-session`
 files): `cellucid_pull(pbmc_small, "~/Downloads/cellucid-exports")`.
 
 A session file holds the viewer's whole history -- every step, by whom, in
-every tracker and branch, with its notes, bookmarks and turns.
-`cellucid_read_session()` reads it, `cellucid_tracker()`, `cellucid_steps()`,
+every history and branch, with its notes, bookmarks and turns.
+`cellucid_read_session()` reads it, `cellucid_history()`, `cellucid_steps()`,
 `cellucid_branches()` and `cellucid_turns()` read the history (as data
 frames), and `cellucid_apply_session()` plans, then writes, the state at any
 step onto the object:
 
 ```{r, eval=FALSE}
 session <- cellucid_session_result(cellucid_request_session(viewer))
-tracker <- cellucid_tracker(session)
-cellucid_steps(tracker)[, c("id", "branch", "label", "origin")]
+history <- cellucid_history(session)
+cellucid_steps(history)[, c("id", "branch", "label", "origin")]
 plan <- cellucid_apply_session(pbmc_small, session, step = "s4")
 plan  # what would change, one row each
 pbmc_small <- cellucid_apply_plan(plan)
@@ -136,8 +136,8 @@ host with `allowed_hosts = "rstudio.example.org"`.
 ## What the viewer reads
 
 The web app itself is downloaded once, at first use, from www.cellucid.com
-into `file.path(tools::R_user_dir("cellucid", "cache"), "web")`, and every file is checked
-against the build's SHA-256 inventory before it is served.
+into `file.path(tools::R_user_dir("cellucid", "cache"), "web")` (about 7 MB), and a file is served
+only when its SHA-256 is the one the build's list of files declares.
 `cellucid_clear_web_cache()` removes it.
 
 The data side can be shown here without a browser: serve a store with

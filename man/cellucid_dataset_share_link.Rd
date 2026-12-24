@@ -5,22 +5,22 @@
 \alias{cellucid_dataset_share_link}
 \title{Make a share link}
 \usage{
-cellucid_dataset_share_link(viewer)
+cellucid_dataset_share_link(viewer, ..., session)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
+\item{...}{Nothing: the arguments after it are given by name.}
+\item{session}{The address of a session file others can read. Its start is read once: it must be there and have been saved on the dataset shown. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
-\code{\link{cellucid_action_result}(request)} returns its outcome: a list of \code{access_left_out} (The dataset's link carried a key, a signature or a token that was left out: someone without access cannot open it), \code{badge} (The badge as Markdown), \code{embed} (The embed snippet as HTML), \code{link} (The link).
+\code{\link{cellucid_action_result}(request)} returns its outcome: a list of \code{access_left_out} (The dataset's or the session's address carried a key, a signature or a token that was left out: someone without access cannot open it), \code{badge} (The badge as Markdown), \code{embed} (The embed snippet as HTML), \code{link} (The link), \code{session} (The link opens a session on the dataset).
 }
 \description{
-The public link that opens the dataset shown on www.cellucid.com for anyone, with its "Open in Cellucid" badge and an embed snippet, as Share in Session \ifelse{latex}{<U+203A>}{›} Open data makes them; what a link carried to grant access is left out. Refused for a dataset no link reopens (a file of this computer, a notebook's, a server on this computer).
+The public link that opens the dataset shown on www.cellucid.com for anyone, with its "Open in Cellucid" badge and an embed snippet, as Share in Session \ifelse{latex}{\eqn{>}}{›} Open data makes them; what a link carried to grant access is left out. With session, the address of a session file saved on this dataset, the link opens that session too; without it, it does where the page was opened from such a link and shows the session as it came. Refused for a dataset no link reopens (a file of this computer, a notebook's, a server on this computer).
 }
 \details{
-The viewer's action \code{dataset.share-link} (Datasets). It acts outside the viewer's state and history (a file the person receives in the browser, a publication, or what the browser keeps for later visits), which Undo does not take back: it makes no step of the history.
-
-It publishes for others to see, so the viewer asks the person first (publishes), from R too, as when an agent (Claude, ChatGPT) runs it; \code{\link{cellucid_action_result}(request)} waits for their answer (call it again if its timeout passes first).
+The viewer's action \code{dataset.share-link} (Datasets). It acts outside the viewer's state and history, which Undo does not take back: it makes no step of the history.
 }
 \seealso{
 \code{\link{cellucid_act}()} sends any action by its type, and \code{\link{cellucid_action_result}()}

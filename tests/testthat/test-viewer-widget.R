@@ -55,7 +55,7 @@ widget_viewer <- function(comms, env = parent.frame()) {
     web_cache_dir = NULL, web_source_url = NULL, cache_bytes = 268435456, quiet = TRUE, bind = FALSE
   )
   do.call(base::on.exit, list(bquote(cellucid_stop(.(viewer))), TRUE, FALSE), envir = env)
-  cellucid:::.widget_show(viewer, "https://www.cellucid.com", comms = comms$api)
+  cellucid:::.widget_show(viewer, "https://www.cellucid.com", height = 480L, comms = comms$api)
   viewer
 }
 
@@ -65,7 +65,7 @@ connect <- function(comms, viewer, view = "out-1", socket = 0L) {
   comms$post(model_of(viewer), list(t = "open", v = view, s = socket))
   comms$post(model_of(viewer), list(
     t = "text", v = view, s = socket,
-    text = as.character(jsonlite::toJSON(list(type = "hello", viewerId = viewer$viewer_id, viewerToken = viewer$viewer_token), auto_unbox = TRUE))
+    text = as.character(jsonlite::toJSON(page_hello(viewer), auto_unbox = TRUE))
   ))
   texts <- comms$to(view, "text")
   expect_identical(jsonlite::fromJSON(texts[[1L]]$content$text), list(type = "welcome"))
@@ -89,6 +89,17 @@ test_that("the widget is an anywidget model of the shared front end, with no ser
   expect_identical(state$`_model_module`, "anywidget")
   expect_identical(state$`_binary`, "base64")
   expect_identical(state$web_source_url, "https://www.cellucid.com")
+  expect_identical(state$height, 480L)
+  # cellucid_view() in a notebook's cell takes the height.
+  local_mocked_bindings(
+    .in_jupyter_kernel = function() TRUE, .notebook_run = function() NULL, .kernel_comms = function() comms$api,
+    .package = "cellucid"
+  )
+  store <- suppressMessages(do.call(cellucid_prepare, prepare_fixture(file.path(tempfile(), "f.zarr"))))
+  shown <- cellucid_view(store, height = 720, quiet = TRUE)
+  on.exit(cellucid_stop(shown), add = TRUE)
+  expect_identical(comms$opened[[model_of(shown)]]$state$height, 720L)
+  expect_argument_refusal(cellucid_view(store, height = 0), "argument-positive-integer")
   expect_identical(state$`_esm`, paste(readLines(system.file("widget", "widget.js", package = "cellucid"), warn = FALSE, encoding = "UTF-8"), collapse = "\n"))
   layout <- sub("^IPY_MODEL_", "", state$layout)
   expect_identical(comms$opened[[layout]]$state$`_model_name`, "LayoutModel")
@@ -122,7 +133,7 @@ test_that("the page reads the documents and the store through the widget, by ran
   # Each body is a binary buffer of the message, named by its index; none is base64.
   expect_null(answers$b64)
   expect_identical(answers$buffer, 0:3)
-  body <- function(row) jsonlite::fromJSON(rawToChar(message$buffers[[answers$buffer[[row]] + 1L]]), simplifyVector = FALSE)
+  body <- function(row) jsonlite::fromJSON(text_of(message$buffers[[answers$buffer[[row]] + 1L]]), simplifyVector = FALSE)
   expect_identical(body(1)$n_cells, 6L)
   info <- body(2)
   expect_identical(info$runtime, "r")
@@ -179,8 +190,8 @@ test_that("the channel runs over the comm: actions first, then events and hooks"
   expect_identical(binary_command(binary[[1L]]$buffers[[1L]])$params$cells, c(1, 2))
   # Its answer comes back between cells, as base64 text: collected in the
   # next cell; before it came, a cell says what to do instead of waiting.
-  expect_error(cellucid_action_result(highlight), "Run cellucid_action_result\\(\\) again in a later cell")
-  head <- charToRaw(paste0("{\"type\":\"action_result\",\"requestId\":\"", highlight$id, "\",\"step\":{\"id\":\"s1\",\"label\":\"Highlighted 2 cells\"},\"unrecorded\":null}"))
+  expect_viewer_refusal(cellucid_action_result(highlight), "viewer-not-answered")
+  head <- charToRaw(paste0("{\"type\":\"action_result\",\"requestId\":\"", highlight$id, "\",\"step\":{\"id\":\"s1\",\"label\":\"Highlighted 2 cells\"},\"unrecorded\":null,\"said\":[]}"))
   answer <- c(cellucid:::.encode_uint32(length(head)), head, charToRaw("{\"group\":\"highlight_1\"}"))
   comms$post(model_of(viewer), list(t = "binary", v = "out-1", s = 0L, last = TRUE, b64 = jsonlite::base64_enc(answer)))
   expect_identical(cellucid_action_result(highlight), list(group = "highlight_1"))
@@ -191,12 +202,137 @@ test_that("a cell cannot wait for the viewer, and says what to do instead", {
   skip_if_not_installed("Matrix")
   comms <- fake_comms()
   viewer <- widget_viewer(comms)
-  expect_error(cellucid_wait_ready(viewer, timeout = 30), "only between cells")
+  expect_viewer_refusal(cellucid_wait_ready(viewer, timeout = 30), "viewer-between-cells")
   connect(comms, viewer)
   ready <- example_event("ready")
   comms$post(model_of(viewer), list(t = "text", v = "out-1", s = 0L, text = as.character(jsonlite::toJSON(ready, auto_unbox = TRUE))))
   # Once the viewer said it is ready (between cells), the answer is there.
   expect_false(is.null(cellucid_wait_ready(viewer, timeout = 30)))
+})
+
+# The viewer's refusal of `request` (an action's), heard between cells: the
+# kernel's comm handler, where a warning reaches no cell, so none is raised.
+refuse_between_cells <- function(comms, viewer, request, reason, command = "action", code = "no-such-field", kind = "no-target") {
+  refusal <- list(type = "command_error", command = command, requestId = request$id, reason = reason, code = code, kind = kind)
+  expect_no_warning(comms$post(model_of(viewer), list(
+    t = "text", v = "out-1", s = 0L, text = as.character(jsonlite::toJSON(refusal, auto_unbox = TRUE, null = "null"))
+  )))
+}
+
+test_that("a page of another release is said before the wait between cells", {
+  skip_if_not_installed("Matrix")
+  comms <- fake_comms()
+  viewer <- widget_viewer(comms)
+  comms$post(model_of(viewer), list(t = "open", v = "out-1", s = 0L))
+  comms$post(model_of(viewer), list(
+    t = "text", v = "out-1", s = 0L,
+    text = as.character(jsonlite::toJSON(page_hello(viewer, cellucid:::.viewer_protocol_schema + 1L), auto_unbox = TRUE))
+  ))
+  expect_viewer_refusal(suppressWarnings(cellucid_wait_ready(viewer)), "host-other-release")
+})
+
+test_that("a refusal heard between cells is said once: by the cell that collects it, else by the next that names the viewer", {
+  skip_if_not_installed("Matrix")
+  comms <- fake_comms()
+  viewer <- widget_viewer(comms)
+  connect(comms, viewer)
+  color <- function(key) cellucid_color_by(viewer, field = list(source = "obs", key = key))
+  collected <- function(request) expect_identical(expect_error(cellucid_action_result(request), class = "cellucid_action_refused")$code, "no-such-field")
+  # Not collected: the next call of a cell that names the viewer warns it, and no later one.
+  request <- color("a")
+  refuse_between_cells(comms, viewer, request, "There is no field \"a\" in obs.")
+  said <- expect_warning(cellucid_selection(viewer))
+  expect_identical(conditionMessage(said), "The viewer did not take cellucid_color_by(): There is no field \"a\" in obs.")
+  expect_no_warning(cellucid_selection(viewer))
+  # Collected: the cell that collects it stops with it, and no later cell says it.
+  request <- color("b")
+  refuse_between_cells(comms, viewer, request, "There is no field \"b\" in obs.")
+  expect_no_warning(collected(request))
+  expect_no_warning(cellucid_selection(viewer))
+  # Two refusals: collecting one leaves the other to the next cell.
+  first <- color("c")
+  second <- color("d")
+  refuse_between_cells(comms, viewer, first, "There is no field \"c\" in obs.")
+  refuse_between_cells(comms, viewer, second, "There is no field \"d\" in obs.")
+  collected(second)
+  said <- expect_warning(cellucid_selection(viewer))
+  expect_identical(conditionMessage(said), "The viewer did not take cellucid_color_by(): There is no field \"c\" in obs.")
+  expect_no_warning(cellucid_selection(viewer))
+  # A handler between: what it calls names the viewer too, and says nothing; the next cell does.
+  cellucid_on(viewer, "click", function(event) cellucid_selection(viewer))
+  refuse_between_cells(comms, viewer, color("e"), "There is no field \"e\" in obs.")
+  click <- example_event("click")
+  expect_no_warning(comms$post(model_of(viewer), list(t = "text", v = "out-1", s = 0L, text = as.character(jsonlite::toJSON(click, auto_unbox = TRUE)))))
+  said <- capture_warnings(cellucid_selection(viewer))
+  expect_identical(said, "The viewer did not take cellucid_color_by(): There is no field \"e\" in obs.")
+  expect_no_warning(cellucid_selection(viewer))
+})
+
+test_that("what a handler prints, says and warns, and how it failed, is shown under the viewer", {
+  skip_if_not_installed("Matrix")
+  comms <- fake_comms()
+  viewer <- widget_viewer(comms)
+  connect(comms, viewer)
+  cellucid_on(viewer, "click", function(event) {
+    cat("cell ", event$cell, "\n", sep = "")
+    message("looked up")
+    warning("an old name")
+    cat("done")
+  })
+  cellucid_on(viewer, "click", function(event) stop("no such cell"))
+  click <- example_event("click")
+  post <- function() {
+    comms$post(model_of(viewer), list(t = "text", v = "out-1", s = 0L, text = as.character(jsonlite::toJSON(click, auto_unbox = TRUE))))
+  }
+  expect_silent(post())
+  shown <- comms$to("out-1", "printed")
+  expect_length(shown, 1L)
+  expect_identical(shown[[1L]]$content$text, paste0(
+    "cell ", click$cell + 1, "\nlooked up\nWarning: an old name\n",
+    "doneWarning: A cellucid_on(\"click\") hook failed: no such cell\n"
+  ))
+  # Nothing is left for the next cell to say, and a handler that prints nothing shows nothing.
+  expect_no_warning(cellucid_selection(viewer))
+  cellucid_off(viewer, "click")
+  cellucid_on(viewer, "click", function(event) invisible(event))
+  post()
+  expect_length(comms$to("out-1", "printed"), 1L)
+})
+
+test_that("an action carried out whose answer could not be sent is not said to be refused", {
+  skip_if_not_installed("Matrix")
+  comms <- fake_comms()
+  viewer <- widget_viewer(comms)
+  connect(comms, viewer)
+  unsent <- function() {
+    request <- cellucid_color_by(viewer, field = list(source = "obs", key = "a"))
+    refuse_between_cells(comms, viewer, request, "The answer holds a cycle.", code = "viewer-answer-not-sent", kind = NULL)
+    request
+  }
+  words <- "The viewer carried out cellucid_color_by(), but its answer could not be sent: The answer holds a cycle."
+  unsent()
+  expect_identical(conditionMessage(expect_warning(cellucid_selection(viewer))), words)
+  condition <- expect_error(cellucid_action_result(unsent()), class = "cellucid_action_refused")
+  expect_identical(condition$code, "viewer-answer-not-sent")
+  expect_identical(conditionMessage(condition), words)
+  loaded <- cellucid_load_session(viewer, golden_path())
+  refuse_between_cells(comms, viewer, loaded, "The answer holds a cycle.", command = "load_session", code = "viewer-answer-not-sent", kind = NULL)
+  condition <- expect_viewer_refusal(cellucid_load_session_result(loaded), "viewer-answer-not-sent")
+  expect_identical(conditionMessage(condition), paste0("The viewer loaded ", basename(golden_path()), ", but its answer could not be sent: The answer holds a cycle."))
+})
+
+test_that("a session or a load refused between cells is said once, by the code and the kind the viewer named", {
+  skip_if_not_installed("Matrix")
+  comms <- fake_comms()
+  viewer <- widget_viewer(comms)
+  connect(comms, viewer)
+  asked <- cellucid_request_session(viewer)
+  refuse_between_cells(comms, viewer, asked, "The session could not be captured.", command = "requestSessionBundle")
+  expect_identical(expect_viewer_refusal(cellucid_session_result(asked), "no-such-field")$kind, "no-target")
+  loaded <- cellucid_load_session(viewer, golden_path())
+  refuse_between_cells(comms, viewer, loaded, "This session was saved on another dataset.", command = "load_session")
+  expect_identical(expect_viewer_refusal(cellucid_load_session_result(loaded), "no-such-field")$kind, "no-target")
+  expect_no_warning(cellucid_selection(viewer))
 })
 
 test_that("a second output replaces the first, and stopping closes the channel and the reads", {
@@ -231,10 +367,10 @@ test_that("a comm message with buffers is the kernel's own four parts, then each
     # Signed over header, parent header, metadata and content, as msg_to_wire signs.
     expect_identical(rawToChar(parts[[3L]]), paste(vapply(parts[4:7], length, 0L), collapse = "-"))
     expect_identical(parts[8:9], bodies)
-    expect_identical(jsonlite::fromJSON(rawToChar(parts[[4L]]))$msg_type, "comm_msg")
-    expect_identical(jsonlite::fromJSON(rawToChar(parts[[5L]]))$msg_id, "p")
+    expect_identical(jsonlite::fromJSON(text_of(parts[[4L]]))$msg_type, "comm_msg")
+    expect_identical(jsonlite::fromJSON(text_of(parts[[5L]]))$msg_id, "p")
     expect_identical(rawToChar(parts[[6L]]), "{}")
-    content <- jsonlite::fromJSON(rawToChar(parts[[7L]]))
+    content <- jsonlite::fromJSON(text_of(parts[[7L]]))
     expect_identical(content$comm_id, "comm-1")
     expect_identical(content$data$content$t, "answers")
   }
@@ -259,10 +395,10 @@ test_that("the widget has IRkernel take two fetch messages of the page at once",
 })
 
 test_that("the widget address is exact", {
-  for (url in c("https://www.cellucid.com/", "ftp://x.org", "https://x.org/?a=1", "https://u:p@x.org", "x")) {
-    expect_error(cellucid:::.validate_widget_source_url(url), "web_source_url")
+  for (url in c("https://", "ftp://x.org", "https://x.org/?a=1", "https://u:p@x.org", "x")) {
+    expect_argument_refusal(cellucid:::.validate_widget_source_url(url), "argument-web-source-url")
   }
-  expect_identical(cellucid:::.validate_widget_source_url("https://cellucid.example.org/app"), "https://cellucid.example.org/app")
+  expect_identical(cellucid:::.validate_widget_source_url("https://cellucid.example.org/app/"), "https://cellucid.example.org/app")
 })
 
 # The widget's front end, byte for byte the Python package's (its home:
@@ -280,11 +416,11 @@ test_that("in a Jupyter notebook no server is started that the kernel could neve
   folder <- suppressMessages(do.call(cellucid_prepare, args))
   withr_option <- options(jupyter.in_kernel = TRUE)
   on.exit(options(withr_option), add = TRUE)
-  expect_error(cellucid_serve(folder, port = 0L, serve_web_ui = FALSE, quiet = TRUE), "cannot run a server between cells")
-  expect_error(cellucid_view(folder, pane = "browser", quiet = TRUE), "the cell's output")
+  expect_viewer_refusal(cellucid_serve(folder, port = 0L, serve_web_ui = FALSE, quiet = TRUE), "viewer-notebook-server")
+  expect_argument_refusal(cellucid_view(folder, pane = "browser", quiet = TRUE), "argument-pane")
   expect_length(cellucid_viewers(), 0L)
   options(jupyter.in_kernel = FALSE)
-  expect_error(cellucid_view(folder, pane = "notebook", quiet = TRUE), "IRkernel session")
+  expect_viewer_refusal(cellucid_view(folder, pane = "notebook", quiet = TRUE), "viewer-not-notebook")
   expect_length(cellucid_viewers(), 0L)
 })
 

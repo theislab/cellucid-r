@@ -5,11 +5,12 @@
 \alias{cellucid_view_focus}
 \title{Select a view}
 \usage{
-cellucid_view_focus(viewer, view)
+cellucid_view_focus(viewer, view, ...)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
 \item{view}{A view: "View N" as the Compare views list numbers its rows (the live view is View 1 while it is shown, the kept views follow in the order they were kept). Text. Required.}
+\item{...}{Nothing: the action takes no other argument.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.

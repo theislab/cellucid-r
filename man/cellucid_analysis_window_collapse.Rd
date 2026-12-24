@@ -5,12 +5,13 @@
 \alias{cellucid_analysis_window_collapse}
 \title{Collapse or expand an analysis window}
 \usage{
-cellucid_analysis_window_collapse(viewer, window, collapsed)
+cellucid_analysis_window_collapse(viewer, window, collapsed, ...)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
 \item{window}{A floating analysis window, by its number (1 is the first open). A whole number (at least 1). Required.}
 \item{collapsed}{True folds it to its title bar, false unfolds it. \code{TRUE} or \code{FALSE}. Required.}
+\item{...}{Nothing: the action takes no other argument.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.

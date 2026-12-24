@@ -8,7 +8,7 @@
 # exactly as it runs a connector agent's call: as the agent, through a
 # connection of kind "local", under the person's permissions, asked in the
 # confirm card, one turn the person can Stop and undo. The page answers with
-# agent events (agent_tools, agent_result, agent_asking, agent_answered),
+# agent events (agent_tools, agent_result, agent_progress, agent_asking, agent_answered),
 # which reach the viewer's agent port below and never its hooks (cellucid_on()), viewer$last or a printed notice.
 #
 # Two ways to a viewer, one interface (a link, R/mcp.R):
@@ -58,7 +58,7 @@
 # sentences.
 
 # The version of a viewer record and of the endpoint's answers.
-.agent_record_schema <- 2L
+.agent_record_schema <- 3L
 
 # The route every viewer's endpoint is under.
 .agent_route <- "_cellucid/agent"
@@ -78,7 +78,7 @@
 .agent_list_seconds <- 60
 
 # The keys of a viewer record, exactly (cellucid-python writes the same).
-.agent_record_fields <- c("dataset", "endpoint", "host", "pid", "runtime", "schema", "started", "token", "url", "viewer")
+.agent_record_fields <- c("dataset", "endpoint", "owner", "runtime", "schema", "started", "token", "url", "viewer")
 
 # The sentences an agent reads (the shared fixture's): a call whose page went
 # before it was answered; a call the page refused to read ({reason} is the
@@ -100,21 +100,12 @@
   template
 }
 
-# This computer's name, as records carry it (cellucid-python's
-# socket.gethostname()): a home folder shared between machines holds other
-# computers' records, which a reader skips and never removes.
-.agent_this_host <- function() Sys.info()[["nodename"]]
-
 .agent_clock <- function() proc.time()[["elapsed"]]
 
 # No page shows a viewer now, or the viewer stopped: one sentence that says
-# which (cellucid-python's ViewerUnavailableError).
-.viewer_unavailable <- function(...) {
-  error <- structure(
-    class = c("cellucid_viewer_unavailable", "error", "condition"),
-    list(message = .condition_text(...), call = NULL)
-  )
-  stop(error)
+# which, by the rule `code` names (cellucid-python's ViewerUnavailableError).
+.viewer_unavailable <- function(code, ...) {
+  stop(.coded_error("cellucid_viewer_unavailable", code, ...))
 }
 
 # What an agent reads when no page shows a viewer now: open its page again
@@ -184,6 +175,7 @@
   if (is.null(listener)) return(invisible(NULL))
   switch(type,
     agent_result = .agent_hear(listener, "result", list(result = payload$result)),
+    agent_progress = .agent_hear(listener, "waiting", list(message = payload$message)),
     agent_asking = .agent_hear(listener, "asking", list(message = payload$message, detail = payload$detail)),
     agent_answered = .agent_hear(listener, "answered", list(allowed = payload$allowed))
   )
@@ -258,8 +250,8 @@
 
 .agent_port_require_open <- function(viewer) {
   port <- .agent_port(viewer)
-  if (!is.null(port$stopped)) .viewer_unavailable("The Cellucid viewer stopped (", port$stopped, ").")
-  if (!.agent_port_connected(viewer)) .viewer_unavailable(.not_open_sentence(.agent_port_describe(viewer)))
+  if (!is.null(port$stopped)) .viewer_unavailable("agent-viewer-stopped", "The Cellucid viewer stopped (", port$stopped, ").")
+  if (!.agent_port_connected(viewer)) .viewer_unavailable("agent-viewer-not-shown", .not_open_sentence(.agent_port_describe(viewer)))
   invisible(port)
 }
 
@@ -299,8 +291,9 @@
   invisible(NULL)
 }
 
-# Send one call; `listener(kind, data)` hears its events: "asking" and
-# "answered" while the person is asked (any number of times), then exactly
+# Send one call; `listener(kind, data)` hears its events: "waiting" while it
+# takes long, with what it is doing (message), "asking" and "answered" while
+# the person is asked (each any number of times), then exactly
 # one of "result" (the MCP tool result), "failed" (the page refused the
 # command: reason) or "stopped" (the viewer stopped: reason).
 .agent_port_start_call <- function(viewer, request_id, tool, args, agent, connection, listener) {
@@ -345,10 +338,10 @@
 }
 
 # The agents folder refused (not this user's alone, or named relatively):
-# one sentence that says why (cellucid-python's AgentsFolderError).
-.agents_folder_error <- function(message) {
-  error <- structure(class = c("cellucid_agents_folder", "error", "condition"), list(message = message, call = NULL))
-  stop(error)
+# one sentence that says why, by the rule `code` names (cellucid-python's
+# AgentsFolderError).
+.agents_folder_error <- function(code, message) {
+  stop(.coded_error("cellucid_agents_folder", code, message))
 }
 
 # The folder of this user's published viewers: $CELLUCID_AGENTS_DIR when set
@@ -359,7 +352,7 @@
 .agents_dir <- function() {
   override <- Sys.getenv("CELLUCID_AGENTS_DIR")
   if (nzchar(override)) {
-    if (!.is_absolute_path(override)) .agents_folder_error("CELLUCID_AGENTS_DIR must be an absolute path")
+    if (!.is_absolute_path(override)) .agents_folder_error("agent-folder-path", "CELLUCID_AGENTS_DIR must be an absolute path")
     return(override)
   }
   if (.Platform$OS.type == "windows") {
@@ -379,7 +372,7 @@
 # On Linux and macOS the agents folder must be this user's and writable by no
 # one else: a record names an endpoint and its secret, and a folder others
 # can write could hand the server a record of theirs. A home folder shared
-# between machines is fine (records name their host).
+# between machines is fine (records name their owner's computer).
 .agents_require_private <- function(folder) {
   if (.Platform$OS.type != "unix") return(invisible(folder))
   info <- file.info(folder, extra_cols = TRUE)
@@ -387,12 +380,9 @@
   # os.getuid(): a user with no name (a container's or a cluster job's uid
   # with no passwd entry) owns its folder too. R has no getuid(); its own
   # session temporary folder, which this process made, is owned by it.
-  why <- if (is.na(info$uid) || !identical(info$uid, .agent_process_uid())) {
-    "another user owns it"
-  } else if (bitwAnd(as.integer(info$mode), strtoi("022", 8L)) != 0L) {
-    "others may write in it"
-  }
-  if (!is.null(why)) .agents_folder_error(.agent_sentence(.agent_folder_unsafe, folder = folder, why = why))
+  refuse <- function(code, why) .agents_folder_error(code, .agent_sentence(.agent_folder_unsafe, folder = folder, why = why))
+  if (is.na(info$uid) || !identical(info$uid, .agent_process_uid())) refuse("agent-folder-owner", "another user owns it")
+  if (bitwAnd(as.integer(info$mode), strtoi("022", 8L)) != 0L) refuse("agent-folder-shared", "others may write in it")
   invisible(folder)
 }
 
@@ -426,8 +416,7 @@
   mask <- Sys.umask("077")
   on.exit(Sys.umask(mask), add = TRUE)
   written <- tryCatch({
-    connection <- file(temporary, "wb")
-    tryCatch(writeBin(charToRaw(enc2utf8(.js_json(record))), connection), finally = close(connection))
+    .write_file(charToRaw(enc2utf8(.js_json(record))), temporary)
     if (.Platform$OS.type == "unix" && !isTRUE(Sys.chmod(temporary, "0600", use_umask = FALSE))) .abort("chmod")
     file.rename(temporary, target)
   }, error = function(error) FALSE, warning = function(warning) FALSE)
@@ -450,7 +439,8 @@
 
 # A viewer record, or NULL for anything that is not exactly one: every field
 # of its type (the shared fixture's record.types), its endpoint on this
-# computer's loopback.
+# computer's loopback. A record of another shape or schema is not read, and
+# nothing is said of it.
 .agent_read_record <- function(path) {
   bytes <- tryCatch(readBin(path, "raw", file.size(path)), error = function(error) NULL, warning = function(warning) NULL)
   if (is.null(bytes)) return(NULL)
@@ -461,12 +451,10 @@
       !setequal(names(record), .agent_record_fields) || length(record) != length(.agent_record_fields)) {
     return(NULL)
   }
-  pid <- record[["pid"]]
   dataset <- record[["dataset"]]
   url <- record[["url"]]
   valid <- identical(record[["schema"]], .agent_record_schema) &&
-    all(vapply(c("viewer", "runtime", "host", "started", "endpoint", "token"), function(key) .is_text(record[[key]]), TRUE)) &&
-    is.numeric(pid) && length(pid) == 1L && !is.na(pid) && pid == floor(pid) &&
+    all(vapply(c("viewer", "runtime", "owner", "started", "endpoint", "token"), function(key) .is_text(record[[key]]), TRUE)) &&
     (is.null(url) || .is_text(url)) &&
     (is.null(dataset) || (is.list(dataset) && !is.null(names(dataset)) && !anyDuplicated(names(dataset)) &&
                             setequal(names(dataset), c("id", "name")) && length(dataset) == 2L &&
@@ -476,22 +464,22 @@
   record
 }
 
-# Every published viewer of this user on this computer whose process still
-# runs, newest first. Records of this computer's processes that ended are
-# removed; another computer's (a home folder shared between machines) are
-# left alone. A folder that is not this user's alone is refused (a
+# Every published viewer of this user whose process still runs on this
+# computer, in this process-id namespace, newest first. Records whose process
+# ended are removed; another computer's or container's (a home folder shared
+# between machines) are left alone, as .owner_gone() (R/output.R) judges an
+# owner. A folder that is not this user's alone is refused (a
 # cellucid_agents_folder error with the sentence).
 .agent_discover <- function() {
   folder <- .agents_dir()
   if (!dir.exists(folder)) return(list())
   .agents_require_private(folder)
   paths <- sort(list.files(folder, pattern = "\\.json$", full.names = TRUE), method = "radix")
-  host <- .agent_this_host()
   records <- list()
   for (path in paths) {
     record <- .agent_read_record(path)
-    if (is.null(record) || !identical(record[["host"]], host)) next
-    if (!isTRUE(.native_process_alive(record[["pid"]]))) {
+    if (is.null(record) || !.owner_here(record[["owner"]])) next
+    if (.owner_gone(record[["owner"]])) {
       unlink(path)
       next
     }
@@ -555,8 +543,7 @@
     published$record_path <- .agent_write_record(folder, list(
       dataset = description$dataset,
       endpoint = published$endpoint,
-      host = .agent_this_host(),
-      pid = Sys.getpid(),
+      owner = .owner_tag(),
       runtime = viewer$runtime,
       schema = .agent_record_schema,
       started = format(Sys.time(), "%Y-%m-%dT%H:%M:%OS6Z", tz = "UTC"),
@@ -755,8 +742,8 @@
 # command's declared body must be one this endpoint reads. NULL to go on.
 .agent_request_refusal <- function(req) {
   if (!is.null(.request_header(req, "Origin"))) return(.agent_answer(403L, list(error = "Browsers cannot use this endpoint.")))
-  host <- .parse_authority(.request_header(req, "Host"))
-  if (is.null(host) || !.is_loopback_host(host$host) || !.is_loopback_host(req$REMOTE_ADDR %||% "")) {
+  host <- .host_of_authority(.request_header(req, "Host"))
+  if (is.null(host) || !.is_loopback_host(host) || !.is_loopback_host(req$REMOTE_ADDR %||% "")) {
     return(.agent_answer(403L, list(error = "Only this computer can use this endpoint.")))
   }
   if (identical(req$REQUEST_METHOD, "POST")) {
@@ -893,6 +880,7 @@
     listener <- function(kind, data) {
       event <- switch(kind,
         result = list(type = "agent_result", requestId = request_id, result = data$result),
+        waiting = list(type = "agent_progress", requestId = request_id, message = data$message),
         asking = list(type = "agent_asking", requestId = request_id, message = data$message, detail = data$detail),
         answered = list(type = "agent_answered", requestId = request_id, allowed = data$allowed),
         stopped = list(type = "viewer_stopped", reason = data$reason),
@@ -973,7 +961,7 @@
 
 # The viewer of this R session a record names, or NULL.
 .agent_own_viewer <- function(record) {
-  if (!identical(as.integer(record[["pid"]]), Sys.getpid())) return(NULL)
+  if (!identical(record[["owner"]], .owner_tag())) return(NULL)
   viewer <- get0(record[["viewer"]], envir = .viewer_registry, inherits = FALSE)
   if (is.environment(viewer) && isTRUE(viewer$running)) viewer else NULL
 }
@@ -1028,15 +1016,15 @@
   link$state <- state
 
   command <- function(value) {
-    if (!is.null(state$stopped)) .viewer_unavailable("The Cellucid viewer stopped (", state$stopped, ").")
+    if (!is.null(state$stopped)) .viewer_unavailable("agent-viewer-stopped", "The Cellucid viewer stopped (", state$stopped, ").")
     answer <- tryCatch(.agent_request(record, "POST", "/command", value), error = function(error) {
-      .viewer_unavailable("The Cellucid viewer's process cannot be reached (", conditionMessage(error), ").")
+      .viewer_unavailable("agent-viewer-unreachable", "The Cellucid viewer's process cannot be reached (", conditionMessage(error), ").")
     })
     if (identical(answer$status, 202L)) return(invisible(NULL))
     reason <- .json_field(answer$payload, "error")
     if (!.is_single_text(reason)) reason <- paste0("its process answered ", answer$status)
-    if (identical(answer$status, 409L)) .viewer_unavailable(reason)
-    if (answer$status %in% c(401L, 404L)) .viewer_unavailable("The Cellucid viewer is gone (", reason, ").")
+    if (identical(answer$status, 409L)) .viewer_unavailable("agent-viewer-not-shown", reason)
+    if (answer$status %in% c(401L, 404L)) .viewer_unavailable("agent-viewer-stopped", "The Cellucid viewer is gone (", reason, ").")
     .abort(reason)
   }
 
@@ -1084,6 +1072,7 @@
     switch(kind,
       agent_result = .agent_hear(listener, "result", list(result = .json_field(event, "result"))),
       agent_failed = .agent_hear(listener, "failed", list(reason = paste(.json_field(event, "reason")))),
+      agent_progress = .agent_hear(listener, "waiting", list(message = .json_field(event, "message"))),
       agent_asking = .agent_hear(listener, "asking", list(message = .json_field(event, "message"), detail = .json_field(event, "detail"))),
       agent_answered = .agent_hear(listener, "answered", list(allowed = isTRUE(.json_field(event, "allowed"))))
     )
@@ -1092,7 +1081,7 @@
 
   failed <- function() {
     state$failures <- state$failures + 1L
-    if (!isTRUE(.native_process_alive(record[["pid"]]))) return(end("its process ended"))
+    if (.owner_gone(record[["owner"]])) return(end("its process ended"))
     # An R viewer's endpoint is its own server, which stops with the viewer:
     # its record gone, the viewer was stopped.
     path <- file.path(tryCatch(.agents_dir(), error = function(error) ""), paste0(record[["viewer"]], ".json"))

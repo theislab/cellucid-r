@@ -11,7 +11,7 @@
 #      cursor, its cell's output row beside it, then each gene sorted by row
 #      (both on every core, the genes shared among the threads), its prefix
 #      counts taken from its sorted rows. The
-#      genes a pass places hold at most a share of the machine's memory
+#      genes a pass places hold at most a share of the memory this process may use
 #      (.backed_group_values()), and the pass reads only their rows; a larger
 #      matrix takes one pass per share. (Prefix counts asked for without a
 #      placing take one pass of their own.)
@@ -36,6 +36,21 @@
   if (inherits(x, "IterableMatrix")) return("BPCells")
   if (methods::is(x, "DelayedArray") && length(dim(x)) == 2L) return("DelayedArray")
   NULL
+}
+
+# The files and stores the matrices of `modalities` are read from while they
+# are written: those a DelayedArray's seeds name (path(), which the seed of a
+# matrix on disk has). BPCells reads a folder of its own form or an HDF5
+# file, which are no Zarr store, so no output replaces them.
+.backed_sources <- function(modalities) {
+  unique(unlist(lapply(modalities, function(modality) {
+    held <- modality$gene_expression
+    matrix <- if (inherits(held, "cellucid_feature_major")) held$matrix else held
+    if (!identical(.backed_package(matrix), "DelayedArray")) return(NULL)
+    DelayedArray::seedApply(matrix, function(seed) {
+      tryCatch(as.character(DelayedArray::path(seed)), error = function(error) NULL)
+    })
+  })))
 }
 
 # Values of one block, read at a time: about 2^24 positions of the matrix
@@ -117,9 +132,9 @@
 }
 
 # A block of a DelayedArray as a dgCMatrix holding every value the backend
-# stores, NA and NaN included, so that the counting pass refuses them as it
-# refuses them in a matrix held in memory: read in one piece (read_block()),
-# as the backend's sparse form when it is sparse, then converted. Not
+# stores, NA and NaN included, which are missing values: read in one piece
+# (read_block()), as the backend's sparse form when it is sparse, then
+# converted. Not
 # DelayedArray's own coercion to a dgCMatrix: up to Bioconductor 3.18
 # (DelayedArray 0.20 to 0.28, R 4.1 to 4.3) it goes through dense blocks and
 # which(block != 0), which drops NA and NaN, so a missing value would be
@@ -135,7 +150,7 @@
         block, DelayedArray::RegularArrayGrid(shape)[[1L]], as.sparse = DelayedArray::is_sparse(block)
       )
       if (is.matrix(read)) {
-        methods::as(methods::as(methods::as(read, "dMatrix"), "generalMatrix"), "CsparseMatrix")
+        .as_dgcmatrix(read)
       } else {
         methods::as(read, "dgCMatrix")
       }
@@ -184,42 +199,44 @@
 # The counting pass (.expression_input()): each row's (gene's) stored
 # non-zero values (`count`), their smallest and largest (`low`, `high`) and
 # whether all are whole numbers (`whole`), and the extent of them all as
-# .native_extent() gives it. A value that is not finite or beyond the
-# float32 range is refused, as one in a matrix held in memory is.
-.backed_counts <- function(matrix, name) {
+# .native_extent() gives it. An infinity, or a value beyond the float32
+# range, is refused, as one in a matrix held in memory is; NA and NaN are
+# missing values, counted as stored. `totals`: each cell's sum over every gene
+# as well (`cell_totals`), in the same sweep, so the cells' totals
+# (R/total-counts.R) cost no pass of their own, as the first cells' own values
+# do not (`first_cells`, R/cell-totals.R).
+.backed_counts <- function(matrix, name, totals = FALSE) {
   .say_note(.note(
     "gene_expression", "read-in-blocks", name, "Reading ", name, " (", class(matrix)[[1L]], ") block by block, never whole."
   ))
   tally <- .native_backed_tally(nrow(matrix))
   blocks <- .backed_blocks(matrix)
-  # Each cell's sum over every gene, in the same sweep (R/total-counts.R):
-  # the cells' totals cost no pass of their own.
-  cell_totals <- numeric(ncol(matrix))
+  cell_totals <- if (totals) numeric(ncol(matrix))
+  first_cells <- vector("list", blocks$n)
   for (k in seq_len(blocks$n)) {
     block <- blocks$read(k)
     .native_backed_count(tally, block)
-    cell_totals <- .add_block_to_cell_totals(cell_totals, block)
+    if (totals) cell_totals <- .add_block_to_cell_totals(cell_totals, block)
+    first_cells[[k]] <- .block_first_cells(block, min(ncol(matrix), .totaled_cells))
   }
   counted <- .native_backed_counted(tally)
   summary <- counted[[5L]]
-  non_finite <- c(nan = summary[[2L]], missing = summary[[3L]], positive = summary[[4L]], negative = summary[[5L]])
-  if (sum(non_finite) > 0) {
-    .abort(name, " must contain only finite values. ", .describe_non_finite_counts(non_finite, summary[[1L]], name))
-  }
-  stats <- list(count = counted[[1L]], low = counted[[2L]], high = counted[[3L]], whole = counted[[4L]],
-                cell_totals = cell_totals)
-  stats$extent <- .backed_extent(stats, seq_len(nrow(matrix)), zeros = summary[[6L]] > 0)
-  if (any(stats$count > 0) && max(abs(stats$extent[1:2])) > .float32_max_magnitude) {
-    .abort(
-      name, " holds values beyond the float32 range (magnitude above ",
-      "3.4e38), which would be stored as infinities."
+  infinite <- c(nan = 0, missing = 0, positive = summary[[4L]], negative = summary[[5L]])
+  if (sum(infinite) > 0) {
+    .argument_refused(
+      "argument-not-finite", .finite_or_missing(name),
+      .describe_non_finite_counts(infinite, summary[[1L]], name, missing = TRUE)
     )
   }
+  stats <- list(count = counted[[1L]], low = counted[[2L]], high = counted[[3L]], whole = counted[[4L]],
+                cell_totals = cell_totals, first_cells = .bind_entries(first_cells))
+  stats$extent <- .backed_extent(stats, seq_len(nrow(matrix)), zeros = summary[[6L]] > 0)
+  .require_float32_range(stats$extent, name)
   stats
 }
 
-# The extent (.native_extent()'s five numbers) of the stored values of rows
-# `rows`.
+# The extent (.native_extent()'s first five numbers) of the stored values of
+# rows `rows`.
 .backed_extent <- function(stats, rows, zeros = FALSE) {
   held <- rows[stats$count[rows] > 0]
   if (length(held) == 0L) return(c(Inf, -Inf, 0, as.numeric(zeros), 1))
@@ -238,13 +255,13 @@
   new_row
 }
 
-# Values one placing pass holds: a quarter of the machine's memory
-# (.machine_memory_bytes()), so the rest stays for R, the backend's reads, the
-# compressor and the system; a scheduling choice from the machine's real
-# memory, not a limit on the matrix, which is placed in as many passes as it
+# Values one placing pass holds: a quarter of the memory this process may use
+# (.usable_memory_bytes()), so the rest stays for R, the backend's reads, the
+# compressor and the system; a scheduling choice from the memory this
+# process may use, not a limit on the matrix, which is placed in as many passes as it
 # takes.
 .backed_group_values <- function(bytes_per_value) {
-  max(1, floor(.machine_memory_bytes() / 4 / bytes_per_value))
+  max(1, floor(.usable_memory_bytes() / 4 / bytes_per_value))
 }
 
 # The output genes (0-based first and last) of each placing pass: genes
@@ -278,10 +295,11 @@
 # the pointers from the counts, and the indices and values placed. A written
 # store places a block of positions (a whole number of its chunks) when its
 # first chunk is written, and lets the previous one go; a served store lays
-# the whole matrix out into scratch files now, one pass per share of memory
-# (the module comment). Each pass reads only its genes' rows. The prefix
+# the whole matrix out into scratch files, one pass per share of memory
+# (the module comment): X now (`first`), a layer when a chunk of it is first
+# asked for. Each pass reads only its genes' rows. The prefix
 # counts of each gene sorted are kept for .backed_prefix_counts().
-.backed_arrays <- function(store, path, expression, shape, dtype) {
+.backed_arrays <- function(store, path, expression, shape, dtype, first = TRUE) {
   matrix <- expression$matrix
   genes <- .expression_gene_map(expression)
   pointers <- c(0, cumsum(expression$stats$count[genes$origin + 1L]))
@@ -298,8 +316,8 @@
     placed$prefix_counts <- matrix(NA_real_, length(genes$origin), length(levels))
   }
   # The cores the placing and sorting share: those a written store
-  # compresses on (.deflate_threads(); two under R CMD check).
-  threads <- .deflate_threads()
+  # compresses on (.usable_cores(): those the process may use).
+  threads <- .usable_cores()
   place <- function(target, first_gene, last_gene) {
     blocks <- .backed_blocks(matrix, sort(genes$origin[(first_gene:last_gene) + 1L] + 1L))
     for (k in seq_len(blocks$n)) {
@@ -320,12 +338,20 @@
     }
   ), class = "cellucid_chunked")
   if (isTRUE(store$memory)) {
-    paths <- tempfile(c("cellucid-layout-indices-", "cellucid-layout-values-"))
-    target <- .native_backed_target(pointers, 0, n_values, n_cells, index_size, dtype, paths)
-    store$backed_layouts <- c(store$backed_layouts, list(target))
-    for (group in .backed_gene_groups(pointers, group_values)) place(target, group[[1L]], group[[2L]])
-    laid_out <- function(first, end, which, cut) cut(target)
-    return(list(pointers = pointers, indices = part(1L, laid_out), values = part(2L, laid_out)))
+    laid_out <- NULL
+    lay_out <- function() {
+      paths <- tempfile(c("cellucid-layout-indices-", "cellucid-layout-values-"))
+      target <- .native_backed_target(pointers, 0, n_values, n_cells, index_size, dtype, paths)
+      store$backed_layouts <- c(store$backed_layouts, list(target))
+      for (group in .backed_gene_groups(pointers, group_values)) place(target, group[[1L]], group[[2L]])
+      laid_out <<- target
+    }
+    if (first) lay_out()
+    target_of <- function(from, end, which, cut) {
+      if (is.null(laid_out)) lay_out()
+      cut(laid_out)
+    }
+    return(list(pointers = pointers, indices = part(1L, target_of), values = part(2L, target_of)))
   }
   chunk <- .sliced_chunk_elements(store)
   block_values <- max(1, floor(group_values / chunk)) * chunk

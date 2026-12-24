@@ -7,7 +7,8 @@
 \usage{
 cellucid_compute_pca(
   viewer,
-  cells = "all",
+  ...,
+  cells = "auto",
   clip = NULL,
   if_exists = "replace",
   key_added = NULL,
@@ -16,7 +17,6 @@ cellucid_compute_pca(
   n_comps = 50,
   random_state = 0,
   scale = FALSE,
-  show = FALSE,
   theta = 100,
   use_mask = TRUE,
   values = "auto",
@@ -25,19 +25,19 @@ cellucid_compute_pca(
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
-\item{cells}{The cells it is computed on: every open cell, the cells the view in focus shows, a highlight page, or some categories of a field. The other cells get no value: a missing label, no position, no edge. Either text; or a named list. Default \code{"all"}, the viewer's own. \describe{\item{\code{categories}}{A vector or list of text (at least 1 character) (at least 1 item, each once). Required.}\item{\code{field}}{Text (at least 1 character). Required.}}}
+\item{...}{Nothing: the arguments after it are given by name.}
+\item{cells}{The cells it is computed on: every open cell, the cells the view in focus shows, a highlight page, or some categories of a field. What is hidden is not computed: while the view hides cells, Automatic takes the cells shown, and a page or categories the cells shown of them; All open cells takes the hidden ones too. The line above Run says how many cells that is, and the step names the choice it took. The other cells get no value: a missing label, no position, no edge. Either text; or a named list. Default \code{"auto"}, the viewer's own. \describe{\item{\code{among}}{One of \code{"all"}, \code{"visible"}. Optional.}\item{\code{categories}}{A vector or list of text (at least 1 character) (at least 1 item, each once). Required.}\item{\code{field}}{Text (at least 1 character). Required.}}}
 \item{clip}{The largest magnitude a Pearson residual keeps. Left blank, the square root of the number of cells, as scanpy clips them. A number or \code{NULL} (at least 0). Default \code{NULL}, the viewer's own.}
-\item{if_exists}{What happens when an earlier computed result has the name. Replace it: the earlier one leaves with this step, and Undo brings it back. Keep both: this one gets the next free number (leiden_2). One of \code{"replace"}, \code{"keep"}. Default \code{"replace"}, the viewer's own.}
-\item{key_added}{The name the result is written under. For a method scanpy names with key_added (neighbors, Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics, QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the file stores is never replaced: the usual name then gets a number, every key of the result together (leiden_2, total_counts_2), and a name you typed is refused with one that is free. Text or \code{NULL} (at least 1 character). Default \code{NULL}, the viewer's own.}
+\item{if_exists}{What happens when an earlier result of the same method has the name. Replace it: the earlier one leaves with this step, and Undo brings it back. Keep both: this one gets the next free number (leiden_2). One of \code{"replace"}, \code{"keep"}. Default \code{"replace"}, the viewer's own.}
+\item{key_added}{The name the result is written under. For a method scanpy names with key_added (neighbors, Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics, QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the file stores is never replaced: the usual name then gets a number, every key of the result together (leiden_2, total_counts_2), and a name you typed is refused with one that is free. Nor is one a result of another method has: this result then gets the number, and says so. Text or \code{NULL} (at least 1 character). Default \code{NULL}, the viewer's own.}
 \item{mask_var}{A boolean var column of the matrix's gene axis (null: the newest computed gene selection, else the data mapping's highly variable genes). Text or \code{NULL} (at least 1 character). Default \code{NULL}, the viewer's own.}
 \item{matrix}{X, raw or layer:<name> (null: the counts, else the mapped matrix). Text or \code{NULL}. Default \code{NULL}, the viewer's own.}
 \item{n_comps}{How many principal components to compute. They are capped at one fewer than the cells and than the genes the selection marks, where scanpy would refuse; the result says how many it holds. A whole number (at least 1). Default \code{50}, the viewer's own.}
 \item{random_state}{The seed of its random draws. The same seed gives the same result in every browser and on any number of cores; another seed gives another result of the same kind. A whole number (at least 0, at most 4294967295). Default \code{0}, the viewer's own.}
 \item{scale}{Divide each gene by its standard deviation, so every gene weighs the same whatever its spread. Off by default, as Single-cell Best Practices advises: scaling lifts genes that only vary by noise. A gene that never varies is left as it is. \code{TRUE} or \code{FALSE}. Default \code{FALSE}, the viewer's own.}
-\item{show}{Show the result in the view in focus once it is computed: color by the new field (a result's first, where it writes several), show the new embedding, draw the new graph. If you do something else in the view meanwhile, the result is added without being shown, and its notification and its row in Computed offer Show. Without it the result is added to the dataset and nothing shown changes. \code{TRUE} or \code{FALSE}. Default \code{FALSE}, the viewer's own.}
 \item{theta}{The overdispersion of the negative binomial the Pearson residuals are of: larger is closer to a Poisson. 100 is scanpy's and Lause et al.'s choice. A number (at least 0). Default \code{100}, the viewer's own.}
 \item{use_mask}{Compute the components of the genes a gene selection marks (highly variable genes), as Single-cell Best Practices advises. Off, every gene of the matrix is used, which is slower and lets genes that only add noise in. \code{TRUE} or \code{FALSE}. Default \code{TRUE}, the viewer's own.}
-\item{values}{What the components are computed from. Automatic: on counts, each cell normalised to the Expression values target and log1p taken (log-normalised), as the values shown are; on a matrix that holds no counts, the values as stored. Pearson residuals model the counts instead of normalising them. One of \code{"auto"}, \code{"log1p"}, \code{"pearson_residuals"}, \code{"stored"}. Default \code{"auto"}, the viewer's own.}
+\item{values}{What the components are computed from. Automatic: on counts, each cell normalized to the Expression values target and log1p taken (log-normalized), whatever is shown, and the counts of proteins as their CLR; on a matrix that holds no counts, the values as stored. Pearson residuals model the counts instead of normalizing them. One of \code{"auto"}, \code{"log1p"}, \code{"pearson_residuals"}, \code{"stored"}. Default \code{"auto"}, the viewer's own.}
 \item{zero_center}{Take each gene's mean out before the components are computed, as principal components are defined. Off, the components are of the values as they are (scanpy's truncated SVD), which keeps the first component close to the mean. \code{TRUE} or \code{FALSE}. Default \code{TRUE}, the viewer's own.}
 }
 \value{
@@ -45,7 +45,7 @@ A \code{cellucid_action_request}, at once and invisibly: the action is sent now,
 \code{\link{cellucid_action_result}(request)} returns its outcome (what it did, as names, counts and ids), or \code{NULL} when it had nothing to report; \code{request$step} is the history step it made.
 }
 \description{
-Principal components of the selected genes' log-normalised values (sc.pp.pca): obsm X_pca, varm PCs, uns pca. Computes gene selection first when there is no gene selection.
+Principal components of the selected genes' log-normalized values (sc.pp.pca): obsm X_pca, varm PCs, uns pca. Computes gene selection first when there is no gene selection.
 }
 \details{
 The viewer's action \code{compute.pca} (Compute). It changes the viewer's state: one step of the viewer's history, labeled as R's, undone like any other. The state it can change: \code{computed}, \code{mapping}, \code{views}, \code{active-field}, \code{filters}, \code{colors}, \code{highlights}, \code{camera}.

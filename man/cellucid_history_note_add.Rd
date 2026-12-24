@@ -5,12 +5,13 @@
 \alias{cellucid_history_note_add}
 \title{Add a note}
 \usage{
-cellucid_history_note_add(viewer, target, text, from_reply = FALSE)
+cellucid_history_note_add(viewer, target, text, ..., from_reply = FALSE)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
-\item{target}{What the note is on: a step, a branch, a group, a turn, or a tracker itself. Either a named list; or a named list; or a named list; or a named list; or a named list. Required. \describe{\item{\code{step}}{A step, by its id (history_get lists the steps). Text. Required.}\item{\code{tracker}}{A tracker by its name or its id (history_summary lists them); the tracker in use when left out. Text (at least 1 character). Required.}\item{\code{branch}}{A branch by its name or its id (history_summary lists them). Text (at least 1 character). Required.}\item{\code{group}}{A group by its name or its id (history_summary lists them). Text (at least 1 character). Required.}\item{\code{turn}}{A turn, by its id: each change an agent makes names its turn in its result (step.turn); history_summary lists them all. Text (at least 1 character). Required.}}}
+\item{target}{What the note is on: a step, a branch, a group, a turn, or a history itself. A named list. Required. Either \code{step}, or \code{branch}, or \code{group}, or \code{turn}, or \code{history}. \describe{\item{\code{history}}{A history by its name or its id (history_summary lists them); the history in use when left out. Text (at least 1 character).}\item{\code{step}}{A step, by its id (history_get lists the steps). Text.}\item{\code{branch}}{A branch by its name or its id (history_summary lists them). Text (at least 1 character).}\item{\code{group}}{A group by its name or its id (history_summary lists them). Text (at least 1 character).}\item{\code{turn}}{A turn, by its id: each change an agent makes names its turn in its result (step.turn); history_summary lists them all. Text (at least 1 character).}}}
 \item{text}{Markdown: emphasis, inline code and http(s) links; shown without HTML. Text (at least 1 character). Required.}
+\item{...}{Nothing: the arguments after it are given by name.}
 \item{from_reply}{Taken from the agent's final reply (the turn summary written for an agent that wrote none). \code{TRUE} or \code{FALSE}. Default \code{FALSE}, the viewer's own.}
 }
 \value{
@@ -18,7 +19,7 @@ A \code{cellucid_action_request}, at once and invisibly: the action is sent now,
 \code{\link{cellucid_action_result}(request)} returns its outcome: a list of \code{journal}, \code{note}.
 }
 \description{
-Write a note on a step, a branch, a turn or a tracker. End each turn that changed something with a one-line summary note on the turn.
+Write a note on a step, a branch, a turn or a history. End each turn that changed something with a one-line summary note on the turn.
 }
 \details{
 The viewer's action \code{history.note.add} (History). It moves the viewer's history, as the person's Undo, Redo or a click on a step does: it makes no step of the history.

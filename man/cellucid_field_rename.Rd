@@ -5,19 +5,20 @@
 \alias{cellucid_field_rename}
 \title{Rename a field}
 \usage{
-cellucid_field_rename(viewer, field, name)
+cellucid_field_rename(viewer, field, name, ...)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
-\item{field}{A field by name: source "obs" for a column of the cells, "var" for a gene; key is the name as shown. A named list. Required. \describe{\item{\code{key}}{The field or gene name as the app shows it; a column of an obsm element is X_pca[0] (from 0) or <table>[<column>]. Text (at least 1 character). Required.}\item{\code{source}}{"obs" for a column of the cells, "var" for a gene. One of \code{"obs"}, \code{"var"}. Required.}}}
+\item{field}{A field by name: source "obs" for a column of the cells, "var" for a gene; key is the name as shown. The name of a column of the cells or a named list. Required. \describe{\item{\code{key}}{The field or gene name as the app shows it; a column of an obsm element is X_pca[0] (from 0) or <table>[<column>]; a feature of a modality not mapped is <modality>:<feature> ("var"). Text (at least 1 character). Required.}\item{\code{source}}{"obs" for a column of the cells, "var" for a gene. One of \code{"obs"}, \code{"var"}. Required.}}}
 \item{name}{A field name: not empty, unique among the fields shown. Text (at least 1 character). Required.}
+\item{...}{Nothing: the action takes no other argument.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
 \code{\link{cellucid_action_result}(request)} returns its outcome (what it did, as names, counts and ids), or \code{NULL} when it had nothing to report; \code{request$step} is the history step it made.
 }
 \description{
-Give a column of the cells or a gene another name; its original name stays known, and renaming it back to that name restores it.
+Give a column of the cells, a gene or a gene program (X_cnmf[Program 3]; name: what it is) another name; its original name stays known, and renaming it back to that name restores it.
 }
 \details{
 The viewer's action \code{field.rename} (Fields). It changes the viewer's state: one step of the viewer's history, labeled as R's, undone like any other. The state it can change: \code{field-overlays}, \code{active-field}, \code{filters}, \code{colors}, \code{highlights}, \code{views}.

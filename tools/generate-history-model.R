@@ -3,7 +3,7 @@
 # for byte the file cellucid-python and the web app hold (its home is the web
 # repository's tests/fixtures/history-model.schema.json, which
 # tests/testthat/test-history-model.R compares it with): every record a
-# history, a saved state and a session file hold -- trackers, branches, steps,
+# history, a saved state and a session file hold -- histories, branches, steps,
 # notes, turns, the journal, the apply plan and its report -- with each
 # field's key, its name in R (snake case: headId is head_id; Python's names,
 # but `from`, which R allows), its type and whether it may be left out; the
@@ -36,7 +36,7 @@ history_enums <- list(
   STEP_STATUSES = c("Step", "status"),
   STEP_KINDS = c("Step", "kind"),
   SQUASH_CAUSES = c("Squash", "cause"),
-  TRACKER_START_KINDS = c("Start", "kind"),
+  HISTORY_START_KINDS = c("Start", "kind"),
   REPLAY_OUTCOMES = c("ReplayEntry", "outcome"),
   SHARE_CONTENTS = c("Scope", "content"),
   SHARE_RESULTS = c("Scope", "results"),
@@ -136,7 +136,7 @@ render_history_model <- function(root = ".") {
     paste0(".history_method_domains <- ", r_literal(unlist(schema$`x-methodDomains`))),
     paste0(".history_read_inputs <- ", r_literal(unlist(schema$`x-readInputs`))),
     paste0(".history_journal_ops <- ", r_literal(unlist(schema$`x-journalOps`))),
-    paste0(".history_tracker_patch_fields <- ", r_literal(unlist(schema$`x-trackerPatchFields`))),
+    paste0(".history_patch_fields <- ", r_literal(unlist(schema$`x-historyPatchFields`))),
     "# The model's enumerations.",
     paste0(".history_enums <- ", r_literal(enums)),
     "# The records read as maps of domain ids ({domain: value hash}), not as records of fields.",

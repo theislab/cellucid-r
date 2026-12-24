@@ -5,13 +5,15 @@
 \alias{cellucid_history_group_create}
 \title{Group steps}
 \usage{
-cellucid_history_group_create(viewer, from, to, name)
+cellucid_history_group_create(viewer, from, to, name, ..., as_one = FALSE)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
 \item{from}{Its first step. Text. Required.}
 \item{to}{Its last step. Text. Required.}
 \item{name}{A name, unique among its kind (compared without case and extra spaces); no length limit. Text (at least 1 character). Required.}
+\item{...}{Nothing: the arguments after it are given by name.}
+\item{as_one}{Undo and redo take its steps together. \code{TRUE} or \code{FALSE}. Default \code{FALSE}, the viewer's own.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.

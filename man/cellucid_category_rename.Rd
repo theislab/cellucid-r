@@ -5,20 +5,21 @@
 \alias{cellucid_category_rename}
 \title{Rename a category}
 \usage{
-cellucid_category_rename(viewer, field, category, name)
+cellucid_category_rename(viewer, field, category, name, ...)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
-\item{field}{A categorical column of the cells by name (source "obs"). A named list. Required. \describe{\item{\code{key}}{The column name as the app shows it. Text (at least 1 character). Required.}\item{\code{source}}{Exactly \code{"obs"}. Required.}}}
+\item{field}{A categorical column of the cells by name (source "obs"). The name of a column of the cells or a named list. Required. \describe{\item{\code{key}}{The column name as the app shows it. Text (at least 1 character). Required.}\item{\code{source}}{Exactly \code{"obs"}. Required.}}}
 \item{category}{A category label as the legend shows it. Text (at least 1 character). Required.}
 \item{name}{The new label, unique in the column. Text (at least 1 character). Required.}
+\item{...}{Nothing: the action takes no other argument.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
 \code{\link{cellucid_action_result}(request)} returns its outcome (what it did, as names, counts and ids), or \code{NULL} when it had nothing to report; \code{request$step} is the history step it made.
 }
 \description{
-Give one category of a categorical column another label; its original label stays known.
+Give one category of a categorical column another label; its original label stays known. To name several, as clusters by cell type: field_group, in one step.
 }
 \details{
 The viewer's action \code{category.rename} (Fields). It changes the viewer's state: one step of the viewer's history, labeled as R's, undone like any other. The state it can change: \code{field-overlays}, \code{filters}, \code{colors}, \code{highlights}, \code{views}.

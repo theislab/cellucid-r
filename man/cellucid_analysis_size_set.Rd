@@ -5,19 +5,20 @@
 \alias{cellucid_analysis_size_set}
 \title{Size an analysis's expanded view}
 \usage{
-cellucid_analysis_size_set(viewer, analysis, expanded)
+cellucid_analysis_size_set(viewer, analysis, expanded, ...)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
-\item{analysis}{The analysis: markers (marker genes), differential (differential expression), dotplot, signature (gene signature), composition, quick, detailed, correlation. One of \code{"markers"}, \code{"differential"}, \code{"dotplot"}, \code{"signature"}, \code{"composition"}, \code{"quick"}, \code{"detailed"}, \code{"correlation"}. Required.}
-\item{expanded}{The expanded view's box and its splits, in CSS pixels. A named list. Required. \describe{\item{\code{footerHeight}}{The statistics row. A number (more than 0). Required.}\item{\code{height}}{A number (more than 0). Required.}\item{\code{optionsWidth}}{The options column. A number (more than 0). Required.}\item{\code{statsWidth}}{The statistics column. A number (more than 0). Required.}\item{\code{width}}{A number (more than 0). Required.}}}
+\item{analysis}{The analysis: markers (marker genes), differential (differential expression), enrichment, compare (compare results), dotplot (dot plot), signature (gene signature), samples, composition, clones, communication, genome-heatmap (genome heatmap), quick, detailed, correlation. One of \code{"markers"}, \code{"differential"}, \code{"enrichment"}, \code{"compare"}, \code{"dotplot"}, \code{"signature"}, \code{"samples"}, \code{"composition"}, \code{"clones"}, \code{"communication"}, \code{"genome-heatmap"}, \code{"quick"}, \code{"detailed"}, \code{"correlation"}. Required.}
+\item{expanded}{The expanded view's box and its splits, in CSS pixels. A wide view has the statistics in a column beside the plot, another under it. A named list. Required. \describe{\item{\code{columnWidth}}{The statistics beside the plot. A number (more than 0). Optional.}\item{\code{footerHeight}}{The statistics under the plot. A number (more than 0). Optional.}\item{\code{height}}{A number (more than 0). Optional.}\item{\code{optionsWidth}}{The options column. A number (more than 0). Optional.}\item{\code{statsHeight}}{The summary among them. A number (more than 0). Optional.}\item{\code{statsWidth}}{The summary among them. A number (more than 0). Optional.}\item{\code{width}}{A number (more than 0). Optional.}}}
+\item{...}{Nothing: the action takes no other argument.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
 \code{\link{cellucid_action_result}(request)} returns its outcome (what it did, as names, counts and ids), or \code{NULL} when it had nothing to report; \code{request$step} is the history step it made.
 }
 \description{
-The size and splits an analysis's expanded view opens at, remembered per analysis; a person sets them by resizing it.
+The size and splits an analysis's expanded view opens at, remembered per analysis; a person sets them by resizing it. What is left out is the view's own: the room of the window, shared by the plot and the statistics.
 }
 \details{
 The viewer's action \code{analysis.size.set} (Analysis). It changes the viewer's layout: one step of the viewer's history, labeled as R's, undone like any other. The state it can change: \code{layout}.
@@ -31,8 +32,8 @@ if (interactive() && requireNamespace("SeuratObject", quietly = TRUE)) {
   data("pbmc_small", package = "SeuratObject")
   viewer <- cellucid_view(SeuratObject::UpdateSeuratObject(pbmc_small))
   request <- cellucid_analysis_size_set(viewer, analysis = "markers",
-      expanded = list(footerHeight = 180, height = 600,
-          optionsWidth = 260, statsWidth = 320, width = 900))
+      expanded = list(height = 600, optionsWidth = 260,
+          width = 900))
   print(request)
   # cellucid_action_result(request) waits for its outcome.
   cellucid_stop(viewer)

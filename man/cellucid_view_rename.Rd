@@ -5,12 +5,13 @@
 \alias{cellucid_view_rename}
 \title{Name a view}
 \usage{
-cellucid_view_rename(viewer, view, name)
+cellucid_view_rename(viewer, view, name, ...)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
 \item{view}{A view: "View N" as the Compare views list numbers its rows (the live view is View 1 while it is shown, the kept views follow in the order they were kept). Text. Required.}
-\item{name}{The new name, or null for none. Either text (at least 1 character) (A name for the view, one line of text ("Early", "Day 7, treated"): its row and its pane show it beside its number ("2 \ifelse{latex}{<U+00B7>}{·} Early"), a figure's panel after its letter ("B. Early": the figure letters its panels A, B, \ldots in order, so a name needs no letter of its own). Not "View N"); or \code{NULL} (No name: the view is known by its number alone). Required.}
+\item{name}{The new name, or null for none. Either text (at least 1 character) (A name for the view, one line of text ("Early", "Day 7, treated"): its row and its pane show it beside its number ("2 \ifelse{latex}{\eqn{\cdot}}{·} Early"), a figure's panel after its letter ("B. Early": the figure letters its panels A, B, \ldots in order, so a name needs no letter of its own). Not "View N"); or \code{NULL} (No name: the view is known by its number alone). Required.}
+\item{...}{Nothing: the action takes no other argument.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.

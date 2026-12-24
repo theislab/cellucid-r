@@ -5,15 +5,16 @@
 \alias{cellucid_analysis_markers_get}
 \title{Read marker genes options}
 \usage{
-cellucid_analysis_markers_get(viewer, in_ = "panel")
+cellucid_analysis_markers_get(viewer, ..., in_ = "panel")
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
+\item{...}{Nothing: the arguments after it are given by name.}
 \item{in_}{Either exactly \code{"panel"} (The Analysis panel); or a whole number (at least 1) (A floating analysis window, by its number (1 is the first open)). Default \code{"panel"}, the viewer's own. Sent as the parameter \code{in}.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
-\code{\link{cellucid_action_result}(request)} returns what it read: a list of \code{analysis}, \code{computed_on} (What the result was computed on), \code{has_result}, \code{in}, \code{options}, \code{pages}, \code{running}, \code{stale} (The result no longer matches its inputs (the reasons say what changed)), \code{stale_reasons}. Cells in it are original positions (0-based rows of the dataset's obs).
+\code{\link{cellucid_action_result}(request)} returns what it read: a list of \code{analysis}, \code{cells_taken} (How many cells a run would take now, of the open ones ("10,084 of 11,769 cells"); null when it takes every one and the view hides none), \code{computed_on} (What the result was computed on), \code{has_result}, \code{in}, \code{not_read} (The options a run does not read as the others stand (the form hides them): their values say nothing of a result), \code{options}, \code{other_cells} (Of a result of the cells the view showed, where it shows others now: how many each is. It is not stale; running it again (Quick and Detailed: analysis.redraw) takes the cells shown now), \code{pages}, \code{plot} (How the result's plot is drawn, and can be (\code{analysis.view.set}'s plot): each option, its value, and its choices or its range. Empty without a result), \code{running}, \code{stale} (The result no longer matches its inputs (the reasons say what changed)), \code{stale_reasons}. Cells in it are original positions (0-based rows of the dataset's obs).
 }
 \description{
 The marker genes analysis's options, pages and result state.

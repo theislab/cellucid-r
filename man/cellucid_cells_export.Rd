@@ -5,22 +5,24 @@
 \alias{cellucid_cells_export}
 \title{Export the highlighted cells}
 \usage{
-cellucid_cells_export(viewer, format = "csv", page)
+cellucid_cells_export(viewer, ..., format, page, save_to = NULL)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
-\item{format}{csv: the obs-column CSV; h5ad: an AnnData file of the highlighted cells. One of \code{"csv"}, \code{"h5ad"}. Default \code{"csv"}, the viewer's own.}
+\item{...}{Nothing: the arguments after it are given by name.}
+\item{format}{csv: the obs-column CSV; h5ad: an AnnData file of the highlighted cells. One of \code{"csv"}, \code{"h5ad"}. Default the ending of \code{save_to}, else \code{"csv"}.}
 \item{page}{The highlight page; the page shown when left out. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
+\item{save_to}{Where to write the file on this computer: the path of a file (a file there is replaced, its folders are made, and its ending chooses the \code{format}), or of a folder, for the file under its own name, numbered where that is taken. The outcome's \code{saved} is then its path. Left out, the browser downloads the file.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
 \code{\link{cellucid_action_result}(request)} returns its outcome: a list of \code{bytes}, \code{cells} (Cells highlighted on it), \code{file} (The file written), \code{format}, \code{page} (The highlight page exported), \code{renamed} (Names an .h5ad cannot hold as they are, written under other names).
 }
 \description{
-Write the highlighted cells of a highlight page as a file, as the Highlights list's export buttons do: an obs-column CSV (every open cell, a true/false column per highlight, which cellucid.pull() in Python and cellucid_pull() in R read back) or an .h5ad subset of the highlighted cells with their expression rows. The .h5ad reads the cells' expression first; its time and bytes are estimated from this connection before it starts.
+Write the highlighted cells of a highlight page as a file: an obs-column CSV (every open cell, a true/false column per highlight, which cellucid.pull() in Python and cellucid_pull() in R read back) or an .h5ad of the highlighted cells alone with their expression rows (a copy of the data without some cells: highlight the ones to keep; the file open is never changed). The .h5ad reads the cells' expression first; its time and bytes are estimated from this connection before it starts.
 }
 \details{
-The viewer's action \code{cells.export} (Exports). It acts outside the viewer's state and history (a file the person receives in the browser, a publication, or what the browser keeps for later visits), which Undo does not take back: it makes no step of the history.
+The viewer's action \code{cells.export} (Exports). It acts outside the viewer's state and history, which Undo does not take back: it makes no step of the history.
 
 When an agent (Claude, ChatGPT) runs it, the viewer asks the person first (writes-file); from R it is not asked.
 }

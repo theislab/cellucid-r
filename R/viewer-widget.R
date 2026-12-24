@@ -89,7 +89,7 @@
 .kernel_comms <- function() {
   for (package in c("IRkernel", "IRdisplay")) {
     if (!requireNamespace(package, quietly = TRUE)) {
-      .abort("Showing the viewer in a Jupyter notebook needs the ", package, " package: install.packages(\"", package, "\").")
+      .argument_refused("argument-package-missing", "Showing the viewer in a Jupyter notebook needs the ", package, " package: install.packages(\"", package, "\").")
     }
   }
   manager <- IRkernel::comm_manager()
@@ -162,14 +162,16 @@
 }
 
 # The address the browser loads the app from: an exact http(s) origin and
-# optional path, without a query, fragment, credentials or trailing slash.
+# optional path, without a query, fragment, credentials or a slash at its end (taken off).
 .validate_widget_source_url <- function(value) {
+  if (is.character(value)) value <- sub("/+$", "", value)
   ok <- is.character(value) && length(value) == 1L && !is.na(value) &&
-    grepl("^https?://[^/?#@[:space:]]+(/[^?#[:space:]]*)?$", value) && !endsWith(value, "/")
+    grepl("^https?://[^/?#@[:space:]]+(/[^?#[:space:]]*)?$", value)
   if (!ok) {
-    .abort(
+    .argument_refused(
+      "argument-web-source-url",
       "In a Jupyter notebook the browser loads the viewer from web_source_url, which must be an ",
-      "exact http(s) address without a query, fragment, credentials or trailing slash, such as ",
+      "exact http(s) address without a query, fragment or credentials, such as ",
       "\"https://www.cellucid.com\"."
     )
   }
@@ -177,7 +179,7 @@
 }
 
 # Show `viewer` in the cell's output, and route the widget's messages to it.
-.widget_show <- function(viewer, web_source_url, height = 600L, comms = .kernel_comms()) {
+.widget_show <- function(viewer, web_source_url, height, comms = .kernel_comms()) {
   web_source_url <- .validate_widget_source_url(web_source_url)
   layout_id <- .random_hex(16L)
   model_id <- .random_hex(16L)
@@ -190,6 +192,10 @@
   # A custom message whose content is JSON already written.
   widget$send_json <- function(content, buffers = list()) {
     comms$send(model_id, structure(paste0("{\"method\":\"custom\",\"content\":", content, "}"), class = "json"), buffers)
+  }
+  # Lines for the outputs whose page is connected, shown under the viewer.
+  widget$show_printed <- function(text) {
+    for (view in unique(sub("/[^/]*$", "", names(widget$sockets)))) widget$send(list(t = "printed", v = view, text = text))
   }
   viewer$widget <- widget
   state <- list(
@@ -205,7 +211,7 @@
     `_view_name` = "AnyView",
     `_binary` = "base64",
     `_fetch_messages` = .widget_fetch_messages,
-    height = as.integer(height),
+    height = height,
     web_source_url = web_source_url,
     layout = paste0("IPY_MODEL_", layout_id)
   )
@@ -216,7 +222,7 @@
   ), buffer_paths = list()), function(data) invisible(NULL))
   comms$open(model_id, list(state = state, buffer_paths = list()), function(data) {
     tryCatch(.widget_receive(viewer, state, comms, data), error = function(error) {
-      .warn("The Cellucid widget could not handle a message: ", conditionMessage(error))
+      .say_unhandled(viewer, .condition_text("The Cellucid widget could not handle a message: ", conditionMessage(error)))
     })
   })
   comms$display(list(
@@ -224,6 +230,34 @@
     `text/plain` = paste0("Cellucid viewer of ", viewer$dataset_name, " (a notebook widget)")
   ), .widget_display_metadata())
   invisible(viewer)
+}
+
+# Run `handlers()`, the viewer's handlers of one event. In a notebook they run
+# between cells, where no cell shows what they print, say with message() or
+# warn: the viewer's own output shows it, under the viewer. A viewer in a
+# browser tab is heard inside a call, whose console shows it.
+.show_printed <- function(viewer, handlers) {
+  if (is.null(viewer$widget)) return(handlers())
+  lines <- textConnection(NULL, "w", local = TRUE)
+  sink(lines)
+  on.exit({
+    if (isIncomplete(lines)) cat("\n")
+    sink()
+    text <- textConnectionValue(lines)
+    close(lines)
+    if (length(text) > 0L) viewer$widget$show_printed(paste0(text, "\n", collapse = ""))
+  })
+  withCallingHandlers(
+    handlers(),
+    message = function(said) {
+      cat(conditionMessage(said))
+      invokeRestart("muffleMessage")
+    },
+    warning = function(said) {
+      cat("Warning: ", conditionMessage(said), "\n", sep = "")
+      invokeRestart("muffleWarning")
+    }
+  )
 }
 
 # One message of the widget's front end (a comm_msg's data).
@@ -299,7 +333,7 @@
   ws$onMessage <- function(handler) ws$message_handler <- handler
   ws$onClose <- function(handler) ws$close_handler <- handler
   ws$send <- function(frame) {
-    if (ws$closed) .abort("The viewer's channel is closed.")
+    if (ws$closed) .viewer_refused("viewer-stopped", "The viewer's channel is closed.")
     if (is.raw(frame)) {
       widget$send(list(t = "binary", v = view, s = socket_id), list(frame))
     } else {
@@ -404,7 +438,7 @@
 
 # The routes' answer to one request, its body as the HTTP server holds it.
 .widget_response <- function(viewer, request) {
-  if (!isTRUE(viewer$running)) return(.text_response(410L, "The viewer was stopped"))
+  if (!isTRUE(viewer$running)) return(.text_response(410L, "The viewer was stopped", "viewer-stopped"))
   method <- request$method
   path <- request$path
   range <- request$range
@@ -418,8 +452,5 @@
     QUERY_STRING = if (length(parts) > 1L) parts[[2L]] else "",
     HTTP_RANGE = if (is.character(range) && length(range) == 1L && !is.na(range)) range
   )
-  tryCatch(.route(viewer, req), error = function(error) {
-    .inform("Cellucid viewer: a request for ", req$PATH_INFO, " failed: ", conditionMessage(error))
-    .text_response(500L, "Internal server error")
-  })
+  tryCatch(.route(viewer, req), error = function(error) .failed_response(error, req$PATH_INFO))
 }

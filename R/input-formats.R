@@ -7,7 +7,8 @@
 #
 # cellucid_view(path) and cellucid_serve(path) classify a file or folder with
 # it, as the web app and Python's cellucid serve do: a folder by its markers
-# (a Zarr store's root metadata; MuData by its root encoding), a file by the
+# (a Zarr store's root metadata; MuData by its root encoding; else the files
+# that make it a Cell Ranger outs/, a Xenium or a MatrixMarket folder), a file by the
 # signature in its first bytes (HDF5, ZIP), and by its name where the
 # signature leaves the format open. The server reports the format id as the
 # store's `kind`, and the browser reads the bytes and checks the content.
@@ -92,7 +93,7 @@
 # openableNamesText({layouts: ['file', 'zip']}) (data/input-formats.js) and
 # cellucid-python's openable_files_text(): one phrase per format and layout by
 # its usual name endings (each that stands alone, shortest first, joined by
-# "/": .rda/.rdata; .rds, never the compressed copy's .rds.gz; .zip left out
+# "/": .rda/.robj/.rdata; .rds, never the compressed copy's .rds.gz; .zip left out
 # beside .zarr.zip, which ends with it), a format recognized only to be
 # refused (h5Seurat) left out.
 .openable_files_text <- function() {
@@ -120,14 +121,74 @@
   paste0(paste(phrases[-length(phrases)], collapse = ", "), " or ", phrases[[length(phrases)]])
 }
 
+# The format of a folder from the paths of its files, or NULL. `paths` start
+# with the folder's own name (`outs/analysis/...`). By the web app's rule
+# (folderFormatOfPaths in input-formats.js; cellucid-python's
+# folder_format_of_paths()): a folder named as a format names one
+# (`atlas.zarr`) is that format; else the first format, in registry order,
+# with a marker file anywhere in it, or a file whose name matches one of its
+# patterns, compared without case.
+.folder_format_of_paths <- function(paths) {
+  parts <- strsplit(gsub("\\", "/", paths, fixed = TRUE), "/", fixed = TRUE)
+  for (folder in unlist(lapply(parts, utils::head, -1L))) {
+    named <- .format_of_name(folder, "folder")
+    if (!is.null(named)) return(named$id)
+  }
+  registry <- .input_formats()
+  leaves <- unique(vapply(parts, function(path) path[[length(path)]], character(1L)))
+  for (entry in registry$formats) {
+    if (any(unlist(registry$folderMarkers[[entry$id]]) %in% leaves)) return(entry$id)
+    for (pattern in unlist(registry$folderMarkerPatterns[[entry$id]])) {
+      if (any(grepl(pattern, leaves, ignore.case = TRUE, perl = TRUE))) return(entry$id)
+    }
+  }
+  NULL
+}
+
+# Every file below `root`, relative to it, sorted; hidden entries are left
+# out, and a linked folder is not entered (cellucid-python's _folder_files()).
+.folder_files <- function(root) {
+  below <- function(folder, prefix) {
+    names <- enc2utf8(list.files(folder))
+    paths <- file.path(folder, names)
+    is_folder <- dir.exists(paths)
+    entered <- which(is_folder & !nzchar(Sys.readlink(paths)))
+    c(
+      paste0(prefix, names[!is_folder & file.exists(paths)], recycle0 = TRUE),
+      unlist(lapply(entered, function(index) below(paths[[index]], paste0(prefix, names[[index]], "/"))))
+    )
+  }
+  sort(below(root, ""), method = "radix")
+}
+
+# Where a file is, its links followed.
+.resolved_file <- function(path) normalizePath(path, winslash = "/", mustWork = TRUE)
+
+# The folder formats by their labels: "an AnnData Zarr, ... or a MatrixMarket folder".
+.folders_named <- function() {
+  labels <- unlist(lapply(.input_formats()$formats, function(entry) if ("folder" %in% names(entry$names)) entry$label))
+  labels <- paste(ifelse(substring(labels, 1L, 1L) %in% c("A", "E", "I", "O", "U"), "an", "a"), labels)
+  paste0(paste(labels[-length(labels)], collapse = ", "), " or ", labels[[length(labels)]])
+}
+
 # One path as the server serves it: list(path, kind, layout, zarr_format,
-# ending). Files of every registered format are served as bytes; folders are
-# served key by key when they are Zarr stores (AnnData or MuData).
+# ending, files). Files of every registered format are served as bytes, and a
+# folder key by key: a Zarr store (AnnData, MuData or SpatialData), or a folder of files,
+# whose names are `files` (a browser cannot list a folder).
 .classify_path <- function(path) {
   resolved <- normalizePath(path.expand(path), winslash = "/", mustWork = FALSE)
-  if (!file.exists(resolved)) .abort("Nothing exists at ", resolved, ".")
+  if (!file.exists(resolved)) {
+    if (grepl("^(https?|s3|gs)://", path, ignore.case = TRUE)) {
+      .argument_refused(
+        "argument-file-missing",
+        path, " is an address, and a file or folder of this computer is opened here. Download it first, ",
+        "or open it in the web app: ", .cellucid_web_url, "/?data=", utils::URLencode(enc2utf8(path), reserved = TRUE)
+      )
+    }
+    .argument_refused("argument-file-missing", "Nothing exists at ", resolved, ".")
+  }
   own <- .cellucid_file_of_name(basename(resolved))
-  if (!is.null(own)) .abort(basename(resolved), ": ", own$said)
+  if (!is.null(own)) .argument_refused("argument-file-own", basename(resolved), ": ", own$said)
   if (dir.exists(resolved)) {
     zarr_format <- if (file.exists(file.path(resolved, "zarr.json"))) {
       3L
@@ -137,37 +198,56 @@
       NULL
     }
     if (is.null(zarr_format)) {
-      .abort(
-        resolved, " is not a Zarr store: it has no zarr.json (Zarr v3) or .zgroup (Zarr v2) ",
-        "at its root. A 10x outs/ or MatrixMarket folder opens in the web app directly ",
-        "(Open > Folder...); in R, read it with Seurat::Read10X() and pass the object."
-      )
+      files <- .folder_files(resolved)
+      kind <- .folder_format_of_paths(paste0(basename(resolved), "/", files, recycle0 = TRUE))
+      if (is.null(kind) || identical(.format_entry(kind)$container, "zarr")) {
+        .argument_refused(
+          "argument-folder-format",
+          resolved, " is not a folder Cellucid reads: it is not a Zarr store (no zarr.json or .zgroup ",
+          "at its root), and holds no file that makes it ", .folders_named(), " (such as matrix.mtx.gz with ",
+          "barcodes.tsv.gz and features.tsv.gz, or filtered_feature_bc_matrix.h5)."
+        )
+      }
+      # Only what the folder holds is served (.store_response()): a file in it
+      # that is a link to one elsewhere would be listed and then not found.
+      linked <- Filter(function(file) !startsWith(.resolved_file(file.path(resolved, file)), paste0(resolved, "/")), files)
+      if (length(linked) > 0L) {
+        .argument_refused(
+          "argument-folder-link",
+          linked[[1L]], if (length(linked) > 1L) paste0(" (and ", length(linked) - 1L, " more)"), " in ", resolved,
+          " is a link to ", .resolved_file(file.path(resolved, linked[[1L]])), ", which is outside the folder and is not served. ",
+          "Give the folder the files themselves are in, or put a copy of each in this one."
+        )
+      }
+      return(list(path = resolved, kind = kind, layout = "folder", zarr_format = NULL, ending = "", files = files))
     }
-    attrs <- .zarr_root_attributes(resolved, zarr_format)
-    kind <- if (tolower(as.character(attrs[["encoding-type"]] %||% "")) == "mudata") "mudata-zarr" else "zarr"
+    kind <- .zarr_kind(resolved, zarr_format)
     return(list(path = resolved, kind = kind, layout = "folder", zarr_format = zarr_format, ending = ".zarr"))
   }
+  # The name decides whether the file is one Cellucid opens, its content
+  # which format it is.
   named <- .format_of_name(basename(resolved), c("file", "zip"))
-  head <- local({
-    connection <- file(resolved, "rb")
-    on.exit(close(connection))
-    readBin(connection, "raw", n = 2056L)
-  })
-  sniffed <- .signature_of_head(head)
-  compressed <- if (is.null(named) && is.null(sniffed)) .compressed_copy_of(basename(resolved)) else NULL
+  compressed <- if (is.null(named)) .compressed_copy_of(basename(resolved)) else NULL
   if (!is.null(compressed)) {
     # The browser reads a served file in parts; a gzip stream has none.
-    .abort(
+    .argument_refused(
+      "argument-file-compressed",
       basename(resolved), " is a gzip-compressed copy of ", compressed$label, ": it cannot be ",
       "read in parts. Decompress it (gunzip ", basename(resolved), ") and serve the ",
       "decompressed file. The web app opens the compressed copy itself, from a ",
       "link or from this computer, reading it whole once."
     )
   }
-  if (is.null(named) && is.null(sniffed)) {
-    .abort(resolved, " is not a file Cellucid opens (", .openable_files_text(), ").")
+  if (is.null(named)) {
+    .argument_refused("argument-file-format", resolved, " is not a file Cellucid opens (", .openable_files_text(), ").")
   }
-  if (!is.null(sniffed) && (is.null(named) || !identical(.format_entry(named$id)$container, sniffed$container))) {
+  head <- local({
+    connection <- file(resolved, "rb")
+    on.exit(close(connection))
+    readBin(connection, "raw", n = 2056L)
+  })
+  sniffed <- .signature_of_head(head)
+  if (!is.null(sniffed) && !identical(.format_entry(named$id)$container, sniffed$container)) {
     candidates <- Filter(function(entry) {
       identical(entry$container, sniffed$container) && sniffed$layout %in% names(entry$names)
     }, .input_formats()$formats)
@@ -176,11 +256,53 @@
   # A format the registry recognizes but Cellucid never opens (h5Seurat) is
   # refused here, in the registry's words (the web app and cellucid serve use
   # the same ones), rather than served for the browser to refuse.
-  refusal <- .format_entry(named$id)$refusal
-  if (!is.null(refusal)) .abort(basename(resolved), ": ", refusal)
+  entry <- .format_entry(named$id)
+  if (!is.null(entry$refusal)) .argument_refused("argument-file-refused", basename(resolved), ": ", entry$refusal)
+  problem <- if (identical(entry$container, "hdf5")) .hdf5_problem(resolved)
+  if (!is.null(problem)) {
+    .argument_refused(
+      "file-hdf5-damaged",
+      basename(resolved), " cannot be read as ", entry$label, ": ", problem, ". Copy it again, or write it again."
+    )
+  }
   ending <- named$ending
   if (is.null(ending)) ending <- if (identical(named$layout, "zip")) ".zip" else paste0(".", tools::file_ext(resolved))
   list(path = resolved, kind = named$id, layout = named$layout, zarr_format = NULL, ending = ending)
+}
+
+# Why a file is no whole HDF5 file, as its first bytes and its size say:
+# "it is empty", "it is not an HDF5 file", or "it is truncated" with the
+# length its superblock states against its size (cellucid-python's
+# _hdf5_problem(), the web app's formats/hdf5/superblock.js); NULL when they
+# do not.
+.hdf5_problem <- function(path) {
+  size <- file.size(path)
+  if (size == 0) return("it is empty (0 bytes)")
+  connection <- file(path, "rb")
+  on.exit(close(connection))
+  # The signature stands at offset 0 or a power of two from 512 (a user block).
+  offset <- 0
+  repeat {
+    if (offset + 8 > size) return("it is not an HDF5 file (it holds no HDF5 signature)")
+    seek(connection, offset)
+    if (identical(readBin(connection, "raw", n = 8L), as.raw(c(0x89, 0x48, 0x44, 0x46, 0x0d, 0x0a, 0x1a, 0x0a)))) break
+    offset <- if (offset == 0) 512 else offset * 2
+  }
+  head <- as.integer(readBin(connection, "raw", n = 64L))
+  if (length(head) < 6L) return(NULL)
+  # The end-of-file address: superblock versions 0 and 1 hold it after the
+  # base and free-space addresses, at byte 16 (version 1: 20) of the
+  # superblock's fields; versions 2 and 3 after the base and extension
+  # addresses, at byte 4. Every address is `width` bytes, little-endian.
+  version <- head[[1L]]
+  width <- if (version %in% 0:1) head[[6L]] else head[[2L]]
+  if (!version %in% 0:3 || !width %in% c(2L, 4L, 8L)) return(NULL)
+  start <- (if (version == 0L) 16L else if (version == 1L) 20L else 4L) + 2L * width
+  if (length(head) < start + width) return(NULL)
+  end <- sum(head[start + seq_len(width)] * 256^(seq_len(width) - 1L))
+  if (end <= size) return(NULL)
+  bytes <- function(count) paste(.format_count(count), .plural(count, "byte", "bytes"))
+  paste0("it is truncated: its superblock says it is ", bytes(end), " long, but it is ", bytes(size))
 }
 
 `%||%` <- function(a, b) if (is.null(a)) b else a
@@ -189,12 +311,23 @@
 # UTF-8 in every session (.utf8_text()).
 .parse_json_bytes <- function(bytes, what) {
   text <- .utf8_text(bytes)
-  if (is.na(text)) .abort(what, " is not UTF-8 text.")
+  if (is.na(text)) .argument_refused("file-store-damaged", what, " is not UTF-8 text.")
   jsonlite::parse_json(text, simplifyVector = FALSE)
 }
 
 .read_json_file <- function(path) {
   .parse_json_bytes(.read_bytes(path), path)
+}
+
+# The input format of a Zarr store folder: "mudata-zarr" for a MuData root,
+# "spatialdata" for one that says so or that keeps tables and is no AnnData
+# (the web app's rule, views/spatialdata.js), else "zarr".
+.zarr_kind <- function(folder, zarr_format) {
+  attrs <- .zarr_root_attributes(folder, zarr_format)
+  if (tolower(as.character(attrs[["encoding-type"]] %||% "")) == "mudata") return("mudata-zarr")
+  holds <- function(name) any(file.exists(file.path(folder, name, c("zarr.json", ".zgroup", ".zarray"))))
+  tables_alone <- holds("tables") && !any(vapply(c("obs", "var", "X"), holds, logical(1L)))
+  if ("spatialdata_attrs" %in% names(attrs) || tables_alone) "spatialdata" else "zarr"
 }
 
 .zarr_root_attributes <- function(folder, zarr_format) {
@@ -283,7 +416,7 @@
 .zarr_store_identity <- function(path, layout, zarr_format = NULL, named = character()) {
   read_entry <- if (identical(layout, "zip")) {
     listing <- tryCatch(utils::unzip(path, list = TRUE)$Name, error = function(error) {
-      .abort(basename(path), " cannot be read as a ZIP file (", conditionMessage(error), ").")
+      .argument_refused("file-store-damaged", basename(path), " cannot be read as a ZIP file (", conditionMessage(error), ").")
     })
     folder <- tempfile("cellucid_identity_")
     on.exit(unlink(folder, recursive = TRUE), add = TRUE)
@@ -321,7 +454,8 @@
       .decode_vlen_utf8(bytes)[[1L]]
     }, error = function(error) {
       if (field %in% named) return(NULL)
-      .abort(
+      .argument_refused(
+        "argument-file-identity",
         "The store ", basename(path), " holds ", key, " and it cannot be read (",
         conditionMessage(error), "). Write the store again, or give dataset_",
         field, " = yourself."
@@ -337,19 +471,19 @@
 # would allocate a vector that size.
 .decode_vlen_utf8 <- function(bytes) {
   total <- length(bytes)
-  if (total < 4L) .abort("the vlen-utf8 chunk is shorter than its count")
+  if (total < 4L) .argument_refused("zarr-vlen-truncated", "the vlen-utf8 chunk is shorter than its count")
   n <- readBin(bytes[1:4], "integer", size = 4L, endian = "little")
   if (is.na(n) || n < 0L || n > (total - 4L) %/% 4L) {
-    .abort("the vlen-utf8 chunk states more strings than its bytes hold")
+    .argument_refused("zarr-vlen-truncated", "the vlen-utf8 chunk states more strings than its bytes hold")
   }
   out <- character(n)
   at <- 5L
   for (index in seq_len(n)) {
-    if (at + 3L > total) .abort("the vlen-utf8 chunk ends inside a string's length")
+    if (at + 3L > total) .argument_refused("zarr-vlen-truncated", "the vlen-utf8 chunk ends inside a string's length")
     size <- readBin(bytes[at:(at + 3L)], "integer", size = 4L, endian = "little")
     at <- at + 4L
     if (is.na(size) || size < 0L || size > total - at + 1L) {
-      .abort("a vlen-utf8 string runs past the end of its chunk")
+      .argument_refused("zarr-vlen-truncated", "a vlen-utf8 string runs past the end of its chunk")
     }
     out[[index]] <- if (size == 0L) "" else rawToChar(bytes[at:(at + size - 1L)])
     at <- at + size

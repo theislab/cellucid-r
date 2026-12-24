@@ -62,8 +62,8 @@ Check that `.github/workflows/` contains:
 
 | File | Purpose |
 |------|---------|
-| `R-CMD-check.yaml` | Runs tests on every push/PR (Windows, macOS, Linux) |
-| `release.yaml` | "Publish to CRAN": runs only when you publish a GitHub Release; builds and checks the tarball, attaches it and submits it to CRAN |
+| `R-CMD-check.yaml` | Runs every test on every push/PR (Windows, macOS, Linux), and one job that checks the package as CRAN does |
+| `release.yaml` | "Publish to CRAN": runs only when you publish a GitHub Release; runs every test, builds the tarball, checks it as CRAN does, attaches it and submits it to CRAN |
 | `pkgdown.yaml` | Builds and deploys the documentation website |
 
 ---
@@ -129,9 +129,10 @@ Publishing it starts the "Publish to CRAN" workflow (`release.yaml`), which
 runs on `release: published` and on nothing else. It refuses, before building
 anything, a draft, a release marked pre-release, a `DESCRIPTION` version that
 is not `X.Y.Z`, a tag other than `v` plus the `DESCRIPTION` version, and a
-tagged commit that is not on `main`. It then builds the tarball, runs
-`R CMD check --as-cran` on it, attaches it to the release and, when the check
-reports no WARNING and no ERROR, submits it to CRAN (see
+tagged commit that is not on `main`. It then runs every test, builds the
+tarball, checks it as CRAN does (`tools/check-cran.R`), attaches it to the
+release and, when the check reports no WARNING and no ERROR and CRAN's tests
+end within their bound, submits it to CRAN (see
 [Publishing to CRAN](#publishing-to-cran)).
 
 **A failed run** (a runner, network or CRAN-form failure): open the run under
@@ -193,12 +194,25 @@ $CLEAN R CMD check --as-cran cellucid_*.tar.gz
 find /tmp/cran-home -mindepth 1   # prints nothing
 ```
 
+**The whole check may take ten minutes.** CRAN sent 0.9.8 back because its
+check took 19 minutes on CRAN's Windows machine, 14 of them in the tests.
+`R CMD check` therefore runs a short set of test files (`cran_set` in
+`tests/testthat/sets.R`) unless `NOT_CRAN` is `true`. Before submitting, check
+the package as CRAN does, from an empty folder; it fails on a WARNING, an ERROR
+or when the tests take longer than their bound:
+
+```sh
+mkdir -p /tmp/cran-check && cd /tmp/cran-check
+Rscript /path/to/cellucid-r/tools/check-cran.R
+```
+
 ### How to Submit
 
 Publishing the GitHub release submits the package: the "Publish to CRAN"
 workflow uploads the checked tarball with `cran-comments.md` as the
 comment (`devtools:::upload_cran()`, the form `devtools::submit_cran()` posts),
-and refuses to when `R CMD check --as-cran` reported a WARNING or an ERROR.
+and refuses to when `R CMD check --as-cran` reported a WARNING or an ERROR, or
+when the tests CRAN runs took longer than their bound.
 Keep `cran-comments.md` current before you publish. If the upload fails (CRAN's
 form down), re-run the run's jobs; there is no submission by hand.
 
@@ -240,7 +254,8 @@ Don't panic — most first submissions get feedback.
 |------|---------|
 | Submission frequency | Max once per month (unless responding to feedback) |
 | Example runtime | Total < 5 seconds |
-| Documentation | Every exported function's help page needs a `\value{}` section (the pages under `man/` are hand-written; there is no roxygen) |
+| Check runtime | Whole `R CMD check` under 10 minutes on CRAN's Windows machine (`tools/check-cran.R` bounds the tests) |
+| Documentation | Every exported function's help page needs a `\value{}` section (there is no roxygen: the pages under `man/` are written by hand, but the actions' pages, which are generated) |
 | Title | < 65 characters, no period at end |
 | Description | Must end with a period |
 
@@ -326,14 +341,14 @@ Common issues and fixes:
 | Issue | Fix |
 |-------|-----|
 | Examples take too long | Wrap slow examples in `\donttest{}` |
-| Missing `\value` | Add a `\value{}` section to the hand-written `man/*.Rd` page of every exported function |
+| Missing `\value` | Add a `\value{}` section to the `man/*.Rd` page of every exported function (an action's page is generated: change its source) |
 | URLs don't work | Run `urlchecker::url_check()` locally and fix broken URLs |
 | Title too long | Keep under 65 characters |
 | Description doesn't end with period | Add a period |
 
 ### Need to update just the citation?
 
-The Cellucid preprint citation is not edited here. It is written once, in the
+How Cellucid is cited is not edited here. It is written once, in the
 `preferred-citation` block of `theislab/cellucid`'s `CITATION.cff`; from the
 workspace, the citation sync script copies that block
 into this repository's `CITATION.cff` and regenerates the citation in
@@ -376,7 +391,7 @@ R package names cannot contain `-`, so the package itself must stay `cellucid`.
 | Workflow | Trigger | Purpose |
 |----------|---------|---------|
 | R-CMD-check | Push, PR | Tests on Windows/macOS/Linux |
-| Publish to CRAN (`release.yaml`) | Published GitHub Release only | Builds and checks the `.tar.gz`, attaches it to the release and submits it to CRAN |
+| Publish to CRAN (`release.yaml`) | Published GitHub Release only | Runs every test, builds and checks the `.tar.gz`, attaches it to the release and submits it to CRAN |
 | pkgdown | Push to main, manual | Deploys documentation website |
 
 ### Useful Links

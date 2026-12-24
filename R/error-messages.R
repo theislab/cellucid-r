@@ -60,6 +60,7 @@
 .scan_non_finite <- function(
     values,
     limit,
+    missing = FALSE,
     .chunk_size = .non_finite_scan_chunk_size
 ) {
   n <- length(values)
@@ -71,8 +72,8 @@
     # Single-index selection on a matrix is linear indexing and yields a plain
     # vector, so no caller has to flatten its input to be diagnosed.
     chunk <- values[start:end]
-    chunk_nan <- is.nan(chunk)
-    chunk_missing <- is.na(chunk) & !chunk_nan
+    chunk_nan <- if (missing) FALSE else is.nan(chunk)
+    chunk_missing <- if (missing) FALSE else is.na(chunk) & !chunk_nan
     chunk_infinite <- is.infinite(chunk)
     chunk_positive <- chunk_infinite & chunk > 0
     chunk_negative <- chunk_infinite & !chunk_positive
@@ -111,10 +112,12 @@
 
 # `subject` is the name the caller used. `positions` is FALSE for a sparse
 # matrix, whose stored non-zero entries have no index the caller would
-# recognize; the counts are still exactly what was found.
-.describe_non_finite <- function(values, subject, positions = TRUE) {
+# recognize; the counts are still exactly what was found. `missing` is TRUE
+# for an array that stores NA and NaN as a missing value (an expression
+# matrix), which are then no defect.
+.describe_non_finite <- function(values, subject, positions = TRUE, missing = FALSE) {
   dims <- if (is.matrix(values)) dim(values) else NULL
-  scan <- .scan_non_finite(values, .non_finite_example_limit)
+  scan <- .scan_non_finite(values, .non_finite_example_limit, missing)
   offending <- sum(scan$counts)
   where <- if (positions) {
     paste0(
@@ -126,13 +129,13 @@
   } else {
     ""
   }
-  .describe_non_finite_counts(scan$counts, scan$length, subject, positions, where)
+  .describe_non_finite_counts(scan$counts, scan$length, subject, positions, where, missing)
 }
 
 # The same from the counts alone (named nan, missing, positive, negative) of
 # `length` values: a matrix held outside R's memory is counted block by block
 # (backed-matrix.R), its stored non-zero values having no position either.
-.describe_non_finite_counts <- function(counts, length, subject, positions = FALSE, where = "") {
+.describe_non_finite_counts <- function(counts, length, subject, positions = FALSE, where = "", missing = FALSE) {
   counted <- c(
     if (counts[["nan"]] > 0) paste(.format_count(counts[["nan"]]), "NaN"),
     if (counts[["missing"]] > 0) paste(.format_count(counts[["missing"]]), "NA"),
@@ -143,8 +146,13 @@
   paste0(
     subject, " cannot be stored: of ", .format_count(length), " ",
     scope, ", ", paste(counted, collapse = ", "), ".", where,
-    " Coordinates, expression values, vectors and graph weights must be",
-    " finite numbers: a missing value or an infinity has no position on a",
-    " plot and no place on a color scale."
+    if (missing) {
+      " A color scale has no position for an infinity; replace it with NA, which is written as a missing value."
+    } else {
+      paste0(
+        " Coordinates, vectors and graph weights must be finite numbers: a",
+        " missing value or an infinity has no position on a plot."
+      )
+    }
   )
 }

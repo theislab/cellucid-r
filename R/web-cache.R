@@ -1,46 +1,66 @@
-# The Cellucid web app the viewer serves: one published build of
-# www.cellucid.com, downloaded at first use into a local cache and checked
-# file by file, with the rules of cellucid-python's web cache (web_cache.py),
-# so both packages accept exactly the same builds:
+# The web app a viewer of this package serves: one published build of
+# www.cellucid.com, kept on this computer, with the rules of cellucid-python's
+# web cache (web_cache.py), so both packages keep the same folder and each
+# reads what the other wrote.
 #
-# - The build publishes an inventory, cellucid-web-assets.json: exactly
-#   {version: 1, build_id, pages_without_isolation_headers, assets}, every
-#   asset exactly {path, sha256, bytes, content_type}, paths root-relative,
-#   portable, sorted and unique, and index.html among them;
-#   pages_without_isolation_headers the pages of the build a host serves
-#   without the cross-origin isolation headers (.isolation_headers(),
-#   viewer-server.R), each the path of an HTML asset, sorted and unique.
-# - index.html carries the build's id in exactly one
-#   <meta name="cellucid-web-build-id" content="..."> element, equal to the
-#   inventory's build_id.
-# - Every downloaded file must have the declared length and SHA-256, and a
-#   response the declared media type; a cache holds exactly the declared
-#   files, the inventory and the source record (.cellucid-web-source.json),
-#   and no symbolic link.
-# - A new build is staged in a folder beside the cache (the files the cache
-#   already holds with the declared bytes copied, every other one downloaded,
-#   six at once), checked whole, and only then swapped in, so a failed or
-#   interrupted download never leaves a half-written cache.
+# The web app's address publishes, beside the app, the list of the build's
+# files (cellucid-web-assets.json: each path with its SHA-256, length and media
+# type). A start asks for that list, and fetches of the build what the app
+# needs with no network: the page and the files the build itself names for it
+# (assets/offline-files.json), compressed, over connections that are kept.
+# Every other file (a source map, the sources, a page of its own) is fetched
+# when a page asks for it, and kept then. The folder holds:
 #
-# The cache is the published build of `source_url`: when the published build
-# id equals the cached one and the cache checks out, nothing is downloaded;
-# when the site cannot be reached, a cache that checks out is used as it is.
-# The build is about 40 MB, far over what a CRAN package may ship, so it is
-# never bundled. Its default home is tools::R_user_dir("cellucid", "cache").
+# - files/<sha256>, or files/<sha256>.gz where the source sent it compressed: a
+#   file's bytes as they came, under the digest of its content. A name says
+#   what the bytes must be, so a file is written once, whole, whoever writes
+#   it, and every build shares the files that did not change.
+# - build.json: the source, and the list of the build served and of the one
+#   before it, each by its digest. It is replaced last, in one move: a
+#   download cut short leaves the build that was there.
+#
+# A viewer serves the build it started with to its end, whatever a later start
+# brings: it reads the files the app needs once, checks each against its
+# digest, and holds them (7 MB). The app is far over what a CRAN package may
+# ship, so it is never bundled. The folder's default place is
+# tools::R_user_dir("cellucid", "cache").
 
 .cellucid_web_url <- "https://www.cellucid.com"
 
-# What a start says when the source cannot be reached, word for word as
-# cellucid-python says it (web_cache.py WEB_APP_*; its
-# tests/test_r_python_parity_contract.py pins the two): the cached build served
-# offline, or why nothing can be served and how to get the app.
-.web_app_offline_notice <- "Could not reach {source}; serving the cached web app (build {build_id})."
-.web_app_unavailable <- paste0(
-  "The Cellucid web app could not be downloaded from {source} ({reason}), and {cache}. ",
-  "Connect to the internet once, or set web_cache_dir to a folder that holds a verified build."
+# What a start says of the web app, word for word as cellucid-python says it
+# (web_cache.py WEB_APP_*; its tests/test_r_python_parity_contract.py compares
+# the two): the kept build served because the source gave no whole one, a build
+# served that the folder does not take, a line that stands still, why there is
+# no app to serve (`cache`: what the folder holds; `then`: what to do about it),
+# a source that has not published this package's app yet, and a file that is not
+# here when a page asks for it.
+.web_app_kept_notice <- "Could not get the web app from {source} ({reason}); serving the one kept here (build {build_id})."
+.web_app_unkept_notice <- paste0(
+  "The web app could not be kept in {cache_dir} ({reason}). It works in this viewer; ",
+  "each start downloads it again until that folder can be written to."
 )
-.web_app_not_cached <- "no copy of it is cached in {cache_dir}"
-.web_app_cache_unverified <- "the copy cached in {cache_dir} does not check out ({problem})"
+.web_app_waiting <- "Waiting for {source}: it has sent nothing for {seconds} seconds."
+.web_app_silent <- "it sent nothing for {seconds} seconds"
+.web_app_unavailable <- "The Cellucid web app could not be downloaded from {source} ({reason}), and {cache}. {then}"
+.web_app_not_published <- paste0(
+  "The web app of cellucid {version} is not published at {source} yet ({reason}). Try again in a few minutes."
+)
+.web_app_not_kept <- "{cache_dir} holds no copy of it"
+.web_app_part_kept <- "{cache_dir} holds {files} of its {all} files so far"
+.web_app_some_kept <- "{cache_dir} holds only a part of it"
+.web_app_copy_unreadable <- "the copy in {cache_dir} cannot be served ({problem})"
+.web_app_go_on <- "Start the viewer again: the download goes on from there."
+.web_app_try_again <- "Try again in a few minutes, or set web_cache_dir to a folder that holds a whole copy."
+.web_app_connect <- "Connect to the internet once, or set web_cache_dir to a folder that holds a whole copy."
+.web_app_file_missing <- paste0(
+  "This file of the web app (build {build_id}) is not on this computer, and {source} did not send it ",
+  "({reason}): {path}. Start the viewer again to get the newest build."
+)
+
+# What a source refuses with that publishes another build than this package's
+# whole one: a release puts the packages out some minutes before the site, and
+# a site that is being replaced may send its new list beside its old files.
+.web_not_published_yet <- c("web-inventory-older", "web-asset-missing", "web-asset-digest")
 
 # A message template with each {name} replaced by its value, as Python's str.format.
 .fill_message <- function(template, ...) {
@@ -50,24 +70,78 @@
   }
   template
 }
-.web_inventory_file <- "cellucid-web-assets.json"
-.web_source_file <- ".cellucid-web-source.json"
-.web_build_id_max <- 200L
-.windows_reserved_names <- c("CON", "PRN", "AUX", "NUL", paste0("COM", 1:9), paste0("LPT", 1:9))
+
+# The list of a build's files, as its address publishes it, and the build's own
+# list of the files the app may need with no network.
+.web_inventory_path <- "cellucid-web-assets.json"
+.web_offline_files_path <- "assets/offline-files.json"
+
+# Files asked for side by side, over connections that carry one file at a time:
+# twelve keep a line with some delay busy, and are few for a host. An address
+# that speaks HTTP/2 sends them all over one.
+.web_at_once <- 12L
+
+# The age, in seconds, at which a file no build names belongs to no start that
+# runs: before, another start may have fetched it, and not yet said which build
+# it is of.
+.web_abandoned_seconds <- 24 * 3600
+
+# What a source sent, or the folder holds, that is not the build the web app
+# publishes, or neither there to serve, refused by the code cellucid-python's
+# WebCacheError has for the rule.
+.web_refused <- function(code, ...) {
+  stop(.coded_error("cellucid_web_cache_error", code, ...))
+}
 
 .default_web_cache_dir <- function() {
   file.path(tools::R_user_dir("cellucid", "cache"), "web")
 }
 
+# The folder a person set aside for the web app, as `argument` names it.
+# Clearing it removes it with every file it holds, so a folder nobody set
+# aside for it (the root, the home folder and the one that holds every home,
+# the working directory) is refused before anything is looked at or written,
+# and no app is ever kept where clearing it would take a person's own files. A
+# link to a folder is refused too: what it leads to is not the web app's.
+.require_web_cache_dir <- function(value, argument) {
+  given <- if (is.null(value)) .default_web_cache_dir() else .validate_required_string(value, argument)
+  given <- sub("(.)/+$", "\\1", path.expand(given))
+  as_kept <- function(path) normalizePath(path, winslash = "/", mustWork = FALSE)
+  resolved <- .resolved_path(given)
+  home <- path.expand("~")
+  protected <- as_kept(c(home, dirname(home), getwd(), dirname(getwd()), "/"))
+  if (resolved %in% protected || identical(dirname(resolved), resolved)) {
+    .argument_refused(
+      "argument-cache-dir",
+      argument, " must name a dedicated web cache folder, not ", resolved, ": clearing ",
+      "removes the whole folder."
+    )
+  }
+  link <- Sys.readlink(given)
+  if (!is.na(link) && nzchar(link)) .web_refused("web-cache-link", "The web app's folder must not be a symbolic link: ", given)
+  if (file.exists(given) && !dir.exists(given)) .abort("The web app's folder is a file: ", given)
+  place <- file.path(resolved, "build.json")
+  record <- tryCatch(suppressWarnings(.read_json_file(place)), error = function(error) NULL)
+  if (!is.null(record) && !all(c("source_url", "inventory") %in% names(record))) {
+    .argument_refused(
+      "argument-cache-dir",
+      argument, " must name a folder of the web app's own: ", place, " is another program's file."
+    )
+  }
+  resolved
+}
+
+# The address the web app is published at, without a slash at its end.
 .require_source_url <- function(value) {
   if (!is.character(value) || length(value) != 1L || is.na(value) || !nzchar(value) ||
       grepl("[[:space:]]", value)) {
-    .abort("web_source_url must be one URL without spaces.")
+    .argument_refused("argument-web-source-url", "web_source_url must be one URL without spaces.")
   }
-  if (endsWith(value, "/")) .abort("web_source_url must not end with '/'.")
+  value <- sub("/+$", "", value)
   parts <- regmatches(value, regexec("^(https?)://([^/?#@]+)(/[^?#]*)?$", value))[[1L]]
   if (length(parts) == 0L) {
-    .abort(
+    .argument_refused(
+      "argument-web-source-url",
       "web_source_url must be an absolute http:// or https:// address with no ",
       "credentials, query or fragment."
     )
@@ -78,7 +152,8 @@
   # inventory's digests together; only a loopback host, where there is no
   # path to stand on, may use it (a locally built web app).
   if (identical(parts[[2L]], "http") && !.is_loopback_host(host)) {
-    .abort(
+    .argument_refused(
+      "argument-web-source-url-plain-http",
       "web_source_url must use https; plain http is accepted only for a loopback ",
       "host (localhost, 127.0.0.0/8, ::1), not '", host, "'."
     )
@@ -93,486 +168,605 @@
     grepl("^::ffff:127\\.", host)
 }
 
-.require_asset_path <- function(value) {
-  bad <- function(why) .abort("Web asset path ", why, ": '", value, "'.")
-  if (!is.character(value) || length(value) != 1L || is.na(value) || !nzchar(value)) {
-    .abort("Web asset path must be a non-empty string.")
-  }
-  if (startsWith(value, "/") || grepl("[\\\\?#]", value)) bad("is not root-relative POSIX")
-  if (grepl("[[:space:]]", value)) bad("contains whitespace")
-  if (grepl("[\001-\037\177]", value)) bad("contains a control character")
-  if (grepl("[<>:\"|*]", value)) bad("is not portable across platforms")
-  parts <- strsplit(value, "/", fixed = TRUE)[[1L]]
-  if (endsWith(value, "/") || any(parts %in% c("", ".", ".."))) bad("contains an empty or dot segment")
-  stems <- toupper(vapply(strsplit(parts, ".", fixed = TRUE), `[`, character(1L), 1L))
-  if (any(endsWith(parts, ".")) || any(stems %in% .windows_reserved_names)) {
-    bad("is not portable across platforms")
-  }
-  if (identical(value, .web_inventory_file)) {
-    .abort("The web asset inventory cannot declare itself as an asset.")
-  }
-  value
-}
+# --- The list of a build's files -------------------------------------------------
 
+.web_asset_path_pattern <- "^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$"
 .media_type_pattern <- paste0(
   "^[a-z0-9][a-z0-9!#$&^_.+-]*/[a-z0-9][a-z0-9!#$&^_.+-]*",
   "(; [a-z0-9][a-z0-9!#$&^_.+-]*=[a-z0-9][a-z0-9!#$&^_.+-]*)*$"
 )
 
-.require_content_type <- function(value, label) {
-  if (!is.character(value) || length(value) != 1L || is.na(value) ||
-      !grepl(.media_type_pattern, value)) {
-    .abort(label, " must be an exact normalized MIME type.")
-  }
-  value
+# `field` of each of the parsed JSON objects `records`, NA where it is not one
+# text (one whole number, for `whole`).
+.web_field <- function(records, field, whole = FALSE) {
+  vapply(records, function(record) {
+    value <- if (is.list(record)) record[[field]]
+    fits <- length(value) == 1L && if (whole) is.numeric(value) && value == floor(value) else is.character(value)
+    if (fits) value else if (whole) NA_real_ else NA_character_
+  }, if (whole) numeric(1L) else character(1L), USE.NAMES = FALSE)
 }
 
-# The names one kind of file goes by on hosts: JavaScript is text/javascript
-# (RFC 9239), and its historic names are still what many hosts send (GitHub
-# Pages and nginx application/javascript; Node's and Python's own servers
-# text/javascript). The response check only tells a file of another kind (an
-# HTML error page) apart.
-.media_type_aliases <- c(
-  "application/javascript" = "text/javascript",
-  "application/x-javascript" = "text/javascript",
-  "application/ecmascript" = "text/javascript",
-  "text/ecmascript" = "text/javascript"
-)
-
-.media_type <- function(content_type) {
-  bare <- tolower(trimws(strsplit(content_type, ";", fixed = TRUE)[[1L]][[1L]]))
-  if (bare %in% names(.media_type_aliases)) unname(.media_type_aliases[[bare]]) else bare
-}
-
-# The one accepted inventory schema.
+# The list of a build's files: its build_id, the number of the viewer protocol
+# its page speaks (NULL where the list says none, as those before it did), its
+# files as a data frame (path, sha256, bytes, content_type), and the pages a
+# host serves without the cross-origin isolation headers
+# (.isolation_headers()). `version` alone says
+# whether this package can read it. A field it does not know is left alone:
+# the web app is published more often than a package is updated, so a list may
+# say more than was known when this one was made.
 .parse_web_inventory <- function(bytes) {
-  text <- .utf8_text(bytes)
-  if (is.na(text)) .abort("Web asset inventory must be valid UTF-8.")
-  raw <- tryCatch(
-    jsonlite::parse_json(text, simplifyVector = FALSE),
-    error = function(error) .abort("Web asset inventory must be valid JSON.")
-  )
-  if (!is.list(raw) || is.null(names(raw)) ||
-      !setequal(names(raw), c("version", "build_id", "pages_without_isolation_headers", "assets")) ||
-      length(raw) != 4L) {
-    .abort(
-      "Web asset inventory must contain exactly version, build_id, ",
-      "pages_without_isolation_headers, and assets."
-    )
-  }
-  if (!is.integer(raw$version) || !identical(raw$version, 1L)) {
-    .abort("Web asset inventory version must be integer 1.")
-  }
-  build_id <- raw$build_id
-  if (!is.character(build_id) || length(build_id) != 1L || !nzchar(build_id) ||
-      !identical(build_id, trimws(build_id)) || nchar(build_id) > .web_build_id_max) {
-    .abort("Web asset inventory build_id must be a non-empty exact string.")
-  }
-  if (!is.list(raw$assets) || length(raw$assets) == 0L || !is.null(names(raw$assets))) {
-    .abort("Web asset inventory assets must be a non-empty array.")
-  }
-  assets <- lapply(seq_along(raw$assets), function(index) {
-    asset <- raw$assets[[index]]
-    if (!is.list(asset) || is.null(names(asset)) || length(asset) != 4L ||
-        !setequal(names(asset), c("path", "sha256", "bytes", "content_type"))) {
-      .abort(
-        "Web asset inventory entry ", index - 1L, " must contain exactly path, ",
-        "sha256, bytes, and content_type."
-      )
-    }
-    path <- .require_asset_path(asset$path)
-    if (!is.character(asset$sha256) || length(asset$sha256) != 1L || !grepl("^[0-9a-f]{64}$", asset$sha256)) {
-      .abort("Web asset '", path, "' has an invalid sha256.")
-    }
-    size <- asset$bytes
-    if (!is.numeric(size) || length(size) != 1L || is.na(size) || size < 0 || size != floor(size)) {
-      .abort("Web asset '", path, "' has an invalid byte length.")
-    }
-    list(
-      path = path,
-      sha256 = asset$sha256,
-      bytes = as.numeric(size),
-      content_type = .require_content_type(asset$content_type, paste0("Web asset '", path, "' content_type"))
-    )
+  raw <- tryCatch(jsonlite::parse_json(.utf8_text(bytes), simplifyVector = FALSE), error = function(error) {
+    .web_refused("web-inventory-json", "The list of the web app's files is no JSON")
   })
-  paths <- vapply(assets, function(asset) asset$path, character(1L))
-  if (!identical(paths, sort(paths, method = "radix"))) {
-    .abort("Web asset inventory paths must be sorted.")
+  version <- if (is.list(raw)) raw[["version"]]
+  if (!is.integer(version) || length(version) != 1L) {
+    .web_refused("web-inventory-record", "The list of the web app's files is no object with a version")
   }
-  if (anyDuplicated(paths)) .abort("Web asset inventory paths must be unique.")
-  if (!"index.html" %in% paths) .abort("Web asset inventory must contain index.html.")
-  names(assets) <- paths
+  if (version != 1L) {
+    .web_refused(
+      "web-inventory-version",
+      "The list of the web app's files is of version ", version, ", and this cellucid reads version 1: update cellucid"
+    )
+  }
+  build_id <- raw[["build_id"]]
+  listed <- raw[["assets"]]
+  pages <- raw[["pages_without_isolation_headers"]]
+  is_array <- function(value) is.list(value) && is.null(names(value))
+  if (!is.character(build_id) || length(build_id) != 1L || !nzchar(build_id) || !is_array(listed) || !is_array(pages)) {
+    .web_refused("web-inventory-record", "The list of the web app's files must say build_id, assets and pages_without_isolation_headers")
+  }
+  assets <- data.frame(
+    path = .web_field(listed, "path"), sha256 = .web_field(listed, "sha256"),
+    bytes = .web_field(listed, "bytes", whole = TRUE), content_type = .web_field(listed, "content_type"),
+    stringsAsFactors = FALSE
+  )
+  no_path <- is.na(assets$path) | !grepl(.web_asset_path_pattern, assets$path) | grepl("(^|/)\\.\\.?(/|$)", assets$path)
+  if (any(no_path)) {
+    .web_refused("web-inventory-path", "The list of the web app's files names a path that is none: ", assets$path[no_path][[1L]])
+  }
+  if (anyDuplicated(assets$path)) .web_refused("web-inventory-path", "The list of the web app's files names a path twice")
+  unsaid <- !grepl("^[0-9a-f]{64}$", assets$sha256) | is.na(assets$bytes) | assets$bytes < 0 |
+    !grepl(.media_type_pattern, assets$content_type)
+  if (any(unsaid)) {
+    .web_refused(
+      "web-inventory-record", "The list of the web app's files says no digest, length and media type for ", assets$path[unsaid][[1L]]
+    )
+  }
+  # Every other file is served under the headers, and a worker's script must
+  # be: a script named here would stop every worker of a page.
+  pages <- vapply(pages, function(page) if (is.character(page) && length(page) == 1L) page else NA_character_, character(1L))
+  no_page <- !startsWith(assets$content_type[match(pages, assets$path)], "text/html")
+  if (anyNA(no_page) || any(no_page)) {
+    .web_refused(
+      "web-inventory-pages",
+      "The list of the web app's files names a page without the isolation headers that is no page of it: ",
+      pages[is.na(no_page) | no_page][[1L]]
+    )
+  }
+  protocol <- raw[["viewer_protocol"]]
   list(
-    version = 1L, build_id = build_id,
-    pages_without_isolation_headers = .require_pages_without_isolation_headers(
-      raw$pages_without_isolation_headers, assets
-    ),
-    assets = assets
+    build_id = build_id, viewer_protocol = if (is.integer(protocol) && length(protocol) == 1L) protocol,
+    assets = assets, pages_without_isolation_headers = pages
   )
 }
 
-# The inventory's pages served without the isolation headers, checked. Only a
-# page of the build may be listed: an HTML document the inventory declares,
-# as the build's generator lists them. Every other file is served under the
-# headers, and a worker's script must be: a listed script would stop every
-# worker a page under the embedder policy starts from it.
-.require_pages_without_isolation_headers <- function(value, assets) {
-  if (!is.list(value) || !is.null(names(value))) {
-    .abort("Web asset inventory pages_without_isolation_headers must be an array.")
+# The list of a build this package can serve: one whose page is not older than
+# the package, and that says what the app needs. A page that is newer says so
+# itself, and how to update the package.
+.served_web_inventory <- function(bytes) {
+  inventory <- .parse_web_inventory(bytes)
+  if (is.null(inventory$viewer_protocol) || inventory$viewer_protocol < .viewer_protocol_schema) {
+    .web_refused("web-inventory-older", "build ", inventory$build_id, " is older than this package")
   }
-  pages <- vapply(value, function(entry) {
-    page <- .require_asset_path(entry)
-    asset <- assets[[page]]
-    if (is.null(asset) || !endsWith(page, ".html") || !identical(.media_type(asset$content_type), "text/html")) {
-      .abort(
-        "Web asset inventory pages_without_isolation_headers entry '", page,
-        "' is not an HTML page of the inventory."
-      )
+  for (path in c("index.html", .web_offline_files_path)) {
+    if (!path %in% inventory$assets$path) {
+      .web_refused("web-inventory-needs", "The list of the web app's files does not hold ", path, ", which the app needs")
     }
-    page
-  }, character(1L))
-  if (!identical(pages, sort(pages, method = "radix"))) {
-    .abort("Web asset inventory pages_without_isolation_headers must be sorted.")
-  }
-  if (anyDuplicated(pages)) .abort("Web asset inventory pages_without_isolation_headers must be unique.")
-  pages
-}
-
-# The single exact build stamp of index.html.
-.web_build_id_of <- function(bytes) {
-  text <- .utf8_text(bytes)
-  if (is.na(text)) .abort("index.html must be valid UTF-8.")
-  tags <- regmatches(text, gregexpr("<meta\\b[^>]*>", text, ignore.case = TRUE, perl = TRUE))[[1L]]
-  attribute <- function(tag, name) {
-    found <- regmatches(tag, regexec(
-      paste0("\\b", name, "\\s*=\\s*(\"([^\"]*)\"|'([^']*)')"), tag,
-      ignore.case = TRUE, perl = TRUE
-    ))[[1L]]
-    if (length(found) == 0L) NULL else paste0(found[[3L]], found[[4L]])
-  }
-  ids <- character()
-  for (tag in tags) {
-    if (!identical(attribute(tag, "name"), "cellucid-web-build-id")) next
-    content <- attribute(tag, "content")
-    if (is.null(content)) {
-      .abort("cellucid-web-build-id meta content must have a value.")
-    }
-    ids <- c(ids, content)
-  }
-  if (length(ids) != 1L) {
-    .abort("index.html must contain exactly one cellucid-web-build-id meta element.")
-  }
-  id <- ids[[1L]]
-  if (!nzchar(id) || !identical(id, trimws(id)) || nchar(id) > .web_build_id_max) {
-    .abort("index.html contains an invalid cellucid-web-build-id.")
-  }
-  id
-}
-
-.read_bytes <- function(path) readBin(path, "raw", n = file.size(path))
-
-.verify_asset_bytes <- function(asset, bytes) {
-  if (length(bytes) != asset$bytes) {
-    .abort(
-      "Web asset '", asset$path, "' byte length is ", length(bytes), ", expected ",
-      format(asset$bytes, scientific = FALSE), "."
-    )
-  }
-  digest <- .native_sha256(bytes)
-  if (!identical(digest, asset$sha256)) {
-    .abort("Web asset '", asset$path, "' sha256 is ", digest, ", expected ", asset$sha256, ".")
-  }
-  invisible(bytes)
-}
-
-.source_record <- function(source_url) {
-  paste0("{\"version\":1,\"source_url\":", .json_text(source_url), "}")
-}
-
-.read_cache_source <- function(cache_dir) {
-  path <- file.path(cache_dir, .web_source_file)
-  if (!file.exists(path)) .abort("Web cache source control is missing: ", path)
-  raw <- tryCatch(
-    .read_json_file(path),
-    error = function(error) .abort("Web cache source control is invalid: ", path)
-  )
-  if (!is.list(raw) || !setequal(names(raw), c("version", "source_url")) || length(raw) != 2L ||
-      !identical(raw$version, 1L)) {
-    .abort("Web cache source control has a noncanonical schema.")
-  }
-  .require_source_url(raw$source_url)
-}
-
-# The inventory of a cache folder, its index checked against it; every
-# declared file is checked when `files` is TRUE.
-.verify_web_cache <- function(cache_dir, expected_source_url = NULL, files = TRUE) {
-  if (!dir.exists(cache_dir)) .abort("Web cache directory does not exist: ", cache_dir)
-  source <- .read_cache_source(cache_dir)
-  if (!is.null(expected_source_url) && !identical(source, expected_source_url)) {
-    .abort("Web cache source is '", source, "', expected '", expected_source_url, "'.")
-  }
-  inventory_path <- file.path(cache_dir, .web_inventory_file)
-  if (!file.exists(inventory_path)) .abort("Web asset inventory is missing: ", inventory_path)
-  inventory <- .parse_web_inventory(.read_bytes(inventory_path))
-  index_path <- file.path(cache_dir, "index.html")
-  if (!file.exists(index_path)) .abort("Web cache index is missing: ", index_path)
-  index_id <- .web_build_id_of(.read_bytes(index_path))
-  if (!identical(index_id, inventory$build_id)) {
-    .abort(
-      "Web cache index build id is '", index_id, "', inventory declares '",
-      inventory$build_id, "'."
-    )
-  }
-  if (!files) return(inventory)
-  present <- list.files(cache_dir, recursive = TRUE, all.files = TRUE, no.. = TRUE)
-  links <- present[nzchar(Sys.readlink(file.path(cache_dir, present)))]
-  if (length(links) > 0L) {
-    .abort("Web cache contains a symbolic link: ", file.path(cache_dir, links[[1L]]))
-  }
-  expected <- c(.web_inventory_file, .web_source_file, names(inventory$assets))
-  missing <- setdiff(expected, present)
-  unexpected <- setdiff(present, expected)
-  if (length(missing) > 0L || length(unexpected) > 0L) {
-    .abort(
-      "Web cache file set differs from its inventory; missing ",
-      .format_value_list(utils::head(missing, 5L)), ", unexpected ",
-      .format_value_list(utils::head(unexpected, 5L)), "."
-    )
-  }
-  for (asset in inventory$assets) {
-    .verify_asset_bytes(asset, .read_bytes(file.path(cache_dir, asset$path)))
   }
   inventory
 }
 
-# The handle of one request to the source. The bytes are asked for as they are
-# stored (Accept-Encoding: identity), as Python's web cache asks: a host that
-# compresses what it sends (GitHub Pages gzips text) declares the length of
-# the compressed body, which curl would otherwise decode to more bytes.
-.web_handle <- function(timeout) {
-  curl::new_handle(
-    useragent = "cellucid-r/web-cache", timeout = timeout, followlocation = FALSE,
-    accept_encoding = "identity"
+# The row of `inventory`'s files at `path`; NULL when it has none there.
+.web_asset <- function(inventory, path) {
+  row <- match(path, inventory$assets$path)
+  if (is.na(row)) NULL else as.list(inventory$assets[row, ])
+}
+
+# The paths the app needs with no network: the page, the build's list of them
+# (`offline_files`, that list's content) and what the list names, each at an
+# address that may name its bytes (?v=).
+.web_needed <- function(inventory, offline_files) {
+  addresses <- tryCatch(jsonlite::parse_json(.utf8_text(offline_files), simplifyVector = FALSE), error = function(error) NA)
+  paths <- if (is.list(addresses)) {
+    vapply(addresses, function(address) if (is.character(address)) sub("[?].*$", "", address) else NA_character_, character(1L), USE.NAMES = FALSE)
+  } else {
+    NA_character_
+  }
+  unknown <- !paths %in% inventory$assets$path
+  if (any(unknown)) {
+    .web_refused("web-inventory-needs", .web_offline_files_path, " of the web app is no list of files of its build: ", paths[unknown][[1L]])
+  }
+  unique(c("index.html", .web_offline_files_path, paths))
+}
+
+# --- One file --------------------------------------------------------------------
+
+.read_bytes <- function(path) readBin(path, "raw", n = file.size(path))
+
+# A file's bytes as the source sent them (`gzipped`: compressed), and its content.
+.web_bytes <- function(data, gzipped) list(data = data, gzipped = gzipped)
+.web_plain <- function(file, size = -1) if (file$gzipped) .native_inflate(file$data, TRUE, size) else file$data
+
+# Whether the bytes are the ones the build's list declares for `asset`.
+.web_is_as_declared <- function(file, asset) {
+  content <- tryCatch(.web_plain(file, asset$bytes), cellucid_codec_error = function(error) NULL)
+  !is.null(content) && identical(.native_sha256(content), asset$sha256)
+}
+
+.web_place <- function(dir, sha256, gzipped = FALSE) file.path(dir, "files", if (gzipped) paste0(sha256, ".gz") else sha256)
+
+# `asset` as the folder keeps it; NULL when it does not, has other bytes under
+# its name, or keeps it from this account.
+.web_stored <- function(dir, asset) {
+  for (gzipped in c(TRUE, FALSE)) {
+    place <- .web_place(dir, asset$sha256, gzipped)
+    if (!file.exists(place)) next
+    data <- tryCatch(suppressWarnings(.read_bytes(place)), error = function(error) NULL)
+    if (is.null(data)) next
+    file <- .web_bytes(data, gzipped)
+    if (.web_is_as_declared(file, asset)) return(file)
+  }
+  NULL
+}
+
+# Write `bytes` at `target` in one move: whoever reads it finds all of it, or
+# what was there. Windows moves no file over one that is being read, so FALSE
+# says it was not replaced.
+.web_write_whole <- function(target, bytes) {
+  .dir_create(dirname(target))
+  if (file.access(dirname(target), 2L) != 0L) .abort("Permission denied")
+  partial <- tempfile(".", tmpdir = dirname(target), fileext = ".part")
+  on.exit(unlink(partial, force = TRUE), add = TRUE)
+  .write_file(bytes, partial, target)
+  suppressWarnings(file.rename(partial, target))
+}
+
+# Write a file of the folder; FALSE when it was not. A folder that cannot be
+# written to stops no start: the build is served from memory, and
+# build$told$unwritten says why.
+.web_write <- function(build, place, bytes) {
+  tryCatch({
+    replaced <- .web_write_whole(place, bytes)
+    if (!replaced && !file.exists(place)) .abort("it takes no new file")
+    replaced
+  }, error = function(error) {
+    if (is.null(build$told$unwritten)) build$told$unwritten <- conditionMessage(error)
+    FALSE
+  })
+}
+
+# Hold `file`, the bytes of `asset`, and put it in the folder under its digest.
+# One that is there and being read has the same bytes.
+.web_keep <- function(build, asset, file) {
+  assign(asset$sha256, file, envir = build$held)
+  .web_write(build, .web_place(build$dir, asset$sha256, file$gzipped), file$data)
+  invisible(file)
+}
+
+# `asset` from what the build holds or the folder keeps; NULL when neither does.
+.web_held <- function(build, asset) {
+  held <- get0(asset$sha256, envir = build$held, inherits = FALSE)
+  if (is.null(held)) {
+    held <- .web_stored(build$dir, asset)
+    if (!is.null(held)) assign(asset$sha256, held, envir = build$held)
+  }
+  held
+}
+
+# --- The source ------------------------------------------------------------------
+
+# The address the web app is published at, as one start asks it. `timeout` is
+# how many seconds a line may send nothing; `quiet` whether the person is told
+# that it does. `answered` is whether the source ever sent anything, `begun` the
+# build it is fetched for with the files that needs, `told` whether the person
+# knows that the line stands still, `furthest` the most bytes of each file that
+# ever came, and `further` whether this round brought more than the ones before.
+.web_source <- function(url, timeout, quiet = TRUE) {
+  source <- new.env(parent = emptyenv())
+  source$url <- url
+  source$timeout <- timeout
+  source$quiet <- quiet
+  source$answered <- FALSE
+  source$told <- FALSE
+  source$further <- FALSE
+  source$furthest <- list()
+  source$pool <- .web_connections()
+  source
+}
+
+# A start's connections, kept from one file to the next.
+.web_connections <- function() curl::new_pool(total_con = .web_at_once, host_con = .web_at_once)
+
+# A request to the source: its bytes as they come, compressed or not. `etag`
+# names a version that need not be sent again. A source on this computer, the
+# only one over plain http, is asked past any proxy.
+.web_handle <- function(source, etag = NULL) {
+  handle <- curl::new_handle(
+    useragent = "cellucid-r/web-cache", followlocation = FALSE,
+    accept_encoding = "gzip", http_content_decoding = FALSE
   )
+  if (startsWith(source$url, "http://")) curl::handle_setopt(handle, noproxy = "*")
+  if (!is.null(etag)) curl::handle_setheaders(handle, `If-None-Match` = etag)
+  handle
 }
 
 .web_url <- function(source_url, path) paste0(source_url, "/", utils::URLencode(path))
 
-# One response of the source, read whole: status 200, a media type, and
-# exactly the Content-Length it declares.
-.check_web_response <- function(url, response) {
-  if (!identical(as.integer(response$status_code), 200L)) {
-    .abort("Expected HTTP 200 for ", url, ", received ", response$status_code, ".")
-  }
+# The bytes a response of the source holds; NULL when it says that the version
+# asked about is still the one. `listed`: the build's list names the file, so
+# it should be there.
+.web_answer <- function(source_url, path, response, etag = NULL, listed = FALSE) {
+  url <- .web_url(source_url, path)
+  if (identical(as.integer(response$status_code), 304L) && !is.null(etag)) return(NULL)
   headers <- curl::parse_headers_list(response$headers)
-  content_type <- .require_content_type(headers[["content-type"]], paste0("HTTP Content-Type for ", url))
-  length_header <- headers[["content-length"]]
-  if (is.null(length_header) || !grepl("^[0-9]+$", length_header)) {
-    .abort("HTTP Content-Length is missing or invalid for ", url, ".")
-  }
-  if (length(response$content) != as.numeric(length_header)) {
-    .abort(
-      "HTTP body length for ", url, " is ", length(response$content), ", expected ",
-      length_header, "."
+  if (!identical(as.integer(response$status_code), 200L)) {
+    elsewhere <- headers[["location"]]
+    .web_refused(
+      if (listed && identical(as.integer(response$status_code), 404L)) "web-asset-missing" else "web-response-status", url, " answered HTTP ", response$status_code, if (!is.null(elsewhere)) paste0(" and leads to ", elsewhere)
     )
   }
-  list(data = response$content, content_type = content_type)
+  encoding <- tolower(trimws(headers[["content-encoding"]] %||% "identity"))
+  if (!encoding %in% c("identity", "gzip")) {
+    .web_refused("web-response-encoding", url, " came in an encoding that was not asked for: ", encoding)
+  }
+  c(.web_bytes(response$content, identical(encoding, "gzip")), list(etag = headers[["etag"]]))
 }
 
-.fetch_web <- function(source_url, path, timeout) {
-  url <- .web_url(source_url, path)
-  .check_web_response(url, curl::curl_fetch_memory(url, handle = .web_handle(timeout)))
+# The bytes a response holds for `asset`, the ones the build's list declares.
+.web_sent <- function(source_url, asset, response) {
+  answer <- .web_answer(source_url, asset$path, response, listed = TRUE)
+  file <- .web_bytes(answer$data, answer$gzipped)
+  if (!.web_is_as_declared(file, asset)) {
+    # A build that is being published, or an error page a proxy sends as the file.
+    .web_refused("web-asset-digest", source_url, " sent other bytes for ", asset$path, " than its list of files declares")
+  }
+  file
 }
 
-# Downloads in flight at once, as web_cache.py: the six connections per host a
-# browser opens to a site, so the source sees no more than a browser loading
-# the app asks of it. One file at a time, a build of over a thousand files
-# takes minutes (measured: 26_decisions_served_store_and_widgets.md).
-.concurrent_downloads <- 6L
+# Seconds on a clock nobody sets.
+.web_clock <- function() proc.time()[["elapsed"]]
 
-# Several files of the source at once, each read whole and checked as
-# .fetch_web checks one; named by path, in the order asked. The first failure
-# stops the build.
-.fetch_web_all <- function(source_url, paths, timeout) {
-  pool <- curl::new_pool(total_con = .concurrent_downloads, host_con = .concurrent_downloads)
-  responses <- list()
-  failures <- list()
-  for (path in paths) {
-    local({
-      asked <- path
-      curl::curl_fetch_multi(
-        .web_url(source_url, asked),
-        done = function(response) responses[[asked]] <<- response,
-        fail = function(message) failures[[asked]] <<- message,
-        pool = pool,
-        handle = .web_handle(timeout)
-      )
+# Ask for each of `paths`, side by side; `take(path, response)` gets each
+# response as it comes. A file is given up when its connection is cut, or sends
+# nothing for `source$timeout` seconds; when the whole line does, every file is.
+# What was given up is asked for again, over new connections, as long as each
+# round brings something: a file, or more of one than the rounds before. So a
+# line that comes back is used, however often it stands still, and a dead one,
+# or one that is always cut at the same place, ends in the error it last had.
+# What the source refuses is not asked for again.
+.web_each <- function(source, paths, take, etag = NULL) {
+  while (length(paths) > 0L) {
+    source$further <- FALSE
+    left <- .web_round(source, paths, take, etag)
+    paths <- left$paths
+    if (length(paths) > 0L) {
+      if (!source$further) .abort(left$reason)
+      source$pool <- .web_connections()
+    }
+  }
+  invisible(NULL)
+}
+
+# One round of .web_each(): the paths given up, and why the last one was. The
+# next file is asked for when one has come: the time a file may send nothing is
+# counted from when curl is given it, also while it waits for a connection.
+# curl's own rule for a silent transfer (low_speed_time) goes by a mean of the
+# last seconds: a file that was coming would be given up later than one that had
+# not begun, and what a start does would hang on which there were.
+.web_round <- function(source, paths, take, etag) {
+  pool <- source$pool
+  running <- list()
+  last <- numeric()
+  heard <- .web_clock()
+  left <- list(paths = character(), reason = NULL)
+  error <- NULL
+  stop_all <- function() for (handle in curl::multi_list(pool)) curl::multi_cancel(handle)
+  on.exit(stop_all(), add = TRUE)
+  ended <- function(path) {
+    running[[path]] <<- NULL
+    last <<- last[names(last) != path]
+  }
+  give_up <- function(path, reason) {
+    ended(path)
+    left <<- list(paths = c(left$paths, path), reason = reason)
+  }
+  came <- function(path, size) {
+    heard <<- last[[path]] <<- .web_clock()
+    source$told <- FALSE
+    source$answered <- TRUE
+    if (size > (source$furthest[[path]] %||% 0)) {
+      source$furthest[[path]] <- size
+      source$further <- TRUE
+    }
+  }
+  next_file <- function() {
+    if (length(paths) == 0L) return(invisible(NULL))
+    path <- paths[[1L]]
+    paths <<- paths[-1L]
+    pieces <- list()
+    size <- 0
+    handle <- .web_handle(source, etag)
+    running[[path]] <<- handle
+    last[[path]] <<- .web_clock()
+    curl::curl_fetch_multi(
+      .web_url(source$url, path),
+      data = function(bytes, ...) {
+        if (length(bytes) == 0L) return(invisible(NULL))
+        pieces[[length(pieces) + 1L]] <<- bytes
+        size <<- size + length(bytes)
+        came(path, size)
+      },
+      done = function(response) {
+        came(path, size)
+        source$further <- TRUE
+        ended(path)
+        response$content <- as.raw(unlist(pieces))
+        begun <- .web_clock()
+        tryCatch(take(path, response), error = function(refused) error <<- refused)
+        # The time this computer took to keep the file is not the line's.
+        spent <- .web_clock() - begun
+        last <<- last + spent
+        heard <<- heard + spent
+        if (is.null(error)) next_file() else stop_all()
+      },
+      fail = function(message) {
+        give_up(path, message)
+        next_file()
+      },
+      pool = pool, handle = handle
+    )
+  }
+  for (each in seq_len(.web_at_once)) next_file()
+  waiting <- source$timeout / 3
+  silent <- .fill_message(.web_app_silent, seconds = format(source$timeout))
+  while (curl::multi_run(timeout = min(0.5, source$timeout / 15), pool = pool)$pending > 0L) {
+    now <- .web_clock()
+    if (!source$quiet && !source$told && now - heard >= waiting) {
+      source$told <- TRUE
+      .inform(.fill_message(.web_app_waiting, source = source$url, seconds = format(waiting)))
+    }
+    if (now - heard >= source$timeout) {
+      left <- list(paths = c(left$paths, names(running), paths), reason = silent)
+      break
+    }
+    for (path in names(last)[now - last >= source$timeout]) {
+      curl::multi_cancel(running[[path]])
+      give_up(path, silent)
+      next_file()
+    }
+  }
+  if (!is.null(error)) stop(error)
+  left
+}
+
+# Fetch the files at `paths` and keep each as it comes: what came whole stays,
+# whatever becomes of the others.
+.web_fetch <- function(source, build, paths) {
+  .web_each(source, paths, function(path, response) {
+    asset <- .web_asset(build$inventory, path)
+    .web_keep(build, asset, .web_sent(source$url, asset, response))
+  })
+}
+
+# --- The folder ------------------------------------------------------------------
+
+# What build.json says: the source, the digest of the build's list of files,
+# the tag the source gave that list, and the list of the build before. NULL
+# when the folder holds no web app.
+.read_web_record <- function(dir) {
+  place <- file.path(dir, "build.json")
+  if (!file.exists(place)) return(NULL)
+  raw <- tryCatch(.read_json_file(place), error = function(error) .web_refused("web-cache-record", place, " is no JSON"))
+  is_text <- function(value, pattern = "") is.character(value) && length(value) == 1L && grepl(pattern, value)
+  digest <- "^[0-9a-f]{64}$"
+  if (!is.list(raw) || !identical(raw[["version"]], 1L) || !is_text(raw[["source_url"]]) || !is_text(raw[["inventory"]], digest) ||
+      !(is.null(raw[["etag"]]) || is_text(raw[["etag"]])) || !(is.null(raw[["previous"]]) || is_text(raw[["previous"]], digest))) {
+    .web_refused("web-cache-record", place, " does not say which build of the web app is kept")
+  }
+  raw
+}
+
+.web_record_text <- function(source_url, inventory, etag, previous) {
+  charToRaw(.json_text(list(version = 1L, source_url = source_url, inventory = inventory, etag = etag, previous = previous)))
+}
+
+# The content of a build's list of files, kept as it reads under `sha256`;
+# NULL when the folder does not hold it whole.
+.stored_web_list <- function(dir, sha256) {
+  place <- .web_place(dir, sha256)
+  content <- if (file.exists(place)) tryCatch(suppressWarnings(.read_bytes(place)), error = function(error) NULL)
+  if (!is.null(content) && identical(.native_sha256(content), sha256)) content
+}
+
+# One build of the web app, as a viewer serves it. `unreachable` is why the
+# source gave no whole build of its own when this one, kept from before, is
+# served instead; `held` what it holds, by digest; `told$unwritten` why the
+# folder does not take what was fetched.
+.web_build <- function(dir, source_url, inventory, timeout) {
+  list(
+    dir = dir, source_url = source_url, inventory = inventory, timeout = timeout,
+    unreachable = NULL, held = new.env(parent = emptyenv()), told = new.env(parent = emptyenv())
+  )
+}
+
+# The needed files the folder does not hold whole, the largest first; every
+# other one is read, checked and held.
+.web_missing <- function(build, needed) {
+  lost <- vapply(needed, function(path) is.null(.web_held(build, .web_asset(build$inventory, path))), logical(1L))
+  sizes <- build$inventory$assets$bytes[match(needed, build$inventory$assets$path)]
+  needed[order(-sizes)][lost[order(-sizes)]]
+}
+
+# The build the folder's record names, all of its needed files there.
+.kept_web_build <- function(dir, record, timeout) {
+  listed <- .stored_web_list(dir, record[["inventory"]])
+  if (is.null(listed)) .web_refused("web-cache-files", dir, " has lost the list of the web app's files")
+  build <- .web_build(dir, record[["source_url"]], .served_web_inventory(listed), timeout)
+  offline <- .web_asset(build$inventory, .web_offline_files_path)
+  needs <- .web_held(build, offline)
+  lost <- if (is.null(needs)) offline$path else .web_missing(build, .web_needed(build$inventory, .web_plain(needs, offline$bytes)))
+  if (length(lost) > 0L) {
+    .web_refused("web-cache-files", dir, " has lost ", length(lost), " ", .plural(length(lost), "file"), " of the web app, ", lost[[1L]], " among them")
+  }
+  build
+}
+
+# Remove the files a day old that neither the build served nor the one before
+# it names (a viewer that still runs may serve the latter), and what a download
+# cut short left. A younger one may be of a start that runs. Windows removes
+# none that is being read: the next new build does.
+.sweep_web_files <- function(build, inventory, previous) {
+  named <- c(inventory, previous, build$inventory$assets$sha256)
+  before <- if (!is.null(previous)) .stored_web_list(build$dir, previous)
+  if (!is.null(before)) named <- c(named, .parse_web_inventory(before)$assets$sha256)
+  present <- list.files(file.path(build$dir, "files"), all.files = TRUE, no.. = TRUE)
+  is_kept <- grepl("^[0-9a-f]{64}([.]gz)?$", present)
+  places <- file.path(build$dir, "files", present)
+  age <- as.numeric(Sys.time()) - as.numeric(file.mtime(places))
+  gone <- ifelse(is_kept, !sub("[.]gz$", "", present) %in% named, grepl("^[.][0-9a-f]+[.]part$", present))
+  unlink(places[which(gone & age > .web_abandoned_seconds)], force = TRUE)
+}
+
+# The build `source_url` publishes now, its needed files in the folder: `kept`,
+# from before, when it is that build.
+.published_web_build <- function(source, dir, kept, record) {
+  source_url <- source$url
+  etag <- if (!is.null(kept)) record[["etag"]]
+  answer <- NULL
+  .web_each(source, .web_inventory_path, function(path, response) answer <<- .web_answer(source_url, path, response, etag), etag)
+  if (is.null(answer)) return(kept)
+  content <- .web_plain(answer)
+  digest <- .native_sha256(content)
+  same <- identical(record[["inventory"]], digest)
+  previous <- if (same) record[["previous"]] else record[["inventory"]]
+  if (!is.null(kept) && same) {
+    # Every file of it is there: a folder that takes no new tag for the list only has the list sent again.
+    tryCatch(.web_write_whole(file.path(dir, "build.json"), .web_record_text(source_url, digest, answer$etag, previous)), error = function(error) NULL)
+    return(kept)
+  }
+  build <- .web_build(dir, source_url, .served_web_inventory(content), source$timeout)
+  .web_write(build, .web_place(dir, digest), content)
+  offline <- .web_asset(build$inventory, .web_offline_files_path)
+  if (is.null(.web_held(build, offline))) .web_fetch(source, build, offline$path)
+  needed <- .web_needed(build$inventory, .web_plain(.web_held(build, offline), offline$bytes))
+  source$begun <- list(build = build, needed = needed)
+  missing <- .web_missing(build, needed)
+  if (length(missing) > 0L) {
+    if (!source$quiet) {
+      .inform("Downloading the Cellucid web app (", length(missing), " ", .plural(length(missing), "file"), ") from ", source_url, " into ", dir, ".")
+    }
+    .web_fetch(source, build, missing)
+  }
+  # The record names a build whose files are all in the folder. One that another
+  # start reads (Windows) is written by the next start.
+  if (is.null(build$told$unwritten) &&
+      .web_write(build, file.path(dir, "build.json"), .web_record_text(source_url, digest, answer$etag, previous))) {
+    # The list of the build before may be one this package cannot read.
+    tryCatch(.sweep_web_files(build, digest, previous), cellucid_web_cache_error = function(error) NULL)
+  }
+  # Said even when quiet, as the notice of a kept build is.
+  if (!is.null(build$told$unwritten)) {
+    .inform(.fill_message(.web_app_unkept_notice, cache_dir = dir, reason = build$told$unwritten))
+  }
+  build
+}
+
+# What the folder holds of the app after a download that did not end; NULL for nothing.
+.web_kept_so_far <- function(dir, source) {
+  begun <- source$begun
+  if (!is.null(begun)) {
+    here <- if (is.null(begun$build$told$unwritten)) length(begun$needed) - length(.web_missing(begun$build, begun$needed)) else 0L
+    return(if (here > 0L) .fill_message(.web_app_part_kept, cache_dir = dir, files = here, all = length(begun$needed)))
+  }
+  if (any(grepl("^[0-9a-f]{64}([.]gz)?$", list.files(file.path(dir, "files"))))) .fill_message(.web_app_some_kept, cache_dir = dir)
+}
+
+# The web app to serve: the build `source_url` publishes now, the files it needs
+# with no network in `dir`; what was there already is not fetched again. When
+# the source gives no whole build (no network, a build that is being
+# published), the one kept from it is served, and said; with none, the error
+# says what is missing and how to get it. A file that got nothing for `timeout`
+# seconds is given up and asked for again, as long as anything comes
+# (.web_each()), and what came is kept for the next start. A folder that cannot
+# be written to stops no start: the build is served from memory, and that is
+# said. `source_url` NULL asks for nothing: the kept build, wherever it came from.
+.establish_web_build <- function(dir, source_url, timeout = 15, quiet = FALSE) {
+  source_url <- if (!is.null(source_url)) .require_source_url(source_url)
+  record <- NULL
+  read_kept <- function() {
+    record <<- .read_web_record(dir)
+    if (is.null(record)) .web_refused("web-cache-missing", .fill_message(.web_app_not_kept, cache_dir = dir))
+    if (!is.null(source_url) && !identical(record[["source_url"]], source_url)) {
+      .web_refused("web-cache-source-other", "it came from ", record[["source_url"]], ", not from ", source_url)
+    }
+    .kept_web_build(dir, record, timeout)
+  }
+  if (is.null(source_url)) return(read_kept())
+  kept <- tryCatch(read_kept(), error = function(error) error)
+  problem <- if (inherits(kept, "error")) kept
+  if (!is.null(problem)) kept <- NULL
+  source <- .web_source(source_url, timeout, quiet)
+  tryCatch(.published_web_build(source, dir, kept, record), error = function(error) {
+    reason <- conditionMessage(error)
+    if (is.null(kept)) {
+      if (inherits(error, "cellucid_web_cache_error") && error$code %in% .web_not_published_yet) {
+        .web_refused("web-app-not-published", .fill_message(
+          .web_app_not_published, version = as.character(utils::packageVersion("cellucid")), source = source_url, reason = reason
+        ))
+      }
+      nothing_kept <- inherits(problem, "cellucid_web_cache_error") && identical(problem$code, "web-cache-missing")
+      part <- if (nothing_kept || !is.null(source$begun)) .web_kept_so_far(dir, source)
+      cache <- part %||% if (nothing_kept) {
+        conditionMessage(problem)
+      } else {
+        .fill_message(.web_app_copy_unreadable, cache_dir = dir, problem = conditionMessage(problem))
+      }
+      then <- if (!source$answered) .web_app_connect else if (is.null(part)) .web_app_try_again else .web_app_go_on
+      .web_refused("web-app-unavailable", .fill_message(.web_app_unavailable, source = source_url, reason = reason, cache = cache, then = then))
+    }
+    # Said even when quiet, as cellucid-python says it: the app is the one kept
+    # here, not what the source publishes now.
+    .inform(.fill_message(.web_app_kept_notice, source = source_url, reason = reason, build_id = kept$inventory$build_id))
+    kept$unreachable <- reason
+    kept
+  })
+}
+
+# The file of the app at `path`: from what the build holds, else from the
+# folder, else from the source; its asset and its bytes. NULL for a path the
+# build does not have.
+.web_file <- function(build, path) {
+  asset <- .web_asset(build$inventory, path)
+  if (is.null(asset)) return(NULL)
+  file <- .web_held(build, asset)
+  if (is.null(file)) {
+    file <- tryCatch({
+      if (!is.null(build$unreachable)) .abort(build$unreachable)
+      .web_fetch(.web_source(build$source_url, build$timeout), build, path)
+      .web_held(build, asset)
+    }, error = function(error) {
+      .web_refused("web-file-missing", .fill_message(
+        .web_app_file_missing,
+        build_id = build$inventory$build_id, source = build$source_url, reason = conditionMessage(error), path = path
+      ))
     })
   }
-  curl::multi_run(pool = pool)
-  if (length(failures) > 0L) {
-    .abort("Could not download ", .web_url(source_url, names(failures)[[1L]]), ": ", failures[[1L]])
-  }
-  stats::setNames(lapply(paths, function(path) .check_web_response(.web_url(source_url, path), responses[[path]])), paths)
-}
-
-# The bytes the cache from `source_url` holds for `asset` when they are
-# exactly the ones the new inventory declares, else NULL: an unchanged file is
-# not downloaded again.
-.active_copy <- function(cache_dir, source_url, asset) {
-  tryCatch(
-    {
-      if (!identical(.read_cache_source(cache_dir), source_url)) return(NULL)
-      bytes <- .read_bytes(file.path(cache_dir, asset$path))
-      .verify_asset_bytes(asset, bytes)
-      bytes
-    },
-    error = function(error) NULL,
-    warning = function(warning) NULL
-  )
-}
-
-# Stage one build beside the cache -- each file the cache holds with the
-# declared bytes copied from it, every other one downloaded (several at once)
-# and checked -- check it whole, and swap it in.
-.download_web_build <- function(cache_dir, source_url, inventory, inventory_bytes, timeout, quiet) {
-  parent <- dirname(cache_dir)
-  .dir_create(parent)
-  stage <- tempfile(paste0(".", basename(cache_dir), ".staging-"), tmpdir = parent)
-  .dir_create(stage)
-  on.exit(unlink(stage, recursive = TRUE, force = TRUE), add = TRUE)
-  place <- function(path, bytes) {
-    target <- file.path(stage, path)
-    .dir_create(dirname(target))
-    writeBin(bytes, target)
-  }
-  missing <- character()
-  for (asset in inventory$assets) {
-    kept <- .active_copy(cache_dir, source_url, asset)
-    if (is.null(kept)) missing <- c(missing, asset$path) else place(asset$path, kept)
-  }
-  if (!quiet && length(missing) > 0L) {
-    total <- sum(vapply(inventory$assets[missing], function(asset) asset$bytes, numeric(1L)))
-    .inform(
-      "Downloading the Cellucid web app (", length(missing), " ", .plural(length(missing), "file"), ", ",
-      format(round(total / 1e6, 1), nsmall = 1), " MB) from ", source_url, " into ", cache_dir, "."
-    )
-  }
-  responses <- .fetch_web_all(source_url, missing, timeout)
-  for (path in missing) {
-    asset <- inventory$assets[[path]]
-    response <- responses[[path]]
-    if (!identical(.media_type(response$content_type), .media_type(asset$content_type))) {
-      .abort(
-        "Web asset '", asset$path, "' response media type is '", .media_type(response$content_type),
-        "', expected '", .media_type(asset$content_type), "'."
-      )
-    }
-    .verify_asset_bytes(asset, response$data)
-    place(asset$path, response$data)
-  }
-  writeBin(inventory_bytes, file.path(stage, .web_inventory_file))
-  writeBin(charToRaw(.source_record(source_url)), file.path(stage, .web_source_file))
-  .verify_web_cache(stage, expected_source_url = source_url)
-  backup <- NULL
-  if (dir.exists(cache_dir)) {
-    backup <- tempfile(paste0(".", basename(cache_dir), ".previous-"), tmpdir = parent)
-    if (!file.rename(cache_dir, backup)) .abort("Could not move the previous web cache aside: ", cache_dir)
-  }
-  if (!file.rename(stage, cache_dir)) {
-    if (!is.null(backup)) file.rename(backup, cache_dir)
-    .abort("Could not move the downloaded web build to ", cache_dir, ".")
-  }
-  if (!is.null(backup)) unlink(backup, recursive = TRUE, force = TRUE)
-  invisible(cache_dir)
-}
-
-# The verified web build to serve: its folder and inventory. `source_url`
-# NULL serves the cache as it is, with no network access.
-.establish_web_build <- function(cache_dir, source_url, timeout = 15, quiet = FALSE) {
-  if (is.null(source_url)) {
-    return(.web_build(cache_dir, .verify_web_cache(cache_dir)))
-  }
-  source_url <- .require_source_url(source_url)
-  published <- tryCatch(
-    .fetch_web(source_url, .web_inventory_file, timeout),
-    error = function(error) error
-  )
-  if (inherits(published, "error")) {
-    # The source cannot be read (offline, blocked, down): a cache whose every
-    # file matches its inventory's SHA-256 is that build exactly, so it is
-    # served; else the error says what is missing and how to get it.
-    cached <- tryCatch(.verify_web_cache(cache_dir, expected_source_url = source_url), error = function(error) error)
-    if (inherits(cached, "error")) {
-      cache <- if (dir.exists(cache_dir)) {
-        .fill_message(.web_app_cache_unverified, cache_dir = cache_dir, problem = conditionMessage(cached))
-      } else {
-        .fill_message(.web_app_not_cached, cache_dir = cache_dir)
-      }
-      .abort(.fill_message(
-        .web_app_unavailable,
-        source = source_url, reason = conditionMessage(published), cache = cache
-      ))
-    }
-    # Said even when quiet, as cellucid-python says it: the app is the cached
-    # build, not what the source publishes now.
-    .inform(.fill_message(.web_app_offline_notice, source = source_url, build_id = cached$build_id))
-    return(.web_build(cache_dir, cached))
-  }
-  if (!identical(published$content_type, "application/json; charset=utf-8")) {
-    .abort("Web asset inventory response Content-Type must be 'application/json; charset=utf-8'.")
-  }
-  inventory <- .parse_web_inventory(published$data)
-  cached <- tryCatch(.verify_web_cache(cache_dir, expected_source_url = source_url), error = function(error) NULL)
-  if (!is.null(cached) && identical(cached$build_id, inventory$build_id)) {
-    return(.web_build(cache_dir, cached))
-  }
-  .download_web_build(cache_dir, source_url, inventory, published$data, timeout, quiet)
-  .web_build(cache_dir, .parse_web_inventory(published$data))
-}
-
-# One declared asset, read and checked; NULL when the build does not declare it.
-# The established build: its folder, its inventory, and the assets already
-# checked against their digests (by size and modification time).
-.web_build <- function(dir, inventory) {
-  list(dir = dir, inventory = inventory, verified = new.env(parent = emptyenv()))
-}
-
-# One declared asset, checked against its digest the first time it is served
-# (and again whenever its file changes), then served from disk: its bytes
-# are neither read nor hashed again for every request. A file changes when
-# its version does (.file_version(): size, modification and status-change
-# time, identity), so one rewritten in place with its modification time put
-# back, or replaced by a copy (cp -p), is checked again.
-.read_web_asset <- function(build, path) {
-  asset <- build$inventory$assets[[path]]
-  if (is.null(asset)) return(NULL)
-  file <- file.path(build$dir, path)
-  version <- .file_version(file)
-  if (is.null(version)) .abort("The web build lost ", path, "; clear it with cellucid_clear_web_cache().")
-  stamp <- version$etag
-  verified <- build$verified
-  if (!is.environment(verified) || !identical(get0(.symbol_keys(path), envir = verified, inherits = FALSE), stamp)) {
-    .verify_asset_bytes(asset, .read_bytes(file))
-    if (is.environment(verified)) assign(.symbol_keys(path), stamp, envir = verified)
-  }
-  list(file = file, content_type = asset$content_type)
+  list(asset = asset, file = file)
 }
 
 # Hand-written help: man/cellucid_clear_web_cache.Rd.
 cellucid_clear_web_cache <- function(cache_dir = NULL) {
-  cache_dir <- if (is.null(cache_dir)) .default_web_cache_dir() else .validate_required_string(cache_dir, "cache_dir")
-  cache_dir <- normalizePath(path.expand(cache_dir), winslash = "/", mustWork = FALSE)
-  protected <- normalizePath(c(path.expand("~"), dirname(path.expand("~")), getwd(), "/"), winslash = "/", mustWork = FALSE)
-  if (cache_dir %in% protected || identical(dirname(cache_dir), cache_dir)) {
-    .abort(
-      "cache_dir must name a dedicated web cache folder, not ", cache_dir, ": clearing ",
-      "removes the whole folder."
-    )
-  }
-  if (dir.exists(cache_dir)) {
-    if (nzchar(Sys.readlink(cache_dir))) .abort("The web cache must not be a symbolic link: ", cache_dir)
-    unlink(cache_dir, recursive = TRUE, force = TRUE)
-  }
+  cache_dir <- .require_web_cache_dir(cache_dir, "cache_dir")
+  if (dir.exists(cache_dir)) unlink(cache_dir, recursive = TRUE, force = TRUE)
   invisible(cache_dir)
 }

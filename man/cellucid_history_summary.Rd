@@ -5,18 +5,20 @@
 \alias{cellucid_history_summary}
 \title{Summarize the history}
 \usage{
-cellucid_history_summary(viewer, tracker)
+cellucid_history_summary(viewer, ..., deleted = 20, history)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
-\item{tracker}{A tracker by its name or its id (history_summary lists them); the tracker in use when left out. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
+\item{...}{Nothing: the arguments after it are given by name.}
+\item{deleted}{How many entries of Recently deleted to list, the newest first (20 when left out). A whole number (at least 1). Default \code{20}, the viewer's own.}
+\item{history}{A history by its name or its id (history_summary lists them); the history in use when left out. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
-\code{\link{cellucid_action_result}(request)} returns what it read: a list of \code{active_branch}, \code{bookmarks}, \code{branches} (Every branch, in id order (archived ones flagged)), \code{groups} (Every group, in id order: a named run of consecutive steps of one branch), \code{head} (The step shown now), \code{main_branch}, \code{notes} (The notes on the tracker itself (the methods paragraph's opening)), \code{pending}, \code{recently_deleted} (Entries that can be undone), \code{recording}, \code{stale} (Results whose inputs changed since (history_stale lists them)), \code{steps} (Steps of the tracker, the root included), \code{tracker}, \code{trackers} (Every tracker not removed), \code{turns}. Cells in it are original positions (0-based rows of the dataset's obs).
+\code{\link{cellucid_action_result}(request)} returns what it read: a list of \code{active_branch}, \code{bookmarks}, \code{branches} (Every branch, in id order (archived ones flagged)), \code{groups} (Every group, in id order: a named run of consecutive steps of one branch), \code{head} (The step shown now), \code{histories} (Every history not removed), \code{history}, \code{main_branch}, \code{notes} (The notes on the history itself (the methods paragraph's opening)), \code{pending}, \code{recently_deleted} (What Recently deleted holds, of every history (removed ones too) or of the one named. A deleted field is not here: fields_list lists those), \code{recording}, \code{stale} (Results whose inputs changed since (history_stale lists them)), \code{steps} (Steps of the history, the root included), \code{turns}. Cells in it are original positions (0-based rows of the dataset's obs).
 }
 \description{
-The history at a glance: trackers, branches (fork step, tip, steps, main, locked, archived), bookmarks, turns, stale results and Recently deleted, without the steps; the notes on the tracker, each branch, group and turn in full (a shared session's notes are its sender's account). Read it before acting on the history.
+The history at a glance: histories, branches (fork step, tip, steps, main, locked, archived), bookmarks, turns, stale results and what is in Recently deleted, the newest first, without the steps; the notes on the history, each branch, group and turn in full (a shared session's notes are its sender's account). Read it before acting on the history.
 }
 \details{
 The viewer's action \code{history.summary} (History). It reads, and changes nothing: it makes no step of the history.

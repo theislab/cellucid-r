@@ -42,7 +42,8 @@
 .validate_url <- function(value, arg) {
   value <- .validate_optional_text(value, arg)
   if (!is.null(value) && !grepl("^https?://[^/?#[:space:]]+", value, ignore.case = TRUE)) {
-    .abort(
+    .argument_refused(
+      "argument-url",
       arg, " must be an absolute http:// or https:// address; got '", value, "'."
     )
   }
@@ -56,7 +57,7 @@
   url <- .validate_url(url, url_arg)
   if (is.null(text)) {
     if (!is.null(url)) {
-      .abort(text_arg, " is required whenever ", url_arg, " is supplied.")
+      .argument_refused("argument-url-text", text_arg, " is required whenever ", url_arg, " is supplied.")
     }
     return(NULL)
   }

@@ -1,18 +1,8 @@
-# The web app the viewer serves: the published build, downloaded once into a
-# cache and checked file by file with cellucid-python's rules
-# (web_cache.py): the inventory's exact schema, the build id stamped in
-# index.html, every file's length and SHA-256. Downloads come from a local
-# server of the fixture build (python/web_source.py), never the internet.
-
-fixture_web <- function() testthat::test_path("fixtures", "web")
-inventory_bytes <- function() {
-  path <- file.path(fixture_web(), "cellucid-web-assets.json")
-  readBin(path, "raw", file.size(path))
-}
-inventory_with <- function(change) {
-  inventory <- jsonlite::fromJSON(rawToChar(inventory_bytes()), simplifyVector = FALSE)
-  charToRaw(as.character(jsonlite::toJSON(change(inventory), auto_unbox = TRUE)))
-}
+# The web app a viewer serves (R/web-cache.R): what a start fetches of it and
+# keeps, by the rules of cellucid-python's web cache (web_cache.py). The
+# address it comes from is a real one on this computer (python/web_site.py,
+# which cellucid-python's tests use too), never the internet, so what is asked
+# is what is asserted.
 
 test_that("SHA-256 is computed as FIPS 180-4 defines it", {
   sha <- cellucid:::.native_sha256
@@ -23,196 +13,445 @@ test_that("SHA-256 is computed as FIPS 180-4 defines it", {
     "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
   )
   expect_identical(sha(as.raw(rep(0x61, 1e6))), "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0")
-  # The fixture inventory records index.html's SHA-256 as `shasum -a 256` gives it.
-  recorded <- jsonlite::fromJSON(rawToChar(inventory_bytes()), simplifyVector = FALSE)$assets[[2L]]
-  expect_identical(recorded$path, "index.html")
-  expect_identical(sha(readBin(file.path(fixture_web(), "index.html"), "raw", 1e5)), recorded$sha256)
 })
 
-test_that("the inventory is parsed with its one exact schema", {
-  parse <- cellucid:::.parse_web_inventory
-  inventory <- parse(inventory_bytes())
-  expect_identical(inventory$build_id, "fixture-build-1")
-  expect_identical(names(inventory$assets), c("assets/app.js", "index.html"))
-  expect_error(parse(inventory_with(function(x) { x$version <- 2L; x })), "version must be integer 1")
-  expect_error(parse(inventory_with(function(x) { x$extra <- 1L; x })), "exactly version, build_id")
-  expect_error(parse(inventory_with(function(x) { x$assets <- rev(x$assets); x })), "must be sorted")
-  expect_error(parse(inventory_with(function(x) { x$assets <- x$assets[1]; x })), "must contain index.html")
-  expect_error(parse(inventory_with(function(x) { x$assets[[1]]$path <- "../app.js"; x })), "empty or dot segment")
-  expect_error(parse(inventory_with(function(x) { x$assets[[1]]$path <- "assets/CON.js"; x })), "not portable")
-  expect_error(parse(inventory_with(function(x) { x$assets[[1]]$sha256 <- "abc"; x })), "invalid sha256")
-  expect_error(parse(inventory_with(function(x) { x$assets[[1]]$content_type <- "Text/JS"; x })), "MIME type")
-  expect_error(parse(charToRaw("{")), "valid JSON")
+# --- The address ------------------------------------------------------------------
+
+inventory_name <- "cellucid-web-assets.json"
+offline_name <- "assets/offline-files.json"
+
+# The address a build is published at, until the calling test ends:
+# `publish(files, ...)` writes the build (`...`: site.json's fields, see
+# python/web_site.py), `asked()` says what was asked since it was last called,
+# `stands()` whether the line stands still now.
+local_web_site <- function(env = parent.frame()) {
+  python <- Sys.which("python3")
+  testthat::skip_if(!nzchar(python), "no python3 to serve a build")
+  folder <- tempfile("cellucid_site_")
+  dir.create(folder)
+  folder <- normalizePath(folder, winslash = "/")
+  site <- list(
+    publish = function(files, ...) {
+      unlink(setdiff(list.files(folder, full.names = TRUE), file.path(folder, "site.json")), recursive = TRUE)
+      for (path in names(files)) {
+        dir.create(dirname(file.path(folder, path)), recursive = TRUE, showWarnings = FALSE)
+        writeBin(charToRaw(files[[path]]), file.path(folder, path))
+      }
+      writeLines(jsonlite::toJSON(list(...), auto_unbox = TRUE), file.path(folder, "site.json"))
+    },
+    asked = function() {
+      log <- file.path(folder, ".asked")
+      lines <- if (file.exists(log)) readLines(log) else character()
+      unlink(log)
+      lines
+    },
+    stands = function() file.exists(file.path(folder, ".still")),
+    stop = function() writeLines("", file.path(folder, ".stop"))
+  )
+  port_file <- tempfile()
+  system2(python, c(shQuote(testthat::test_path("python", "web_site.py")), shQuote(folder), shQuote(port_file)), wait = FALSE)
+  do.call(base::on.exit, list(bquote(.(site$stop)()), TRUE), envir = env)
+  deadline <- Sys.time() + 60
+  while (!file.exists(port_file) && Sys.time() < deadline) Sys.sleep(0.05)
+  testthat::skip_if(!file.exists(port_file), "the address of the build did not start")
+  site$url <- paste0("http://127.0.0.1:", readLines(port_file, warn = FALSE))
+  site
+}
+
+web_build <- list(
+  `index.html` = "<!doctype html><title>Cellucid</title>",
+  `assets/app.js` = strrep("export const build = 1;\n", 50),
+  `assets/app.js.map` = "{\"version\":3}",
+  `assets/main.css` = "body { color: #123456; }\n"
+)
+needed <- I(c("assets/app.js", "assets/main.css"))
+start <- function(dir, url, ...) cellucid:::.establish_web_build(dir, url, quiet = TRUE, ...)
+# Every file of the folder as a start of two days ago wrote it.
+a_day_older <- function(dir) {
+  Sys.setFileTime(list.files(file.path(dir, "files"), all.files = TRUE, no.. = TRUE, full.names = TRUE), Sys.time() - 2 * 24 * 3600)
+}
+content_of <- function(build, path) {
+  found <- cellucid:::.web_file(build, path)
+  rawToChar(cellucid:::.web_plain(found$file, found$asset$bytes))
+}
+
+# --- What a start fetches and keeps -------------------------------------------------
+
+test_that("a first start fetches what the app needs with no network, and a later one asks one question", {
+  site <- local_web_site()
+  site$publish(web_build, offline = needed)
+  dir <- file.path(tempfile("cellucid_cache_"), "web")
+  expect_message(build <- cellucid:::.establish_web_build(dir, site$url), "Downloading the Cellucid web app (3 files)", fixed = TRUE)
+  asked <- site$asked()
+  expect_identical(asked[1:2], paste(c(inventory_name, offline_name), "200"))
+  expect_setequal(asked[-(1:2)], paste(c("index.html", needed), "200"))
+  for (path in c("index.html", needed)) expect_identical(content_of(build, path), web_build[[path]], info = path)
+  expect_true(all(endsWith(setdiff(list.files(file.path(dir, "files")), cellucid:::.read_web_record(dir)$inventory), ".gz")))
+
+  expect_silent(again <- cellucid:::.establish_web_build(dir, site$url))
+  expect_identical(site$asked(), paste(inventory_name, "304"))
+  expect_identical(again$inventory, build$inventory)
+
+  # What only a page asks for is fetched when it does, and kept then.
+  for (time in 1:2) expect_identical(content_of(again, "assets/app.js.map"), web_build[["assets/app.js.map"]])
+  expect_identical(site$asked(), "assets/app.js.map 200")
+  expect_null(cellucid:::.web_file(again, "assets/none.js"))
+
+  # A running viewer keeps its build, whatever a later start brings or a person clears.
+  site$publish(utils::modifyList(web_build, list(`assets/main.css` = "body {}")), build_id = "build-2", offline = needed)
+  site$asked()
+  expect_identical(start(dir, site$url)$inventory$build_id, "build-2")
+  expect_setequal(site$asked(), paste(c(inventory_name, offline_name, "assets/main.css"), "200"))
+  cellucid_clear_web_cache(dir)
+  expect_identical(content_of(build, "assets/main.css"), web_build[["assets/main.css"]])
 })
 
-test_that("the inventory names the pages served without the isolation headers, each an HTML page of its own", {
-  parse <- cellucid:::.parse_web_inventory
-  expect_identical(parse(inventory_bytes())$pages_without_isolation_headers, character())
-  listing <- function(pages, ...) inventory_with(function(x) {
-    # One more page, assets/page.html, unless `...` says otherwise.
-    page <- utils::modifyList(
-      list(path = "assets/page.html", sha256 = strrep("ab", 32L), bytes = 8L, content_type = "text/html; charset=utf-8"),
-      list(...)
+test_that("a slow address is waited for as long as it sends, however many files wait behind the first ones", {
+  site <- local_web_site()
+  many <- c(web_build, stats::setNames(as.list(sprintf("export default %d;\n", 1:44)), sprintf("assets/part-%02d.js", 1:44)))
+  site$publish(many, offline = I(c(needed, names(many)[-(1:4)])), seconds = 0.7)
+  dir <- file.path(tempfile("cellucid_cache_"), "web")
+  took <- system.time(build <- start(dir, site$url, timeout = 2))[["elapsed"]]
+  expect_gt(took, 2)
+  expect_identical(content_of(build, "assets/part-44.js"), "export default 44;\n")
+})
+
+test_that("an address on this computer is asked past the proxy the environment names", {
+  site <- local_web_site()
+  site$publish(web_build, offline = needed)
+  before <- Sys.getenv("http_proxy", NA)
+  Sys.setenv(http_proxy = "http://127.0.0.1:9")
+  on.exit(if (is.na(before)) Sys.unsetenv("http_proxy") else Sys.setenv(http_proxy = before))
+  expect_null(start(file.path(tempfile("cellucid_cache_"), "web"), site$url)$unreachable)
+})
+
+test_that("the folder is the one cellucid-python keeps, each reading what the other wrote", {
+  site <- local_web_site()
+  fixture <- cellucid_read_fixture("web_app_kept.json")
+  dir <- file.path(tempfile("cellucid_cache_"), "web")
+  for (build in fixture$builds) {
+    if (dir.exists(dir)) a_day_older(dir)
+    do.call(site$publish, c(list(build$files), utils::modifyList(build$site, list(offline = I(unlist(build$site$offline))))))
+    start(dir, site$url)
+    record <- cellucid:::.read_web_record(dir)
+    expect_identical(record$source_url, site$url)
+    expect_identical(record[names(record) != "source_url"], build$record, info = build$site$build_id)
+    expect_setequal(list.files(file.path(dir, "files"), all.files = TRUE, no.. = TRUE), unlist(build$kept))
+  }
+  # What a download cut short left goes with the next new build, once it is a
+  # day old, as a file no build names does: before, it may be of a start that
+  # runs. A file of a person never does.
+  old <- file.path(dir, "files", c(".0a1.part", "thesis.zip.part"))
+  new <- file.path(dir, "files", c(".0a2.part", strrep("ab", 32L)))
+  for (part in old) writeLines("half", part)
+  a_day_older(dir)
+  for (part in new) writeLines("half", part)
+  site$publish(web_build, build_id = "build-4", offline = needed)
+  start(dir, site$url)
+  expect_identical(file.exists(c(old, new)), c(FALSE, TRUE, TRUE, TRUE))
+})
+
+test_that("a folder that cannot be written to or read stops no start, and that is said", {
+  skip_on_os("windows")
+  skip_if(identical(Sys.info()[["effective_user"]], "root"), "root writes into a folder without the right to")
+  site <- local_web_site()
+  site$publish(web_build, offline = needed)
+  dir <- file.path(tempfile("cellucid_cache_"), "web")
+  start(dir, site$url)
+  places <- c(dir, file.path(dir, "files"))
+  on.exit(Sys.chmod(places, "700"))
+  Sys.chmod(places, "500")
+  newer <- utils::modifyList(web_build, list(`assets/main.css` = "body {}"))
+  site$publish(newer, build_id = "build-2", offline = needed)
+  told <- cellucid:::.fill_message(cellucid:::.web_app_unkept_notice, cache_dir = dir, reason = "Permission denied")
+  expect_message(build <- start(dir, site$url), told, fixed = TRUE)
+  # It is not the address that failed, so what a page asks for beside is fetched.
+  expect_null(build$unreachable)
+  expect_identical(build$inventory$build_id, "build-2")
+  for (path in names(web_build)) expect_identical(content_of(build, path), newer[[path]], info = path)
+  Sys.chmod(places, "700")
+  expect_identical(start(dir, NULL)$inventory$build_id, "build-1")
+  # A file this account may not read is fetched like one that is not there.
+  Sys.chmod(cellucid:::.web_place(dir, cellucid:::.native_sha256(charToRaw(web_build[["index.html"]])), TRUE), "000")
+  site$asked()
+  expect_silent(build <- start(dir, site$url))
+  expect_identical(build$inventory$build_id, "build-2")
+  expect_true("index.html 200" %in% site$asked())
+  # Another program's record is left as it is.
+  own <- folder_of(list(`build.json` = "{\"name\": \"thesis\"}"))
+  expect_argument_refusal(cellucid_clear_web_cache(own), "argument-cache-dir")
+  expect_argument_refusal(cellucid:::.require_web_cache_dir(own, "web_cache_dir"), "argument-cache-dir")
+  expect_true(file.exists(file.path(own, "build.json")))
+})
+
+test_that("an address that forwards is refused with where it leads", {
+  site <- local_web_site()
+  site$publish(web_build, offline = needed, moved = "https://viewer.example")
+  refused <- expect_web_refusal(start(file.path(tempfile("cellucid_cache_"), "web"), site$url), "web-app-unavailable")
+  expect_match(conditionMessage(refused), paste0("https://viewer.example/", inventory_name), fixed = TRUE)
+})
+
+test_that("the two packages' files of the web app's folder and address are the same", {
+  expect_shared_file("tests/testthat/python/web_site.py", "tests/_web_site.py", repository = "cellucid-python")
+  expect_shared_file("tests/testthat/fixtures/web_app_kept.json", "tests/fixtures/web_app_kept.json", repository = "cellucid-python")
+})
+
+test_that("whatever goes wrong at the address, the kept build is served and the reason said", {
+  site <- local_web_site()
+  site$publish(web_build, offline = needed)
+  dir <- file.path(tempfile("cellucid_cache_"), "web")
+  first <- start(dir, site$url)
+  said <- function(expr) {
+    told <- character()
+    withCallingHandlers(expr, message = function(condition) {
+      told <<- c(told, conditionMessage(condition))
+      invokeRestart("muffleMessage")
+    })
+    told
+  }
+  newer <- utils::modifyList(web_build, list(`assets/main.css` = "body {}"))
+  for (wrong in list(list(wrong = I("assets/main.css")), list(missing = I("assets/main.css")), list(missing = I(inventory_name)))) {
+    do.call(site$publish, c(list(newer, build_id = "build-2", offline = needed), wrong))
+    # Quiet or not, it says that the app is the one kept here.
+    told <- said(served <- start(dir, site$url))
+    expect_identical(served$inventory, first$inventory)
+    expect_identical(told, paste0(cellucid:::.fill_message(
+      cellucid:::.web_app_kept_notice, source = site$url, reason = served$unreachable, build_id = "build-1"
+    ), "\n"))
+  }
+  # With nothing kept there is nothing to serve; what came whole is not fetched again.
+  other <- file.path(tempfile("cellucid_cache_"), "web")
+  site$publish(newer, build_id = "build-2", offline = needed, wrong = I("assets/main.css"))
+  expect_web_refusal(start(other, site$url), "web-app-not-published")
+  site$publish(newer, build_id = "build-2", offline = needed)
+  site$asked()
+  expect_identical(start(other, site$url)$inventory$build_id, "build-2")
+  expect_true("assets/main.css 200" %in% site$asked())
+  # A damaged file is fetched again, whatever it unpacks to.
+  place <- cellucid:::.web_place(other, cellucid:::.native_sha256(charToRaw("body {}")), TRUE)
+  whole <- readBin(place, "raw", 1e4)
+  for (damaged in list(utils::head(whole, -5L), raw(0), memCompress(raw(1e6), "gzip"))) {
+    writeBin(damaged, place)
+    expect_null(start(other, site$url)$unreachable)
+    expect_identical(readBin(place, "raw", 1e4), whole)
+    expect_identical(site$asked(), paste(c(inventory_name, "assets/main.css"), "200"))
+  }
+  # An address that compresses nothing is kept as it comes.
+  site$publish(newer, build_id = "build-3", offline = needed, gzip = FALSE)
+  plain <- file.path(tempfile("cellucid_cache_"), "web")
+  start(plain, site$url)
+  expect_false(any(endsWith(list.files(file.path(plain, "files")), ".gz")))
+})
+
+test_that("a package that is out before its web app says so, and the next start works", {
+  site <- local_web_site()
+  spoken <- cellucid:::.viewer_protocol_schema
+  # The site in the minutes of a release: with the app of before 0.9.9, whose
+  # list says neither which protocol it speaks nor what it needs, with one
+  # whose page speaks the protocol before this package's, and half replaced.
+  for (before in list(
+    list(viewer_protocol = NA, missing = I("assets/offline-files.json")),
+    list(viewer_protocol = spoken - 1L, offline = needed),
+    list(offline = needed, missing = I("assets/offline-files.json")),
+    list(offline = needed, wrong = I("assets/main.css"))
+  )) {
+    dir <- file.path(tempfile("cellucid_cache_"), "web")
+    do.call(site$publish, c(list(web_build, build_id = "build-0"), before))
+    refused <- expect_web_refusal(start(dir, site$url), "web-app-not-published")
+    said <- cellucid:::.fill_message(
+      cellucid:::.web_app_not_published, version = as.character(utils::packageVersion("cellucid")), source = site$url
     )
-    x$assets <- c(x$assets[1L], list(page), x$assets[-1L])
-    x$pages_without_isolation_headers <- pages
-    x
+    expect_match(conditionMessage(refused), sub("[(].*$", "", said), fixed = TRUE)
+    expect_false(file.exists(file.path(dir, "build.json")))
+    site$publish(web_build, offline = needed, viewer_protocol = spoken)
+    build <- expect_silent(start(dir, site$url))
+    expect_identical(build$inventory$build_id, "build-1")
+    expect_null(build$unreachable)
+  }
+  # A kept app older than the package is not served.
+  listed <- jsonlite::parse_json(text_of(cellucid:::.stored_web_list(dir, cellucid:::.read_web_record(dir)$inventory)))
+  listed$viewer_protocol <- spoken - 1L
+  expect_web_refusal(cellucid:::.served_web_inventory(charToRaw(cellucid:::.json_text(listed))), "web-inventory-older")
+})
+
+test_that("with no network the kept build is served, and anything less says what is missing", {
+  dir <- kept_web_app(web_build)
+  nowhere <- "http://127.0.0.1:9"
+  record <- cellucid:::.read_web_record(dir)
+  save <- function(...) writeLines(cellucid:::.json_text(utils::modifyList(record, list(...))), file.path(dir, "build.json"))
+  save(source_url = nowhere)
+  build <- suppressMessages(start(dir, nowhere))
+  expect_identical(build$inventory$build_id, "fixture-build-1")
+  # What is not kept is not asked for either: a page gets its answer at once.
+  rm(list = ls(build$held), envir = build$held)
+  unlink(cellucid:::.web_place(dir, cellucid:::.native_sha256(charToRaw(web_build[["assets/main.css"]]))))
+  refused <- expect_web_refusal(cellucid:::.web_file(build, "assets/main.css"), "web-file-missing")
+  expect_true(grepl(build$unreachable, conditionMessage(refused), fixed = TRUE))
+  refused <- expect_web_refusal(start(dir, nowhere), "web-app-unavailable")
+  expect_true(grepl("assets/main.css", conditionMessage(refused), fixed = TRUE))
+  none <- tempfile()
+  refused <- expect_web_refusal(start(none, nowhere), "web-app-unavailable")
+  not_kept <- cellucid:::.fill_message(cellucid:::.web_app_not_kept, cache_dir = none)
+  expect_true(grepl(not_kept, conditionMessage(refused), fixed = TRUE))
+  # Asked for what is kept, wherever it came from, a start says what is wrong with it.
+  expect_web_refusal(start(none, NULL), "web-cache-missing")
+  expect_web_refusal(start(dir, NULL), "web-cache-files")
+  for (wrong in list(list(version = 2L), list(inventory = "../x"), list(source_url = 7L))) {
+    do.call(save, wrong)
+    expect_web_refusal(start(dir, NULL), "web-cache-record")
+  }
+  writeLines("{", file.path(dir, "build.json"))
+  expect_web_refusal(start(dir, NULL), "web-cache-record")
+  whole <- kept_web_app(web_build)
+  expect_identical(start(whole, NULL)$inventory$build_id, "fixture-build-1")
+  expect_web_refusal(start(whole, nowhere), "web-app-unavailable")
+})
+
+test_that("a line that stands still and comes back is used, and the person is told once that it waits", {
+  # The two lists come, and one file of the three that follow.
+  site <- local_web_site()
+  site$publish(web_build, offline = needed, still = 3, back = TRUE)
+  # The start's clock goes while the line stands still, and no pause of a busy computer is on it.
+  seconds <- 0
+  before <- proc.time()[["elapsed"]]
+  testthat::local_mocked_bindings(.web_clock = function() {
+    now <- proc.time()[["elapsed"]]
+    if (site$stands()) seconds <<- seconds + now - before
+    before <<- now
+    seconds
+  }, .package = "cellucid")
+  told <- character()
+  dir <- file.path(tempfile("cellucid_cache_"), "web")
+  build <- withCallingHandlers(cellucid:::.establish_web_build(dir, site$url, timeout = 1.5), message = function(condition) {
+    told <<- c(told, conditionMessage(condition))
+    invokeRestart("muffleMessage")
   })
-  expect_identical(
-    parse(listing(list("assets/page.html", "index.html")))$pages_without_isolation_headers,
-    c("assets/page.html", "index.html")
+  expect_identical(build$inventory$build_id, "build-1")
+  expect_null(build$unreachable)
+  waiting <- cellucid:::.fill_message(cellucid:::.web_app_waiting, source = site$url, seconds = 0.5)
+  expect_identical(sum(told == paste0(waiting, "\n")), 1L)
+  # What had stopped was asked for again, and what was here was not.
+  times <- table(sub(" .*$", "", site$asked()))
+  expect_identical(as.integer(times[c(inventory_name, offline_name)]), c(1L, 1L))
+  expect_true(any(times == 2L))
+})
+
+test_that("a line that brings nothing more ends the start, and the next one goes on from what is here", {
+  for (line in list(list(still = 3), list(cut = list(`assets/app.js` = 20)))) {
+    site <- local_web_site()
+    do.call(site$publish, c(list(web_build, offline = needed), line))
+    dir <- file.path(tempfile("cellucid_cache_"), "web")
+    began <- Sys.time()
+    said <- conditionMessage(expect_web_refusal(start(dir, site$url, timeout = 1), "web-app-unavailable"))
+    expect_lt(as.numeric(difftime(Sys.time(), began, units = "secs")), 12)
+    # Said as it is: what is here, and that a start goes on from it. The computer is connected.
+    here <- length(list.files(file.path(dir, "files"))) - 1L
+    expect_true(here > 0L && here < 4L)
+    part <- cellucid:::.fill_message(cellucid:::.web_app_part_kept, cache_dir = dir, files = here, all = 4L)
+    expect_true(grepl(part, said, fixed = TRUE))
+    expect_true(endsWith(said, cellucid:::.web_app_go_on))
+    said <- conditionMessage(expect_web_refusal(start(dir, "http://127.0.0.1:9"), "web-app-unavailable"))
+    expect_true(grepl(cellucid:::.fill_message(cellucid:::.web_app_some_kept, cache_dir = dir), said, fixed = TRUE))
+    expect_true(endsWith(said, cellucid:::.web_app_connect))
+    site$publish(web_build, offline = needed)
+    site$asked()
+    start(dir, site$url)
+    expect_length(site$asked(), 1L + 4L - here)
+  }
+  # A source that answers, and has no app: no word of a connection.
+  site$publish(web_build, offline = needed, missing = I(inventory_name))
+  said <- conditionMessage(expect_web_refusal(start(tempfile(), site$url), "web-app-unavailable"))
+  expect_true(endsWith(said, cellucid:::.web_app_try_again))
+})
+
+test_that("a file another start reads is neither replaced nor removed, and no start fails for it", {
+  # As on Windows, which moves no file over one that is open.
+  site <- local_web_site()
+  site$publish(web_build, offline = needed)
+  dir <- file.path(tempfile("cellucid_cache_"), "web")
+  start(dir, site$url)
+  site$publish(utils::modifyList(web_build, list(`index.html` = "<title>2</title>")), build_id = "build-2", offline = needed)
+  writing <- cellucid:::.web_write_whole
+  testthat::with_mocked_bindings(
+    build <- start(dir, site$url),
+    .web_write_whole = function(target, bytes) if (file.exists(target)) FALSE else writing(target, bytes),
+    .package = "cellucid"
   )
-  expect_error(parse(inventory_with(function(x) { x$pages_without_isolation_headers <- NULL; x })), "exactly version, build_id")
-  expect_error(parse(listing("index.html")), "must be an array")
-  expect_error(parse(listing(list(index.html = TRUE))), "must be an array")
-  expect_error(parse(listing(list(7L))), "non-empty string")
-  expect_error(parse(listing(list("/index.html"))), "not root-relative")
-  expect_error(parse(listing(list("assets/auth/google.html"))), "not an HTML page of the inventory")
-  expect_error(parse(listing(list("assets/app.js"))), "not an HTML page of the inventory")
-  expect_error(parse(listing(list("assets/page.js"), path = "assets/page.js")), "not an HTML page of the inventory")
-  expect_error(
-    parse(listing(list("assets/page.html"), content_type = "text/javascript; charset=utf-8")),
-    "not an HTML page of the inventory"
+  expect_identical(build$inventory$build_id, "build-2")
+  expect_null(build$unreachable)
+  expect_identical(start(dir, NULL)$inventory$build_id, "build-1")
+  start(dir, site$url)
+  expect_identical(start(dir, NULL)$inventory$build_id, "build-2")
+})
+
+# --- The list of a build's files ------------------------------------------------------
+
+test_that("a list of files that is none is refused, and one that says more than is known is read", {
+  parse <- function(change = identity) {
+    listed <- list(
+      version = 1L, build_id = "b1", viewer_protocol = cellucid:::.viewer_protocol_schema, pages_without_isolation_headers = list("assets/auth/google.html"),
+      assets = lapply(c("assets/app.js", "assets/auth/google.html", offline_name, "index.html"), function(path) {
+        list(path = path, sha256 = strrep("ab", 32L), bytes = 8L,
+             content_type = if (endsWith(path, ".html")) "text/html; charset=utf-8" else "text/javascript; charset=utf-8")
+      })
+    )
+    cellucid:::.served_web_inventory(charToRaw(jsonlite::toJSON(change(listed), auto_unbox = TRUE, null = "null")))
+  }
+  known <- parse()
+  expect_identical(known$pages_without_isolation_headers, "assets/auth/google.html")
+  expect_identical(cellucid:::.web_asset(known, "index.html"), list(
+    path = "index.html", sha256 = strrep("ab", 32L), bytes = 8, content_type = "text/html; charset=utf-8"
+  ))
+  expect_identical(parse(function(x) { x$later <- list(new = TRUE); x$assets[[1L]]$later <- 1L; x }), known)
+  expect_web_refusal(cellucid:::.parse_web_inventory(charToRaw("<!doctype html>")), "web-inventory-json")
+  first <- function(...) function(x) { x$assets[[1L]] <- utils::modifyList(x$assets[[1L]], list(...)); x }
+  without <- function(path) function(x) { x$assets <- Filter(function(asset) asset$path != path, x$assets); x }
+  pages <- function(...) function(x) { x$pages_without_isolation_headers <- list(...); x }
+  refusals <- list(
+    `web-inventory-record` = list(
+      function(x) x[names(x) != "version"], function(x) { x$version <- TRUE; x }, function(x) { x$build_id <- ""; x },
+      function(x) x[names(x) != "pages_without_isolation_headers"], function(x) { x$assets <- list(a = 1L); x },
+      first(sha256 = strrep("A", 64L)), first(bytes = -1L), first(bytes = 1.5), first(content_type = "text/css\r\nX: y")
+    ),
+    `web-inventory-version` = list(function(x) { x$version <- 2L; x }),
+    `web-inventory-path` = list(
+      first(path = "/assets/app.js"), first(path = "assets/../app.js"), first(path = "assets/a b.js"), first(path = "index.html"),
+      function(x) { x$assets <- c(x$assets, list("index.html")); x }
+    ),
+    `web-inventory-needs` = list(without("index.html"), without(offline_name)),
+    `web-inventory-pages` = list(pages("assets/none.html"), pages("assets/app.js"), pages(7L))
   )
-  expect_error(parse(listing(list("index.html", "assets/page.html"))), "must be sorted")
-  expect_error(parse(listing(list("index.html", "index.html"))), "must be unique")
+  for (code in names(refusals)) for (change in refusals[[code]]) expect_web_refusal(parse(change), code, info = deparse(change))
+  # The files needed with no network are files of the build, at an address that may name their bytes.
+  need <- function(text) cellucid:::.web_needed(known, charToRaw(text))
+  expect_identical(need("[\"assets/app.js?v=0123\"]"), c("index.html", offline_name, "assets/app.js"))
+  for (text in c("[\"assets/none.js\"]", "[7]", "no json")) expect_web_refusal(need(text), "web-inventory-needs", info = text)
 })
 
-test_that("the WebAssembly decoders are listed with the type compileStreaming needs", {
-  # The web app's inventory lists assets/wasm/codecs.wasm as application/wasm;
-  # the viewer serves each file with the type its inventory records.
-  inventory <- cellucid:::.parse_web_inventory(inventory_with(function(x) {
-    wasm <- list(path = "assets/wasm/codecs.wasm", sha256 = strrep("ab", 32L), bytes = 8L, content_type = "application/wasm")
-    x$assets <- c(x$assets[1L], list(wasm), x$assets[-1L])
-    x
-  }))
-  expect_identical(names(inventory$assets), c("assets/app.js", "assets/wasm/codecs.wasm", "index.html"))
-  expect_identical(inventory$assets[["assets/wasm/codecs.wasm"]]$content_type, "application/wasm")
-})
-
-test_that("index.html carries exactly one build id", {
-  id <- cellucid:::.web_build_id_of
-  expect_identical(id(charToRaw("<meta name=\"cellucid-web-build-id\" content=\"b1\">")), "b1")
-  expect_error(id(charToRaw("<html></html>")), "exactly one cellucid-web-build-id")
-  expect_error(id(charToRaw(strrep("<meta name='cellucid-web-build-id' content='b'>", 2))), "exactly one")
-  expect_error(id(charToRaw("<meta name=\"cellucid-web-build-id\" content=\" b\">")), "invalid")
-})
-
-test_that("a cache is served only when every file checks out", {
-  cache <- viewer_fixture_web_cache()
-  inventory <- cellucid:::.verify_web_cache(cache)
-  expect_identical(inventory$build_id, "fixture-build-1")
-  writeLines("extra", file.path(cache, "stray.txt"))
-  expect_error(cellucid:::.verify_web_cache(cache), "unexpected c\\(\"stray.txt\"\\)")
-  unlink(file.path(cache, "stray.txt"))
-  writeLines("changed", file.path(cache, "assets", "app.js"))
-  expect_error(cellucid:::.verify_web_cache(cache), "byte length is|sha256 is")
-})
-
-test_that("JavaScript is one media type by any of its names; another kind of file is not", {
-  media <- cellucid:::.media_type
-  expect_identical(media("application/javascript; charset=utf-8"), media("text/javascript; charset=utf-8"))
-  expect_identical(media("application/x-javascript"), "text/javascript")
-  expect_identical(media("application/xml; charset=utf-8"), media("application/xml"))
-  expect_false(identical(media("text/html; charset=utf-8"), media("application/javascript")))
-})
+# --- The address and the folder a person names ------------------------------------------
 
 test_that("the source must be https, or http on this machine only", {
-  expect_error(cellucid:::.require_source_url("http://example.org"), "must use https")
-  expect_error(cellucid:::.require_source_url("https://example.org/"), "must not end")
-  expect_error(cellucid:::.require_source_url("https://user@example.org"), "no\\s+credentials")
+  expect_argument_refusal(cellucid:::.require_source_url("http://example.org"), "argument-web-source-url-plain-http")
+  expect_argument_refusal(cellucid:::.require_source_url("https://"), "argument-web-source-url")
+  expect_identical(cellucid:::.require_source_url("https://example.org/app/"), "https://example.org/app")
+  expect_argument_refusal(cellucid:::.require_source_url("https://user@example.org"), "argument-web-source-url")
   expect_identical(cellucid:::.require_source_url("http://127.0.0.1:4173"), "http://127.0.0.1:4173")
 })
 
-test_that("a build is downloaded, checked, kept, and used again offline", {
-  skip_on_cran()
-  python <- Sys.which("python3")
-  skip_if(!nzchar(python), "no python3 to serve the fixture build")
-  source <- tempfile("cellucid_source_")
-  dir.create(source)
-  file.copy(list.files(fixture_web(), full.names = TRUE), source, recursive = TRUE)
-  port_file <- tempfile()
-  system2(python, c(shQuote(testthat::test_path("python", "web_source.py")), shQuote(source), shQuote(port_file)), wait = FALSE)
-  on.exit(writeLines("", file.path(source, ".stop")), add = TRUE)
-  deadline <- Sys.time() + 20
-  while (!file.exists(port_file) && Sys.time() < deadline) Sys.sleep(0.05)
-  skip_if(!file.exists(port_file), "the fixture web source did not start")
-  url <- paste0("http://127.0.0.1:", readLines(port_file, warn = FALSE))
-
-  cache <- file.path(tempfile("cellucid_cache_"), "web")
-  expect_message(
-    build <- cellucid:::.establish_web_build(cache, url),
-    "Downloading the Cellucid web app \\(2 files"
-  )
-  expect_identical(build$inventory$build_id, "fixture-build-1")
-  expect_identical(cellucid:::.read_web_asset(build, "index.html")$content_type, "text/html; charset=utf-8")
-  # The same published build: nothing is downloaded again.
-  expect_silent(cellucid:::.establish_web_build(cache, url))
-
-  # A new build replaces the cache whole; only the file it changed is downloaded.
-  index <- sub("fixture-build-1", "fixture-build-2", readLines(file.path(source, "index.html")), fixed = TRUE)
-  writeLines(index, file.path(source, "index.html"))
-  bytes <- readBin(file.path(source, "index.html"), "raw", 1e5)
-  inventory <- jsonlite::fromJSON(file.path(source, "cellucid-web-assets.json"), simplifyVector = FALSE)
-  inventory$build_id <- "fixture-build-2"
-  inventory$assets[[2]]$sha256 <- cellucid:::.native_sha256(bytes)
-  inventory$assets[[2]]$bytes <- length(bytes)
-  writeLines(jsonlite::toJSON(inventory, auto_unbox = TRUE), file.path(source, "cellucid-web-assets.json"))
-  expect_message(
-    build <- cellucid:::.establish_web_build(cache, url),
-    "Downloading the Cellucid web app \\(1 file,"
-  )
-  expect_identical(build$inventory$build_id, "fixture-build-2")
-  expect_identical(cellucid:::.verify_web_cache(cache)$build_id, "fixture-build-2")
-
-  # A file the source serves wrong is refused, and the cache is kept.
-  writeLines("tampered", file.path(source, "assets", "app.js"))
-  inventory$build_id <- "fixture-build-3"
-  inventory$assets[[1]]$sha256 <- cellucid:::.native_sha256(charToRaw("the declared new app.js"))
-  writeLines(jsonlite::toJSON(inventory, auto_unbox = TRUE), file.path(source, "cellucid-web-assets.json"))
-  expect_error(suppressMessages(cellucid:::.establish_web_build(cache, url)), "app.js' byte length is")
-  expect_identical(cellucid:::.verify_web_cache(cache)$build_id, "fixture-build-2")
-  expect_identical(list.files(dirname(cache), all.files = TRUE, no.. = TRUE), "web")
-
-  # Offline: the verified cache is served; with no cache, the error says what to do.
-  writeLines("", file.path(source, ".stop"))
-  Sys.sleep(0.5)
-  expect_message(build <- cellucid:::.establish_web_build(cache, url), "serving the cached web app")
-  expect_identical(build$inventory$build_id, "fixture-build-2")
-  expect_error(
-    cellucid:::.establish_web_build(file.path(tempfile(), "web"), url),
-    "could not be downloaded from .*, and no copy of it is cached in .*Connect to the internet once, or set web_cache_dir"
-  )
-  # Quiet or not, the notice says the app is the cached build.
-  expect_message(cellucid:::.establish_web_build(cache, url, quiet = TRUE), "serving the cached web app \\(build fixture-build-2\\)")
-  # A cached copy that does not check out is not served, and the error says so.
-  writeLines("changed", file.path(cache, "assets", "app.js"))
-  expect_error(
-    cellucid:::.establish_web_build(cache, url),
-    "could not be downloaded from .*, and the copy cached in .* does not check out \\(.*app.js"
-  )
-})
-
-test_that("the offline messages are the ones cellucid-python prints, word for word", {
-  fill <- cellucid:::.fill_message
-  expect_identical(
-    fill(cellucid:::.web_app_offline_notice, source = "https://s.example", build_id = "b1"),
-    "Could not reach https://s.example; serving the cached web app (build b1)."
-  )
-  expect_identical(
-    fill(cellucid:::.web_app_unavailable, source = "https://s.example", reason = "timed out",
-         cache = fill(cellucid:::.web_app_not_cached, cache_dir = "/c/web")),
-    paste0(
-      "The Cellucid web app could not be downloaded from https://s.example (timed out), and no copy of it ",
-      "is cached in /c/web. Connect to the internet once, or set web_cache_dir to a folder that holds a verified build."
-    )
-  )
-})
-
-test_that("clearing the cache removes its folder, and refuses the home folder", {
-  cache <- viewer_fixture_web_cache()
-  resolved <- normalizePath(cache, winslash = "/")
-  expect_identical(cellucid_clear_web_cache(cache), resolved)
-  expect_false(dir.exists(cache))
-  expect_error(cellucid_clear_web_cache("~"), "dedicated web cache folder")
+test_that("clearing removes the web app's folder, and no person's own is ever taken for one", {
+  dir <- viewer_fixture_web_cache()
+  resolved <- normalizePath(dir, winslash = "/")
+  expect_identical(cellucid_clear_web_cache(dir), resolved)
+  expect_false(dir.exists(dir))
+  for (own in c("~", dirname(path.expand("~")), getwd(), ".", "..", "/")) {
+    expect_argument_refusal(cellucid_clear_web_cache(own), "argument-cache-dir", info = own)
+    expect_argument_refusal(cellucid:::.require_web_cache_dir(own, "web_cache_dir"), "argument-cache-dir", info = own)
+  }
+  skip_on_os("windows")
+  data <- folder_of(list(`keep.txt` = "a person's own"))
+  link <- tempfile()
+  file.symlink(data, link)
+  expect_web_refusal(cellucid_clear_web_cache(link), "web-cache-link")
+  expect_web_refusal(cellucid_clear_web_cache(paste0(link, "/")), "web-cache-link")
+  expect_true(file.exists(file.path(data, "keep.txt")))
 })

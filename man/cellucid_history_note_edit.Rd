@@ -5,13 +5,14 @@
 \alias{cellucid_history_note_edit}
 \title{Edit a note}
 \usage{
-cellucid_history_note_edit(viewer, note, text, tracker)
+cellucid_history_note_edit(viewer, note, text, ..., history)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
 \item{note}{A note, by its id (history_step and history_summary list them). Text. Required.}
 \item{text}{Markdown: emphasis, inline code and http(s) links; shown without HTML. Text (at least 1 character). Required.}
-\item{tracker}{A tracker by its name or its id (history_summary lists them); the tracker in use when left out. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
+\item{...}{Nothing: the arguments after it are given by name.}
+\item{history}{A history by its name or its id (history_summary lists them); the history in use when left out. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.

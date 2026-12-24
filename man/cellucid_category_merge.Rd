@@ -5,21 +5,22 @@
 \alias{cellucid_category_merge}
 \title{Merge two categories}
 \usage{
-cellucid_category_merge(viewer, field, category, into, label)
+cellucid_category_merge(viewer, field, category, into, ..., label)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
-\item{field}{A categorical column of the cells by name (source "obs"). A named list. Required. \describe{\item{\code{key}}{The column name as the app shows it. Text (at least 1 character). Required.}\item{\code{source}}{Exactly \code{"obs"}. Required.}}}
+\item{field}{A categorical column of the cells by name (source "obs"). The name of a column of the cells or a named list. Required. \describe{\item{\code{key}}{The column name as the app shows it. Text (at least 1 character). Required.}\item{\code{source}}{Exactly \code{"obs"}. Required.}}}
 \item{category}{The category whose cells move. Text (at least 1 character). Required.}
 \item{into}{The category they join. Text (at least 1 character). Required.}
-\item{label}{The merged category's name; "merged <category> + <into>" when left out. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
+\item{...}{Nothing: the arguments after it are given by name.}
+\item{label}{The merged category's name; "<category> + <into>" when left out. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
 \code{\link{cellucid_action_result}(request)} returns its outcome (what it did, as names, counts and ids), or \code{NULL} when it had nothing to report; \code{request$step} is the history step it made.
 }
 \description{
-Move every cell of one category into another. The merged category is named "merged <category> + <into>" (as the legend's drag names it) unless label names it: give label the into category's own name to keep it. A column from the file becomes a new column (the original moves to Deleted fields); a column made in the app is edited in place.
+Move every cell of one category into another. The merged category is named "<category> + <into>" (as the legend's drag names it) unless label names it: give label the into category's own name to keep it. A column from the file becomes a new column (the original moves to Deleted fields); a column made in the app is edited in place.
 }
 \details{
 The viewer's action \code{category.merge} (Fields). It changes the viewer's state: one step of the viewer's history, labeled as R's, undone like any other. The state it can change: \code{field-overlays}, \code{active-field}, \code{filters}, \code{colors}, \code{highlights}, \code{views}.

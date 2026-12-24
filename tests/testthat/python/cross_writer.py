@@ -42,6 +42,12 @@ def matrix(spec):
     return np.asarray(spec["values"], dtype=dtype).reshape(spec["shape"])
 
 
+def image(spec):
+    """An image holding what the R array holds: raw is bytes, a missing number NaN."""
+    dtype = {"double": np.float64, "integer": np.int32, "raw": np.uint8}[spec["type"]]
+    return np.asarray([np.nan if value is None else value for value in spec["values"]], dtype=dtype).reshape(spec["shape"])
+
+
 def column(spec):
     """A pandas column holding what the R column holds, in R's own types."""
     values = spec["values"]
@@ -77,9 +83,16 @@ def python_arguments(spec):
     if spec.get("gene_expression") is not None:
         expression = matrix(spec["gene_expression"])
         arguments["gene_expression"] = expression
+        if spec.get("layers") is not None:
+            arguments["layers"] = {name: matrix(layer) for name, layer in spec["layers"].items()}
         arguments["var"] = frame(spec["var"], expression.shape[1])
     if spec.get("connectivities") is not None:
         arguments["connectivities"] = matrix(spec["connectivities"])
+    if spec.get("spatial") is not None:
+        arguments["spatial"] = {
+            name: {**section, "images": {key: image(value) for key, value in (section.get("images") or {}).items()}}
+            for name, section in spec["spatial"].items()
+        }
     if spec.get("vector_fields") is not None:
         arguments["vector_fields"] = {
             field: {key: matrix(value) for key, value in bindings.items()}
@@ -148,6 +161,17 @@ def fail(message):
     sys.exit(1)
 
 
+def alike(left, right, name=None):
+    """Whether two metadata documents say the same: each number of what a
+    matrix's first cells add up to but for the last digits, in which two math
+    libraries differ, and everything else exactly."""
+    if name == "cellucid_cell_totals":
+        return np.shape(left) == np.shape(right) and np.allclose(left, right, rtol=1e-12, atol=0)
+    if isinstance(left, dict) and isinstance(right, dict):
+        return left.keys() == right.keys() and all(alike(left[key], right[key], key) for key in left)
+    return left == right
+
+
 def compare(r_store, python_store):
     if zarr_format(r_store) != zarr_format(python_store):
         fail(f"R wrote Zarr format {zarr_format(r_store)}, Python {zarr_format(python_store)}")
@@ -160,7 +184,7 @@ def compare(r_store, python_store):
             f"{sorted(set(python_documents) - set(r_documents))}"
         )
     for key in sorted(r_documents):
-        if r_documents[key] != python_documents[key]:
+        if not alike(r_documents[key], python_documents[key]):
             fail(f"{key} differs: R {r_documents[key]} Python {python_documents[key]}")
     r_root = zarr.open_group(r_store, mode="r")
     python_root = zarr.open_group(python_store, mode="r")

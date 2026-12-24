@@ -64,6 +64,17 @@
   paste0("U+", key, " (control character)")
 }
 
+# Whether a character shows what it is: a glyph of its own, or the plain space.
+.is_seen <- function(codepoint) {
+  character <- intToUtf8(codepoint)
+  codepoint == 32L ||
+    !(
+      grepl(.control_character_pattern, character, perl = TRUE) ||
+        grepl(.invisible_character_pattern, character, perl = TRUE) ||
+        grepl(.edge_whitespace_class, character, perl = TRUE)
+    )
+}
+
 .escape_display_codepoint <- function(codepoint) {
   if (codepoint == 92L) {
     return("\\\\")
@@ -80,16 +91,8 @@
   if (codepoint == 13L) {
     return("\\r")
   }
-  character <- intToUtf8(codepoint)
-  if (
-    codepoint == 32L ||
-      !(
-        grepl(.control_character_pattern, character, perl = TRUE) ||
-          grepl(.invisible_character_pattern, character, perl = TRUE) ||
-          grepl(.edge_whitespace_class, character, perl = TRUE)
-      )
-  ) {
-    return(character)
+  if (.is_seen(codepoint)) {
+    return(intToUtf8(codepoint))
   }
   if (codepoint <= 255L) {
     return(sprintf("\\x%02x", codepoint))
@@ -113,6 +116,27 @@
     ),
     "'"
   )
+}
+
+# One string as R code, for a line a person pastes: it reads back as the same
+# string in every session. deparse() writes a character the session's encoding
+# has no place for as "<U+00E9>", which is other text (any accent in a C
+# locale, and most scripts on Windows before R 4.2), and one without a glyph
+# as itself, which nobody sees in the line. Both are \u escapes here, and so is
+# a control character without a letter of its own ("\t" has one): R refuses a
+# string that mixes \u with the octal deparse() writes. Each character is
+# written from its code point: R on Windows counts one past U+FFFF as two, so
+# no string that holds one is cut by a position.
+.r_string <- function(text) {
+  codepoints <- .code_points(text)
+  escaped <- (codepoints < 32L & !codepoints %in% 7:13) |
+    (codepoints > 126L & (!l10n_info()[["UTF-8"]] | !vapply(codepoints, .is_seen, NA)))
+  written <- vapply(codepoints, intToUtf8, "")
+  lettered <- match(codepoints, c(7:13, 34L, 92L))
+  written[!is.na(lettered)] <- c("\\a", "\\b", "\\t", "\\n", "\\v", "\\f", "\\r", "\\\"", "\\\\")[lettered[!is.na(lettered)]]
+  wide <- codepoints[escaped] > 65535L
+  written[escaped] <- sprintf(c("\\u%04x", "\\U%08x")[wide + 1L], codepoints[escaped])
+  paste0("\"", paste(written, collapse = ""), "\"")
 }
 
 .display_text_defect <- function(text) {
@@ -144,17 +168,26 @@
   NULL
 }
 
+# `text` without what .display_text_defect() refuses: its characters with no
+# glyph, and white space at either end.
+.seen_text <- function(text) {
+  text <- gsub(.control_character_pattern, "", enc2utf8(text), perl = TRUE)
+  text <- gsub(.invisible_character_pattern, "", text, perl = TRUE)
+  gsub(paste0("^", .edge_whitespace_class, "+|", .edge_whitespace_class, "+$"), "", text, perl = TRUE)
+}
+
 .validate_display_text <- function(value, arg, allow_empty = FALSE) {
   value <- .validate_string(value, arg)
   if (!nzchar(value)) {
     if (allow_empty) {
       return(value)
     }
-    .abort(arg, " must be a non-empty string.")
+    .argument_refused("argument-text", arg, " must be a non-empty string.")
   }
   defect <- .display_text_defect(value)
   if (!is.null(defect)) {
-    .abort(
+    .argument_refused(
+      "argument-text-character",
       arg,
       " is displayed verbatim, so it must not carry characters that have no ",
       "glyph: ",

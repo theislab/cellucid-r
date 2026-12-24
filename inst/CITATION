@@ -13,26 +13,26 @@ package_version <- meta$Version
 # Date/Publication, and it always yields exactly one string.
 citation_year <- format(Sys.Date(), "%Y")
 
-# The Cellucid preprint comes first, as the reference to cite. It is generated
+# Cellucid itself comes first, as the reference to cite. It is generated
 # from the preferred-citation block of CITATION.cff, which is copied from the
 # single source in theislab/cellucid/CITATION.cff; edit it there and run the
 # citation sync script, never here.
-# BEGIN cellucid-citation (generated from CITATION.cff in theislab/cellucid; do not edit) source-sha256=763df407bd03460165ac0110d8abcf61a45268dd79420297ae5ad9263dc0ab13 body-sha256=59f22bef3d8280a9aacb12d9e70dc4a2b88a97a694d912b822032328cc34c8ad
+# BEGIN cellucid-citation (generated from CITATION.cff in theislab/cellucid; do not edit) source-sha256=4b12f9517a20c0e915bcfc2de6ea086f219d50316be1689c96bc0b8fffecf3ca body-sha256=1b2b38ea690996dd7dbbb78ef6bd4f8f6c42174cbfc7455505fd656c07c05fdd
 bibentry(
-  bibtype = "Unpublished",
+  bibtype = "Misc",
   key = "cellucid",
-  header = "Placeholder citation. The Cellucid preprint is in preparation for bioRxiv and has no DOI yet; the reference below is a placeholder and will be replaced when the preprint is published.",
-  title = "PLACEHOLDER: Cellucid preprint, title to be announced (forthcoming on bioRxiv)",
+  title = "Cellucid",
   author = c(
     person("Kemal", "Inecik")
   ),
-  note = "bioRxiv preprint in preparation. Placeholder citation without a DOI; it will be replaced when the preprint is published."
+  note = paste("Version", package_version),
+  url = "https://www.cellucid.com"
 )
 # END cellucid-citation
 
 bibentry(
   bibtype = "Manual",
-  title = "cellucid: Prepare and View Single-Cell Data in the Cellucid Viewer",
+  title = "cellucid: Prepare, View and Analyze Single-Cell Data with 'Cellucid'",
   author = person("Kemal", "Inecik"),
   year = citation_year,
   note = paste0("R package version ", package_version),

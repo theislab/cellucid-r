@@ -5,16 +5,17 @@
 \alias{cellucid_graph_push}
 \title{Add a neighbor graph}
 \usage{
-cellucid_graph_push(viewer, key, n_obs, cells, indptr, indices, data, show = FALSE)
+cellucid_graph_push(viewer, key, n_obs, cells, indptr, indices, data, ..., show = FALSE)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
 \item{key}{Its obsp key. Text (at least 1 character). Required.}
 \item{n_obs}{The cells of the dataset the array belongs to. A whole number (at least 0). Required.}
 \item{cells}{Cells: 1-based positions, \code{TRUE}/\code{FALSE} for every cell, or the cell names of the object the viewer shows, each once (sent as original positions). Required.}
-\item{indptr}{Where each row starts in indices and data, then where the last ends. A column, one value per cell named: numbers (\code{NA}: no value), or a factor (its codes; \code{NA}: no category). Required.}
-\item{indices}{Cells: 1-based positions, \code{TRUE}/\code{FALSE} for every cell, or the cell names of the object the viewer shows, each once (sent as original positions). Required.}
-\item{data}{The weight of each entry. A column, one value per cell named: numbers (\code{NA}: no value), or a factor (its codes; \code{NA}: no category). Required.}
+\item{indptr}{Where each row starts in indices and data, then where the last ends. A vector, not a matrix: numbers (\code{NA}: no value), or a factor (its codes; \code{NA}: no category). Required.}
+\item{indices}{The neighbor of each entry, one of the cells named: its original position, counted from 0 as a sparse matrix holds it. A vector, not a matrix: numbers (\code{NA}: no value), or a factor (its codes; \code{NA}: no category). Required.}
+\item{data}{The weight of each entry. A vector, not a matrix: numbers (\code{NA}: no value), or a factor (its codes; \code{NA}: no category). Required.}
+\item{...}{Nothing: the arguments after it are given by name.}
 \item{show}{Show it once it is added. \code{TRUE} or \code{FALSE}. Default \code{FALSE}, the viewer's own.}
 }
 \value{
@@ -36,7 +37,7 @@ if (interactive() && requireNamespace("SeuratObject", quietly = TRUE)) {
   data("pbmc_small", package = "SeuratObject")
   viewer <- cellucid_view(SeuratObject::UpdateSeuratObject(pbmc_small))
   request <- cellucid_graph_push(viewer, cells = integer(0),
-      data = numeric(0), indices = integer(0), indptr = 0,
+      data = numeric(0), indices = numeric(0), indptr = 0,
       key = "connectivities", n_obs = 0)
   print(request)
   # cellucid_action_result(request) waits for its outcome.

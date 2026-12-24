@@ -5,11 +5,12 @@
 \alias{cellucid_compute_remove}
 \title{Remove a computed result}
 \usage{
-cellucid_compute_remove(viewer, result, with_dependents = FALSE)
+cellucid_compute_remove(viewer, result, ..., with_dependents = FALSE)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
 \item{result}{A computed result, by an element it wrote as slot/key. Text. Required.}
+\item{...}{Nothing: the arguments after it are given by name.}
 \item{with_dependents}{Also remove the results computed from it. Left false, a result others were computed from is refused, naming them. \code{TRUE} or \code{FALSE}. Default \code{FALSE}, the viewer's own.}
 }
 \value{
@@ -20,7 +21,7 @@ A \code{cellucid_action_request}, at once and invisibly: the action is sent now,
 Remove a computed result from the dataset: its fields, embeddings and graphs leave what showed them. What the file stores is never removed.
 }
 \details{
-The viewer's action \code{compute.remove} (Compute). It changes the viewer's state: one step of the viewer's history, labeled as R's, undone like any other. The state it can change: \code{computed}, \code{mapping}, \code{views}, \code{active-field}, \code{filters}, \code{colors}, \code{highlights}, \code{camera}, \code{settings}.
+The viewer's action \code{compute.remove} (Compute). It changes the viewer's state: one step of the viewer's history, labeled as R's, undone like any other. The state it can change: \code{computed}, \code{mapping}, \code{views}, \code{active-field}, \code{filters}, \code{colors}, \code{highlights}, \code{camera}, \code{expression}, \code{settings}.
 }
 \seealso{
 \code{\link{cellucid_act}()} sends any action by its type, and \code{\link{cellucid_action_result}()}

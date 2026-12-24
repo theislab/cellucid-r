@@ -29,9 +29,6 @@ check_time_sources <- function() {
 }
 
 test_that("examples, vignettes and a viewer write nothing in the user's home or user folders", {
-  # It runs every example a second time, so not in CRAN's check; R-CMD-check.yaml
-  # runs it on Linux, macOS and Windows, and test_local() here.
-  testthat::skip_on_cran()
   testthat::skip_if_not_installed("knitr")
   sources <- check_time_sources()
   expect_gt(length(sources$rd), 0L)

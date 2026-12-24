@@ -5,11 +5,12 @@
 \alias{cellucid_layout_theme_set}
 \title{Choose the theme}
 \usage{
-cellucid_layout_theme_set(viewer, theme)
+cellucid_layout_theme_set(viewer, theme, ...)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
 \item{theme}{One of \code{"light"}, \code{"dark"}. Required.}
+\item{...}{Nothing: the action takes no other argument.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
@@ -19,7 +20,7 @@ A \code{cellucid_action_request}, at once and invisibly: the action is sent now,
 Show the app light or dark.
 }
 \details{
-The viewer's action \code{layout.theme.set} (Layout). It changes the viewer's layout: one step of the viewer's history, labeled as R's, undone like any other. The state it can change: \code{layout}, \code{settings}.
+The viewer's action \code{layout.theme.set} (Layout). It changes the viewer's layout: one step of the viewer's history, labeled as R's, undone like any other. The state it can change: \code{layout}.
 }
 \seealso{
 \code{\link{cellucid_act}()} sends any action by its type, and \code{\link{cellucid_action_result}()}

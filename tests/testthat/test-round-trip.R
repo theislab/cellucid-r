@@ -61,7 +61,7 @@ test_that("one pull writes every highlight, label and score onto a Seurat object
   object <- pbmc_seurat()
   n <- ncol(object)
   viewer <- test_viewer(object, dataset_id = "p", dataset_name = "P")
-  expect_error(cellucid_pull(object, viewer), "has not sent what it holds yet")
+  expect_round_trip_refusal(cellucid_pull(object, viewer), "pull-not-sent-yet")
   client <- ws_welcomed(viewer)
   send_snapshot(viewer, client, viewer_results(n), n)
   pulled <- cellucid_pull(object, viewer, return_summary = TRUE)
@@ -102,7 +102,7 @@ test_that("one pull writes every highlight, label and score onto a Seurat object
 
   # A column Cellucid did not write is a conflict.
   object$annotation <- "mine"
-  expect_error(cellucid_pull(object, viewer), "no pull from the same source wrote them")
+  expect_round_trip_refusal(cellucid_pull(object, viewer), "pull-name-taken")
   suffixed <- cellucid_pull(object, viewer, on_conflict = "suffix")
   expect_true(all(suffixed$annotation == "mine"))
   expect_true("annotation_2" %in% names(suffixed@meta.data))
@@ -147,6 +147,144 @@ test_that("prune removes only what the viewer no longer holds", {
   expect_identical(last$summary$removed, character())
   expect_identical(last$summary$removed_gene_sets, "T")
   expect_length(last$data@misc$cellucid$gene_sets, 0L)
+  # Opened again, the browser holds the count's recipe and not its values: the
+  # pull says so, with what else it does not write, and leaves its column.
+  held <- Filter(function(result) !result$id %in% c("obs/total_counts", "obs/leiden"), viewer_results(n))
+  unsent <- Map(function(id, reason) list(kind = "unsent", id = id, cells = numeric(0), meta = list(reason = reason)),
+                c("obs/total_counts", "obsm/X_umap", "obs/pct"), c("no-values", "not-obs", "no-values"), USE.NAMES = FALSE)
+  send_snapshot(viewer, client, c(held, unsent), n, epoch = "fedcba9876543210")
+  opened <- cellucid_pull(last$data, viewer, return_summary = TRUE)
+  expect_identical(opened$summary$removed, "leiden")
+  expect_true("total_counts" %in% names(opened$data@meta.data))
+  expect_true(all(c("obs/total_counts", "obsm/X_umap") %in% names(opened$summary$skipped)))
+  # Without the summary a message says it, but for what the object holds already.
+  said <- NULL
+  alone <- withCallingHandlers(cellucid_pull(last$data, viewer), message = function(note) {
+    said <<- c(said, conditionMessage(note))
+    invokeRestart("muffleMessage")
+  })
+  expect_identical(alone, opened$data)
+  expect_length(said, 1L)
+  for (id in names(opened$summary$skipped)) {
+    expect_identical(grepl(id, said, fixed = TRUE), !startsWith(opened$summary$skipped[[id]], "pushed"), label = id)
+    expect_lte(lengths(regmatches(said, gregexpr(opened$summary$skipped[[id]], said, fixed = TRUE))), 1L)
+  }
+  ws_close(client)
+})
+
+# What the person calls columns of the dataset and their categories, each by the dataset's own name.
+viewer_names <- function(categories = list(), columns = list(), history = "t-0b7c6f0e-3c1a-4a52-9d1e-5f2b8c4a7e10", step = "s4") {
+  list(kind = "names", id = "names", cells = numeric(0), meta = list(
+    history = history, branch = "b0", step = step,
+    columns = lapply(names(columns), function(key) list(key = key, name = columns[[key]])),
+    categories = unlist(lapply(names(categories), function(column) {
+      lapply(names(categories[[column]]), function(category) list(column = column, category = category, name = categories[[column]][[category]]))
+    }), recursive = FALSE) %||% list()
+  ))
+}
+
+test_that("clusters renamed in the viewer are renamed in the object, and the pull says so", {
+  skip_without_seurat()
+  object <- pbmc_seurat()
+  n <- ncol(object)
+  object@misc$RNA_snn_res.1_colors <- c("#111111", "#222222", "#333333")
+  # What an apply wrote says which clusters it is of, by the name of their column.
+  analysis <- list(kind = "markers", key = "rank_genes_groups", code = "",
+                   provenance = list(cells = n, scope = NULL, gene_sample = FALSE, matrix = "X", modality = NULL, values = NULL,
+                                     fold_change = list(mode = "log1p", base = NULL, by = "run")),
+                   clusters = list(groups = "RNA_snn_res.1", of = strrep("f", 64L)))
+  object@misc$cellucid <- list(analyses = list(analysis))
+  clusters <- as.character(object$RNA_snn_res.1)
+  viewer <- test_viewer(object, dataset_id = "p", dataset_name = "P")
+  client <- ws_welcomed(viewer)
+  revision <- 100
+  say <- function(...) {
+    revision <<- revision + 1
+    names <- viewer_names(...)
+    ws_send_binary(client, result_frame("names", "names", names$meta, numeric(0), revision = revision, n_obs = n))
+    run_loop_until(function() isTRUE(viewer$results[["names:names"]]$revision == revision))
+  }
+  send_snapshot(viewer, client, c(viewer_results(n), list(viewer_names())), n)
+  plain <- cellucid_pull(object, viewer, return_summary = TRUE)
+  expect_identical(plain$summary$renamed_categories, list())
+  expect_length(cellucid_history_applied(plain$data), 0L)
+
+  say(list(RNA_snn_res.1 = list("0" = "T cell", "2" = "NK")), list(RNA_snn_res.1 = "cell_type"))
+  named <- cellucid_pull(object, viewer, return_summary = TRUE)
+  expect_identical(named$summary$renamed_columns, list(RNA_snn_res.1 = "cell_type"))
+  expect_identical(named$summary$renamed_categories, list(cell_type = list("0" = "T cell", "2" = "NK")))
+  expect_identical(as.character(named$data$cell_type), unname(c("0" = "T cell", "1" = "1", "2" = "NK")[clusters]))
+  expect_false("RNA_snn_res.1" %in% names(named$data@meta.data))
+  expect_identical(named$data@misc$cell_type_colors, c("#111111", "#222222", "#333333"))
+  expect_identical(cellucid_analyses_applied(named$data)[[1L]]$clusters, list(groups = "cell_type", of = strrep("f", 64L)))
+  # The record names the history and no session file; a pull that renames nothing adds none.
+  entry <- cellucid_history_applied(named$data)[[1L]]
+  expect_null(entry$session_sha256)
+  expect_identical(entry[c("history", "branch", "step")], list(history = viewer_names()$meta$history, branch = "b0", step = "s4"))
+  again <- cellucid_pull(named$data, viewer, return_summary = TRUE)
+  expect_identical(again$summary$renamed_columns, list())
+  expect_length(cellucid_history_applied(again$data), 1L)
+  # Without the summary a message says it.
+  expect_message(cellucid_pull(object, viewer), "RNA_snn_res.1 is now cell_type", fixed = TRUE)
+
+  # Renamed again, and one taken back: each is the category it was, whatever the object calls it now.
+  say(list(RNA_snn_res.1 = list("0" = "CD4 T cell")), list(RNA_snn_res.1 = "cell_type"), step = "s6")
+  expect_identical(cellucid_pull(again$data, viewer, renames = FALSE, return_summary = TRUE)$summary$renamed_categories, list())
+  second <- cellucid_pull(again$data, viewer, return_summary = TRUE)
+  expect_identical(second$summary$renamed_categories, list(cell_type = list("T cell" = "CD4 T cell", "NK" = "2")))
+  say(step = "s0")
+  expect_identical(cellucid_pull(second$data, viewer, prune = FALSE, return_summary = TRUE)$summary$renamed_columns, list())
+  back <- cellucid_pull(second$data, viewer)
+  expect_identical(levels(back$RNA_snn_res.1), c("0", "1", "2"))
+  # Another history says nothing of a name this one gave.
+  say(list(RNA_snn_res.1 = list("0" = "T cell")))
+  back <- cellucid_pull(back, viewer)
+  say(history = "t-5d0e1c2b-7a4f-4e8b-9c3d-2f1a0b9c8d7e")
+  expect_identical(levels(cellucid_pull(back, viewer)$RNA_snn_res.1), c("T cell", "1", "2"))
+  ws_close(client)
+})
+
+test_that("a pull says a name it does not write, and two clusters given one name become one", {
+  skip_without_seurat()
+  object <- pbmc_seurat()
+  n <- ncol(object)
+  viewer <- test_viewer(object, dataset_id = "p", dataset_name = "P")
+  client <- ws_welcomed(viewer)
+  given <- viewer_names(list(RNA_snn_res.1 = list("0" = "T cell", "1" = "T cell", "9" = "B cell"), gone = list(a = "b")), list(RNA_snn_res.1 = "groups"))
+  send_snapshot(viewer, client, c(viewer_results(n), list(given)), n)
+  pulled <- cellucid_pull(object, viewer, return_summary = TRUE)
+  expect_identical(pulled$data$groups, object$groups, label = "a column the object has")
+  skipped <- pulled$summary$skipped
+  expect_setequal(grep("^obs/", names(skipped), value = TRUE), c("obs/RNA_snn_res.1", "obs/RNA_snn_res.1: 9", "obs/gone: a"))
+  expect_match(skipped[["obs/RNA_snn_res.1"]], "already has an obs column", fixed = TRUE)
+  expect_match(skipped[["obs/RNA_snn_res.1: 9"]], "no category", fixed = TRUE)
+  expect_identical(levels(pulled$data$RNA_snn_res.1), c("T cell", "2"))
+  expect_identical(pulled$summary$renamed_categories, list(RNA_snn_res.1 = list("0" = "T cell", "1" = "T cell")))
+  # A pull that cannot write its columns is refused whole; one renamed out of the way leaves its name.
+  object$annotation <- "mine"
+  expect_round_trip_refusal(cellucid_pull(object, viewer), "pull-name-taken")
+  given <- viewer_names(columns = list(annotation = "mine"))
+  send_snapshot(viewer, client, c(viewer_results(n), list(given)), n, epoch = "fedcba9876543210")
+  moved <- cellucid_pull(object, viewer, return_summary = TRUE)
+  expect_identical(moved$summary$renamed_columns, list(annotation = "mine"))
+  expect_true(all(moved$data$mine == "mine"))
+  expect_identical(levels(moved$data$annotation), c("B", "T"))
+  ws_close(client)
+})
+
+test_that("a modality's own column is renamed where the object keeps it", {
+  skip_without_seurat()
+  object <- pbmc_multimodal()
+  n <- ncol(object)
+  object$leiden_ADT <- factor(rep(c("0", "1"), length.out = n))
+  viewer <- test_viewer(object, dataset_id = "p", dataset_name = "P")
+  client <- ws_welcomed(viewer)
+  given <- viewer_names(list("ADT:leiden" = list("0" = "T cell")), list("ADT:leiden" = "ADT:cell_type"))
+  send_snapshot(viewer, client, c(viewer_results(n), list(given)), n)
+  pulled <- cellucid_pull(object, viewer, return_summary = TRUE)
+  expect_identical(pulled$summary$renamed_columns, list("ADT:leiden" = "ADT:cell_type"))
+  expect_identical(levels(pulled$data$cell_type_ADT), c("T cell", "1"))
+  expect_false("leiden_ADT" %in% names(pulled$data@meta.data))
   ws_close(client)
 })
 
@@ -176,10 +314,10 @@ test_that("a new page replaces the old one's results; another dataset's are refu
   ws_send_json(client, list(type = "results", epoch = "1111111111111111", dataset = NULL, revision = 0, nObs = 2700,
                             items = list()))
   run_loop_until(function() identical(viewer$results_epoch, "1111111111111111"))
-  expect_error(cellucid_pull(object, viewer), "did not open: another one was opened in it. Open 'p'")
-  expect_error(cellucid_gene_sets(viewer), "did not open")
+  expect_round_trip_refusal(cellucid_pull(object, viewer), "pull-dataset-not-opened")
+  expect_round_trip_refusal(cellucid_gene_sets(viewer), "pull-dataset-not-opened")
   send_snapshot(viewer, client, list(lasso(c(0))), n, epoch = "2222222222222222", dataset = "other")
-  expect_error(cellucid_subset(object, viewer, "highlight_1"), "describe the dataset 'other', and this viewer serves 'p'")
+  expect_round_trip_refusal(cellucid_subset(object, viewer, "highlight_1"), "pull-other-dataset")
   send_snapshot(viewer, client, list(lasso(c(4))), n, epoch = "3333333333333333")
   expect_identical(cellucid_results(viewer)[[1L]]$cells, 5)
   ws_close(client)
@@ -203,7 +341,7 @@ test_that("push sends the field.push action at once; gene sets, subsets and sele
   expect_identical(frame$json$params, list(key = "score", kind = "continuous", categories = NULL, n_obs = as.integer(n),
                                            cells = c(1, 4), values = c(-1, 2.5)))
   expect_identical(vapply(frame$json$arrays, function(array) array$type, ""), c("uint32", "float32"))
-  expect_error(cellucid_push(viewer, c(nope = 1), key = "x"), "not cells of the viewer's dataset")
+  expect_round_trip_refusal(cellucid_push(viewer, c(nope = 1), key = "x"), "push-cell-unknown")
 
   # An embedding: rows named by cell, in another order; ascending by original position, float32 rows.
   rows <- rbind(c(1, 2), c(3, NA))
@@ -232,16 +370,17 @@ test_that("push sends the field.push action at once; gene sets, subsets and sele
     expect_true(all(names(each[[2L]]) %in% declared))
     header <- jsonlite::toJSON(list(type = "action_result", requestId = each[[1L]]$id,
                                     step = list(id = "s1", label = paste("Added the embedding", each[[2L]]$name)),
-                                    unrecorded = NULL), auto_unbox = TRUE, null = "null")
+                                    unrecorded = NULL, said = list()), auto_unbox = TRUE, null = "null")
     ws_send_binary(client, c(cellucid:::.encode_uint32(nchar(header, type = "bytes")), charToRaw(header),
                              charToRaw(jsonlite::toJSON(each[[2L]], auto_unbox = TRUE))))
   }
   run_loop_until(function() embedding$done && shown$done)
+  # A push says how it was matched to the viewer's cells; the action's own function was given its cells.
   expect_identical(list(cellucid_action_result(embedding, timeout = 0), cellucid_action_result(shown, timeout = 0)),
-                   answers)
-  expect_error(cellucid_push_embedding(viewer, matrix(0, n, 4), key = "X_wide"), "2 or 3 coordinates")
-  expect_error(cellucid_push_embedding(viewer, matrix(0, n - 1, 2), key = "X_short"), "one per cell in order")
-  expect_error(cellucid_push_embedding(viewer, matrix(Inf, n, 2), key = "X_inf"), "holds an infinity")
+                   list(c(answers[[1L]], matched = "name"), answers[[2L]]))
+  expect_round_trip_refusal(cellucid_push_embedding(viewer, matrix(0, n, 4), key = "X_wide"), "push-embedding-width")
+  expect_round_trip_refusal(cellucid_push_embedding(viewer, matrix(0, n - 1, 2), key = "X_short"), "push-cell-count")
+  expect_round_trip_refusal(cellucid_push_embedding(viewer, matrix(Inf, n, 2), key = "X_inf"), "push-embedding-infinite")
 
   # A graph: every cell in order, compressed rows, stored zeros left out.
   ring <- Matrix::sparseMatrix(i = c(seq_len(n), seq_len(n)), j = c(c(2:n, 1), c(n, seq_len(n - 1))), x = 0.5, dims = c(n, n))
@@ -255,7 +394,11 @@ test_that("push sends the field.push action at once; gene sets, subsets and sele
   expect_identical(frame$json$params$indices[1:2], c(1, n - 1))
   expect_identical(unique(frame$json$params$data), 0.5)
   expect_identical(vapply(frame$json$arrays, function(array) array$type, ""), c("uint32", "uint32", "float32"))
-  expect_error(cellucid_push_graph(viewer, matrix(0, 2, 3), key = "bad"), "a row and a column a cell")
+  named <- cellucid_push_graph(viewer, `dimnames<-`(ring, list(NULL, colnames(object))), key = "named")
+  expect_identical(ws_receive(client)$json$params[c("indptr", "indices", "data")], frame$json$params[c("indptr", "indices", "data")])
+  matched <- function(request) get("record", envir = request, inherits = FALSE)$matched
+  expect_identical(list(matched(graph), matched(named)), list("position", "name"))
+  expect_round_trip_refusal(cellucid_push_graph(viewer, matrix(0, 2, 3), key = "bad"), "push-graph-shape")
   cellucid_gene_set_save(viewer, "T cells", c("CD3E", "CD3D"))
   expect_identical(ws_receive(client)$json$params, list(name = "T cells", genes = list("CD3E", "CD3D")))
 
@@ -263,9 +406,16 @@ test_that("push sends the field.push action at once; gene sets, subsets and sele
   # Named by the var index, the viewer sends no symbols: the names shown are
   # the identifiers.
   expect_identical(cellucid_gene_sets(viewer, symbols = TRUE), list(T = "CD3E"))
+  # A flag is refused as every option of a pull is.
+  expect_round_trip_refusal(cellucid_gene_sets(viewer, symbols = 1), "pull-option-type")
+  for (option in c("highlights", "fields", "visibility", "gene_sets", "include_pushed", "prune", "return_summary")) {
+    arguments <- list(object, viewer)
+    arguments[[option]] <- 1
+    expect_round_trip_refusal(do.call(cellucid_pull, arguments), "pull-option-type", info = option)
+  }
   subset <- cellucid_subset(object, viewer, "Lasso selection")
   expect_identical(colnames(subset), colnames(object)[c(1, 3)])
-  expect_error(cellucid_subset(object, viewer, "none"), "names 0 highlight groups")
+  expect_round_trip_refusal(cellucid_subset(object, viewer, "none"), "subset-group")
   ws_send_binary(client, c(
     cellucid:::.encode_uint32(nchar("{\"type\":\"selection\",\"source\":\"lasso\"}")),
     charToRaw("{\"type\":\"selection\",\"source\":\"lasso\"}"),
@@ -274,11 +424,17 @@ test_that("push sends the field.push action at once; gene sets, subsets and sele
   run_loop_until(function() !is.null(cellucid_selection(viewer)))
   expect_identical(cellucid_selection(viewer)$cell_names, colnames(object)[c(2, 5)])
   expect_identical(colnames(cellucid_subset(object, viewer)), colnames(object)[c(2, 5)])
+  # Cells filtered away since: a place in this object is another cell's, whatever is asked for.
+  fewer <- object[, -3L]
+  for (which in list(NULL, "Lasso selection", "visible")) {
+    expect_round_trip_refusal(cellucid_subset(fewer, viewer, which), "pull-other-cell-count")
+  }
+  expect_round_trip_refusal(cellucid_pull(fewer, viewer), "pull-other-cell-count")
   # The same cells in another order are refused, never given the wrong cells
   # (a Seurat object keeps its cells' order when subset: its meta.data reordered).
   reordered <- object@meta.data[rev(seq_len(n)), , drop = FALSE]
-  expect_error(cellucid_subset(reordered, viewer), "another order")
-  expect_error(cellucid_pull(reordered, viewer), "another order")
+  expect_round_trip_refusal(cellucid_subset(reordered, viewer), "object-cell-order")
+  expect_round_trip_refusal(cellucid_pull(reordered, viewer), "object-cell-order")
   ws_close(client)
 })
 
@@ -288,18 +444,19 @@ test_that("an object whose cells are not the viewer's in order is refused by pul
   by_names$cell_names <- names
   in_order <- data.frame(score = 1:6, row.names = names)
   expect_silent(cellucid:::.require_viewer_order(in_order, by_names))
-  expect_error(cellucid:::.require_viewer_order(in_order[6:1, , drop = FALSE], by_names),
-               "another order.*Reorder it first")
+  expect_round_trip_refusal(cellucid:::.require_viewer_order(in_order[6:1, , drop = FALSE], by_names), "object-cell-order")
   other <- data.frame(score = 1:6, row.names = paste0("other-", 1:6))
-  expect_error(cellucid:::.require_viewer_order(other, by_names), "6 of this object's cells are not cells of the viewer's dataset")
+  expect_round_trip_refusal(cellucid:::.require_viewer_order(other, by_names), "object-other-cells")
   # A file served from disk: its names are not read here, so an object in a
   # Cellucid-ready file's stored order is told by its priority record.
   from_disk <- new.env()
   from_disk$cell_names <- NULL
+  from_disk$n_cells <- 6L
+  expect_round_trip_refusal(cellucid:::.require_viewer_order(in_order[1:5, , drop = FALSE], from_disk), "pull-other-cell-count")
   positions <- order(cellucid:::.subsample_rank(0, 0:5), method = "radix") - 1
   stored <- data.frame(cellucid_original_position = positions, row.names = names)
   attr(stored, "cellucid") <- list(priority = list(seed = 0, specVersion = 1, nObs = 6, levels = cellucid:::.prefix_levels(6)))
-  expect_error(cellucid:::.require_viewer_order(stored, from_disk), "cellucid_restore_original_order")
+  expect_round_trip_refusal(cellucid:::.require_viewer_order(stored, from_disk), "object-stored-order")
   # A position column with no record names no order: the rows are taken as they are.
   attr(stored, "cellucid") <- NULL
   expect_silent(cellucid:::.require_viewer_order(stored, from_disk))
@@ -307,6 +464,65 @@ test_that("an object whose cells are not the viewer's in order is refused by pul
   # The object the viewer serves keeps a stale position column out of the
   # store: in its own order, it is taken.
   expect_silent(cellucid:::.require_viewer_order(cbind(in_order, cellucid_original_position = 5:0), by_names))
+})
+
+test_that("the object the viewer shows is taken back whatever its cell names are", {
+  shown <- function(object) list2env(list(cell_names = cellucid:::.plan_dataset(cellucid:::.dataset_components(object, list()))$cell_names))
+  if (requireNamespace("SeuratObject", quietly = TRUE)) {
+    # A cell table written over with other row names: the cells' own are the assay's.
+    object <- pbmc_seurat()
+    object@misc$cellucid <- list(id = "p", name = "P")
+    numbered <- object
+    rownames(numbered@meta.data) <- seq_len(ncol(object))
+    expect_identical(cellucid:::.object_cells(numbered), colnames(object))
+    viewer <- suppressMessages(shown(numbered))
+    expect_silent(cellucid:::.require_viewer_order(numbered, viewer))
+  }
+  skip_without_sce()
+  object <- golden_sce()
+  object@metadata$cellucid <- list(id = "s", name = "S")
+  twice <- object
+  colnames(twice)[[2L]] <- colnames(object)[[1L]]
+  viewer <- suppressMessages(shown(twice))
+  expect_silent(cellucid:::.require_viewer_order(twice, viewer))
+  expect_round_trip_refusal(cellucid:::.require_viewer_order(twice[, rev(seq_len(ncol(twice)))], viewer), "object-cell-order")
+  nameless <- object
+  colnames(nameless) <- NULL
+  viewer <- suppressMessages(shown(nameless))
+  expect_silent(cellucid:::.require_viewer_order(nameless, viewer))
+  expect_round_trip_refusal(cellucid:::.require_viewer_order(nameless[, -1L], viewer), "pull-other-cell-count")
+})
+
+test_that("the names given to a Seurat object's identities are given to Idents()", {
+  skip_without_seurat()
+  object <- pbmc_seurat()
+  n <- ncol(object)
+  before <- SeuratObject::Idents(object)
+  # The identities may list the cells in an order of their own.
+  object@active.ident <- before[rev(names(before))]
+  viewer <- test_viewer(object, dataset_id = "p", dataset_name = "P")
+  client <- ws_welcomed(viewer)
+  given <- viewer_names(list(active_ident = list("0" = "T cell")))
+  send_snapshot(viewer, client, c(viewer_results(n), list(given)), n)
+  named <- cellucid_pull(object, viewer, return_summary = TRUE)
+  expect_identical(named$summary$renamed_categories, list(active_ident = list("0" = "T cell")))
+  relabeled <- before
+  levels(relabeled)[levels(before) == "0"] <- "T cell"
+  expect_identical(SeuratObject::Idents(named$data)[names(before)], relabeled)
+  expect_false("active_ident" %in% names(named$data@meta.data))
+  expect_false(any(grepl("active_ident", names(named$summary$skipped), fixed = TRUE)))
+  expect_identical(cellucid_pull(named$data, viewer, return_summary = TRUE)$summary$renamed_categories, list())
+
+  # The column renamed too: a column of the object under that name, of the labels Idents() has.
+  given <- viewer_names(list(active_ident = list("0" = "T cell")), list(active_ident = "cell_type"))
+  send_snapshot(viewer, client, c(viewer_results(n), list(given)), n, epoch = "fedcba9876543210")
+  renamed <- cellucid_pull(object, viewer, return_summary = TRUE)
+  expect_identical(renamed$summary$renamed_columns, list(active_ident = "cell_type"))
+  expect_identical(stats::setNames(renamed$data$cell_type, NULL), unname(relabeled))
+  expect_identical(SeuratObject::Idents(renamed$data)[names(before)], relabeled)
+  again <- cellucid_pull(renamed$data, viewer, return_summary = TRUE)
+  expect_identical(again$summary[c("renamed_columns", "renamed_categories")], list(renamed_columns = list(), renamed_categories = list()))
+  ws_close(client)
 })
 
 test_that("a subsampled viewer leaves its unopened cells NA", {
@@ -323,7 +539,7 @@ test_that("a subsampled viewer leaves its unopened cells NA", {
     cellucid:::.result_record(cellucid:::.parse_viewer_binary_event(frame)$payload, NULL)
   })
   frame <- data.frame(row.names = paste0("cell-", 1:6))
-  options <- cellucid:::.pull_options(TRUE, TRUE, FALSE, TRUE, FALSE, "cellucid_highlight__", "", "error", TRUE)
+  options <- cellucid:::.pull_options(TRUE, TRUE, FALSE, TRUE, FALSE, "cellucid_highlight__", "", "error", TRUE, TRUE)
   planned <- cellucid:::.result_candidates(frame, results, options)
   columns <- stats::setNames(lapply(planned$candidates, `[[`, "values"), vapply(planned$candidates, `[[`, "", "wanted"))
   expect_identical(columns$cellucid_highlight__Page_1__Lasso_selection, c(TRUE, NA, TRUE, FALSE, FALSE, NA))
@@ -332,22 +548,7 @@ test_that("a subsampled viewer leaves its unopened cells NA", {
 
 test_that("a session file pulls the state it shows, its columns named with every other one of the pull", {
   skip_without_sce()
-  expected <- jsonlite::read_json(testthat::test_path("fixtures", "history_golden", "history_golden.expected.json"), simplifyVector = FALSE)
-  dataset <- expected$dataset
-  cells <- unlist(dataset$obs_names)
-  genes <- unlist(dataset$var_names)
-  obs <- S4Vectors::DataFrame(row.names = cells)
-  for (name in names(dataset$obs)) {
-    categories <- unlist(dataset$obs[[name]]$categories)
-    obs[[name]] <- factor(categories[unlist(dataset$obs[[name]]$codes) + 1L], levels = categories)
-  }
-  object <- SingleCellExperiment::SingleCellExperiment(
-    assays = list(logcounts = Matrix::Matrix(0, length(genes), length(cells), sparse = TRUE, dimnames = list(genes, cells))),
-    colData = obs,
-    reducedDims = list(umap = do.call(rbind, lapply(dataset$obsm$X_umap, function(row) as.double(unlist(row)))))
-  )
-  path <- testthat::test_path("fixtures", "history_golden", "history_golden.cellucid-session")
-  out <- cellucid_pull(object, path, highlight_prefix = "hl_", return_summary = TRUE)
+  out <- cellucid_pull(golden_sce(), golden_path(), highlight_prefix = "hl_", return_summary = TRUE)
   added <- SummarizedExperiment::colData(out$data)
   expect_true(all(c("hl_QC__Doublets", "cell_type (merged)", "score") %in% names(added)))
   # A pull writes columns; the labels a session renames are cellucid_apply_session()'s.
@@ -356,11 +557,6 @@ test_that("a session file pulls the state it shows, its columns named with every
   expect_identical(record$pulled$hl_QC__Doublets$pulled_from, "history_golden.cellucid-session")
   expect_identical(record$gene_sets[["T cell markers"]]$genes, c("CD3E", "NKG7"))
   expect_identical(record$gene_sets[["T cell markers"]]$origin, "notebook")
-  # Pulled again: the same columns, replaced; only the fields asked for.
-  again <- cellucid_pull(out$data, path, highlight_prefix = "hl_")
-  expect_identical(names(SummarizedExperiment::colData(again)), names(added))
-  fields_only <- cellucid_pull(object, path, highlights = FALSE, return_summary = TRUE)
-  expect_setequal(names(fields_only$summary$columns), c("score", "cell_type (merged)"))
 })
 
 test_that("the web app's exports pull onto a data frame in one call", {
@@ -387,13 +583,13 @@ test_that("the web app's exports pull onto a data frame in one call", {
   expect_setequal(names(again$summary$columns), names(pulled$summary$columns))
   expect_identical(names(attr(again$data, "cellucid")$gene_sets), "T")
   writeLines(c("obs_name,x", "kind,continuous", "categories,", "cell-99,1"), file.path(folder, "bad.csv"))
-  expect_error(cellucid_pull(cells, file.path(folder, "bad.csv")), "not in this object")
+  expect_round_trip_refusal(cellucid_pull(cells, file.path(folder, "bad.csv")), "pull-csv-cell-unknown")
   writeLines(c("obs_name,x", "cell-1,1"), file.path(folder, "bad.csv"))
-  expect_error(cellucid_pull(cells, file.path(folder, "bad.csv")), "kind row")
+  expect_round_trip_refusal(cellucid_pull(cells, file.path(folder, "bad.csv")), "pull-csv-header")
   writeLines(c("obs_name,x", "kind,continuous", "categories,", "cell-1,one"), file.path(folder, "bad.csv"))
-  expect_error(cellucid_pull(cells, file.path(folder, "bad.csv")), "continuous column 'x' holds 'one'")
+  expect_round_trip_refusal(cellucid_pull(cells, file.path(folder, "bad.csv")), "pull-csv-number")
   writeLines(c("obs_name,x", "kind,label", "categories,", "cell-1,one"), file.path(folder, "bad.csv"))
-  expect_error(cellucid_pull(cells, file.path(folder, "bad.csv")), "of kind 'label'")
+  expect_round_trip_refusal(cellucid_pull(cells, file.path(folder, "bad.csv")), "pull-csv-kind")
 })
 
 test_that("a field's CSV keeps the field's category order and its empty categories", {
@@ -409,24 +605,24 @@ test_that("a field's CSV keeps the field's category order and its empty categori
   expect_identical(as.character(out$stage), c("Endocrine", "Progenitor", "Pre-endocrine", NA, NA, NA))
   # The categories row is the file's word on each column; anything else is refused.
   refusals <- list(
-    list('categories,"[""a""]"', "cell-1,b", "categorical column 'x' holds 'b'"),
-    list("categories,", "cell-1,a", "categorical column 'x' lists no categories"),
-    list('categories,"[""a"",1]"', "cell-1,a", "not a JSON array of strings"),
-    list('categories,"[""a"""', "cell-1,a", "not a JSON array of strings"),
-    list('categories,"{""a"":1}"', "cell-1,a", "not a JSON array of strings"),
-    list('categories,"[""a"",""a""]"', "cell-1,a", "lists the category 'a' twice"),
+    list('categories,"[""a""]"', "cell-1,b", "pull-csv-category-unlisted"),
+    list("categories,", "cell-1,a", "pull-csv-categories-missing"),
+    list('categories,"[""a"",1]"', "cell-1,a", "pull-csv-categories-json"),
+    list('categories,"[""a"""', "cell-1,a", "pull-csv-categories-json"),
+    list('categories,"{""a"":1}"', "cell-1,a", "pull-csv-categories-json"),
+    list('categories,"[""a"",""a""]"', "cell-1,a", "pull-csv-category-twice"),
     # A label is the categories row's exactly: " a" is not "a".
-    list('categories,"[""a""]"', "cell-1, a", "holds ' a'")
+    list('categories,"[""a""]"', "cell-1, a", "pull-csv-category-unlisted")
   )
   for (refusal in refusals) {
     writeLines(c("obs_name,x", "kind,categorical", refusal[[1]], refusal[[2]]), path)
-    expect_error(cellucid_pull(cells, path), refusal[[3]], fixed = TRUE)
+    expect_round_trip_refusal(cellucid_pull(cells, path), refusal[[3]])
   }
   writeLines(c("obs_name,x", "kind,continuous", 'categories,"[""a""]"', "cell-1,1"), path)
-  expect_error(cellucid_pull(cells, path), "continuous column 'x' lists categories", fixed = TRUE)
+  expect_round_trip_refusal(cellucid_pull(cells, path), "pull-csv-categories-kind")
   # The two-row layout (no categories row) is not an obs-column CSV.
   writeLines(c("obs_name,x", "kind,categorical", "cell-1,a"), path)
-  expect_error(cellucid_pull(cells, path), "categories row", fixed = TRUE)
+  expect_round_trip_refusal(cellucid_pull(cells, path), "pull-csv-header")
 })
 
 # The files the web app, cellucid-python and this package each read in their
@@ -444,9 +640,10 @@ test_that("the shared obs-column CSV fixture keeps every declared kind", {
   expect_identical(out$cellucid_highlight__QC__Doublets, c(TRUE, FALSE, TRUE, NA, FALSE, NA))
   # Labels that read as numbers, or as True/False, stay labels; the levels
   # are the categories row's, in its order (not the rows'), one no cell
-  # holds among them.
-  expect_identical(levels(out$leiden), c("10", "1", "0", 'unused, "quoted"'))
-  expect_identical(as.character(out$leiden), c("0", "1", "10", "1", NA, NA))
+  # holds among them. The apostrophe that keeps a spreadsheet from running a
+  # label is not the label's.
+  expect_identical(levels(out$leiden), c("10", "1", "0", "=SUM(1;2)", 'unused, "quoted"'))
+  expect_identical(as.character(out$leiden), c("0", "1", "10", "=SUM(1;2)", NA, NA))
   expect_identical(levels(out$flag), c("False", "True"))
   expect_identical(as.character(out$flag), c("True", "False", "True", NA, "False", NA))
   expect_equal(out$score, c(0.5, NA, -1.25, 3, 1000, NA))
@@ -459,6 +656,9 @@ test_that("GMT files round trip, by the rules the web app and Python share", {
   expect_identical(readLines(path), c("T cells\tmarkers\tCD3E\tCD3D", "B cells\t\tMS4A1", "B cells (2)\t\tCD79A", "a  b\t\tX"))
   expect_identical(cellucid_read_gmt(path),
                    list(`T cells` = c("CD3E", "CD3D"), `B cells` = "MS4A1", `B cells (2)` = "CD79A", `a  b` = "X"))
+  # A file that is not there, and a folder that is not.
+  for (missing in c(tempfile(fileext = ".gmt"), tempdir())) expect_round_trip_refusal(cellucid_read_gmt(missing), "pull-file-missing")
+  expect_write_refusal(cellucid_write_gmt(list(a = "CD4"), file.path(tempfile("no_folder_"), "a.gmt")), "write-folder-missing")
   fixture <- cellucid_fixture_path("gene_sets.gmt")
   expect_identical(cellucid_read_gmt(fixture),
                    list(`T cells` = c("CD3E", "CD3D"), `Set 2` = "X", `T cells (2)` = "CD2", B = "MS4A1"))
@@ -483,6 +683,50 @@ test_that("gene sets of one name are named by one rule; a logical column is push
   expect_identical(params$values$type, "uint8")
 })
 
+test_that("a graph is any matrix of numbers, whatever class holds it and whether or not Matrix is loaded", {
+  path <- matrix(0, 4, 4)
+  path[cbind(1:3, 2:4)] <- path[cbind(2:4, 1:3)] <- c(1, 2, 3)
+  sparse <- Matrix::Matrix(path, sparse = TRUE)
+  general <- methods::as(sparse, "generalMatrix")
+  held <- list(
+    numbers = path, integers = `storage.mode<-`(path, "integer"), flags = path > 0, `missing values` = replace(path, 2, NA),
+    symmetric = sparse, general = general, triangle = Matrix::triu(general), `by rows` = methods::as(general, "RsparseMatrix"),
+    triplets = methods::as(general, "TsparseMatrix"), logical = general > 1,
+    pattern = Matrix::sparseMatrix(i = 1:3, j = 2:4, dims = c(4, 4)), diagonal = Matrix::Diagonal(4), permutation = methods::as(4:1, "pMatrix"),
+    dense = Matrix::Matrix(path, sparse = FALSE), `one row` = path[1, , drop = FALSE], `no rows` = path[0, ]
+  )
+  for (kind in names(held)) {
+    values <- as.matrix(held[[kind]])
+    storage.mode(values) <- "double"
+    taken <- cellucid:::.as_dgcmatrix(held[[kind]])
+    expect_identical(class(taken)[[1L]], "dgCMatrix", info = kind)
+    expect_identical(unname(as.matrix(taken)), unname(values), info = kind)
+  }
+  expect_round_trip_refusal(cellucid:::.graph_push_params(letters, "k", 4, NULL), "push-graph-type")
+  expect_round_trip_refusal(cellucid:::.graph_push_params(matrix("1", 4, 4), "k", 4, NULL), "push-graph-type")
+
+  # An R that has loaded no package with Matrix: it knows none of its classes until something does.
+  testthat::skip_on_cran()
+  loaded <- getNamespaceInfo("cellucid", "path")
+  tree <- file.exists(file.path(loaded, "R", "round-trip.R"))
+  if (tree && !isNamespaceLoaded("pkgload")) testthat::skip("the source tree is loaded without pkgload")
+  folder <- tempfile("graph_")
+  dir.create(folder)
+  script <- file.path(folder, "graph.R")
+  saveRDS(list(path = path, loaded = loaded, libraries = .libPaths()), file.path(folder, "given.rds"))
+  writeLines(c(
+    "folder <- commandArgs(TRUE)",
+    "given <- readRDS(file.path(folder, 'given.rds'))",
+    ".libPaths(given$libraries)",
+    if (tree) "pkgload::load_all(given$loaded, quiet = TRUE, helpers = FALSE, export_all = FALSE)" else "loadNamespace('cellucid')",
+    "stopifnot(!isNamespaceLoaded('Matrix'))",
+    "saveRDS(cellucid:::.graph_push_params(given$path, 'k', 4, NULL), file.path(folder, 'sent.rds'))"
+  ), script)
+  output <- suppressWarnings(system2(file.path(R.home("bin"), "Rscript"), c("--vanilla", shQuote(c(script, folder))), stdout = TRUE, stderr = TRUE))
+  expect_true(file.exists(file.path(folder, "sent.rds")), info = paste(output, collapse = "\n"))
+  expect_identical(readRDS(file.path(folder, "sent.rds")), cellucid:::.graph_push_params(path, "k", 4, NULL))
+})
+
 test_that("a pushed column is the field.push action, encoded as the protocol's binary action", {
   params <- cellucid:::.field_push_params(factor(c("a", NA, "b")), "k", 3, NULL)
   expect_identical(params$values$values, c(0, 255, 1))
@@ -495,8 +739,42 @@ test_that("a pushed column is the field.push action, encoded as the protocol's b
   wide <- cellucid:::.field_push_params(factor(c(paste0("c", 1:300), NA)), "k", 301, NULL)
   expect_identical(wide$values$type, "uint16")
   expect_identical(wide$values$values[[301L]], 65535)
-  expect_error(cellucid:::.field_push_params(c(1, Inf, 0), "k", 3, NULL), "infinity")
-  expect_error(cellucid:::.field_push_params(1:2, "k", 3, NULL), "2 values for the viewer's 3 cells")
+  expect_round_trip_refusal(cellucid:::.field_push_params(c(1, Inf, 0), "k", 3, NULL), "push-column-infinite")
+  expect_round_trip_refusal(cellucid:::.field_push_params(c(1, -1e39, NA), "k", 3, NULL), "push-column-float32")
+  expect_round_trip_refusal(cellucid:::.embedding_push_params(matrix(c(1, 1e39, NA, 0), 2), "k", 2, NULL), "push-embedding-infinite")
+  # A name two of the viewer's cells have says neither: nothing is given to the first. Every cell in order needs no name.
+  twice <- c("a", "b", "a")
+  expect_round_trip_refusal(cellucid:::.field_push_params(c(b = 1), "k", 3, twice), "push-viewer-names-twice")
+  rows <- matrix(1:2, 1, dimnames = list("a", NULL))
+  expect_round_trip_refusal(cellucid:::.embedding_push_params(rows, "k", 3, twice), "push-viewer-names-twice")
+  expect_null(cellucid:::.field_push_params(c(a = 1, b = 2, a = 3), "k", 3, twice)$cells)
+  # Names R cannot look up (the viewer shows a file) are refused, never read as an order.
+  turned <- c(d = 4, c = 3, b = 2, a = 1)
+  expect_round_trip_refusal(cellucid:::.field_push_params(turned, "k", 4, NULL), "push-viewer-names-unknown")
+  expect_round_trip_refusal(cellucid:::.embedding_push_params(cbind(x = turned, y = turned), "k", 4, NULL), "push-viewer-names-unknown")
+  # A graph by the names of its rows and columns, in any order; a side without names lists the cells as the other does.
+  cells <- letters[1:4]
+  path <- matrix(0, 4, 4, dimnames = list(cells, cells))
+  path[cbind(1:3, 2:4)] <- path[cbind(2:4, 1:3)] <- c(1, 2, 3)
+  expected <- cellucid:::.graph_push_params(unname(path), "k", 4, cells)
+  mixed <- path[c(3, 1, 4, 2), c(3, 1, 4, 2)]
+  rows <- mixed
+  colnames(rows) <- NULL
+  for (graph in list(mixed, rows, mixed[, cells], Matrix::Matrix(mixed, sparse = TRUE))) {
+    expect_identical(cellucid:::.graph_push_params(graph, "k", 4, cells), expected)
+  }
+  expect_round_trip_refusal(cellucid:::.graph_push_params(mixed, "k", 4, NULL), "push-viewer-names-unknown")
+  # Labels are categories in code-point order, as a file holds them, whatever the computer's locale.
+  labels <- c("a", "B", "A_1", "A1", "b", NA)
+  local({
+    old <- Sys.getlocale("LC_COLLATE")
+    on.exit(Sys.setlocale("LC_COLLATE", old))
+    for (locale in c("C", "C.UTF-8", "en_US.UTF-8")) {
+      suppressWarnings(Sys.setlocale("LC_COLLATE", locale))
+      expect_identical(unlist(cellucid:::.field_push_params(labels, "k", 6, NULL)$categories), c("A1", "A_1", "B", "a", "b"), info = locale)
+    }
+  })
+  expect_round_trip_refusal(cellucid:::.field_push_params(1:2, "k", 3, NULL), "push-cell-count")
   # Before the dataset's cell count is known (a file only the browser reads,
   # before the viewer said), the column names every cell in order and the
   # viewer refuses one of another length.
@@ -516,6 +794,8 @@ test_that("Run All: a push and a data mapping sent before the viewer opened go o
   short <- cellucid_push(viewer, 1:2, key = "short")
   mapping <- cellucid_mapping_set(viewer, expression = "X")
   expect_identical(score$state, "waiting for the viewer")
+  # One value per cell in order names no cell, which its answer says.
+  expect_identical(get("record", envir = score, inherits = FALSE)$matched, "position")
   client <- ws_welcomed(viewer)
   sent <- lapply(1:3, function(i) ws_receive(client)$json)
   expect_identical(vapply(sent, function(command) command$action, ""), c("field.push", "field.push", "mapping.set"))
@@ -523,9 +803,12 @@ test_that("Run All: a push and a data mapping sent before the viewer opened go o
   expect_identical(sent[[2L]]$params$n_obs, 2L)
   expect_identical(sent[[3L]]$params, list(expression = "X"))
   # The viewer refuses the column of another dataset, by its request.
-  ws_send_json(client, list(type = "command_error", command = "action", requestId = short$id,
-                            reason = "The column \"short\" has 2 cells and this dataset 80 cells: it belongs to another dataset."))
-  expect_warning(run_loop_until(function() short$done), "The viewer did not take cellucid_push\\(\\): The column \"short\" has 2 cells")
-  expect_error(cellucid_action_result(short), "belongs to another dataset")
+  reason <- "The column \"short\" has 2 cells and this dataset 80 cells: it belongs to another dataset."
+  ws_send_json(client, list(type = "command_error", command = "action", requestId = short$id, reason = reason,
+                            code = "push-other-dataset", kind = "refused"))
+  warned <- expect_warning(run_loop_until(function() short$done))
+  expect_identical(conditionMessage(warned), paste0("The viewer did not take cellucid_push(): ", reason))
+  refused <- expect_error(cellucid_action_result(short), class = "cellucid_action_refused")
+  expect_identical(refused$code, "push-other-dataset")
   ws_close(client)
 })

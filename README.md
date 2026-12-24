@@ -8,7 +8,9 @@
 
 # Cellucid (R)
 
-**View and prepare single-cell data in R for Cellucid — interactive, GPU-accelerated visualization in the browser.**
+**Prepare, view and analyze single-cell data with Cellucid, from R.**
+
+Cellucid is a free, open-source web app for single-cell data. Open a count matrix or an annotated file, find cell types, compare conditions and samples, and make figures.
 
 `cellucid` (repo: `cellucid-r`) opens a Seurat, SingleCellExperiment or SummarizedExperiment object in the Cellucid
 viewer from R — in the RStudio or Positron Viewer pane or a browser, with no Python — and writes it (or your
@@ -16,9 +18,12 @@ embeddings, metadata, gene expression, neighbor graph and vector fields) as a **
 AnnData Zarr store that the Cellucid web app opens directly and Python's `anndata` reads like any other. Several assays
 become a **Cellucid-ready MuData**.
 
-> **Active package version — 0.9.8** <!-- CELLUCID_VERSION -->
+Never used Cellucid? [Start here](https://docs.cellucid.com/en/latest/user_guide/web_app/h_analysis/11_screenshots.html): one analysis on a built-in sample, from a
+click to a table, in the web app; from R, [explore a Seurat object](https://docs.cellucid.com/en/latest/user_guide/r_package/f_notebooks_tutorials/04_explore_a_seurat_object_from_r.html).
+
+> **Active package version — 0.9.9** <!-- CELLUCID_VERSION -->
 >
-> Version 0.9.8 is the active Cellucid for R source and documentation version, <!-- CELLUCID_VERSION -->
+> Version 0.9.9 is the active Cellucid for R source and documentation version, <!-- CELLUCID_VERSION -->
 > and it is the CRAN submission release. The CRAN package index is authoritative
 > for registry availability; the Installation guide below gives both exact
 > installation paths.
@@ -33,19 +38,21 @@ become a **Cellucid-ready MuData**.
   `cellucid_color_by()`, `cellucid_highlight_cells()`, `cellucid_history_get()`, ... -- each one step of the
   viewer's history, labeled as R's; have the viewer compute in the browser with one
   `cellucid_compute_<method>()` for each of Compute's methods (`cellucid_compute_pca()`, `cellucid_compute_umap()`,
-  ..., generated from the web app's action catalog), from the families Prepare, Neighbors and embeddings,
-  Clustering, Trajectory, Scores, Quality, Conditions and Reference mapping (scanpy's and Palantir's parameter names and keys; nothing is computed in R; the methods
+  ..., generated from the web app's action catalog), from the families Prepare, Integration (batch correction),
+  Neighbors and embeddings, Tissue, Clustering, Trajectory, Scores, Quality, Conditions, Perturbation, Cell types and Ligand-receptor (scanpy's and Palantir's parameter names and keys; nothing is computed in R; the methods
   are listed in [the methods guide](https://docs.cellucid.com/en/latest/user_guide/web_app/h_analysis/14_compute_methods.html)); listen with `cellucid_on("selection", ...)`; ask for its session (its whole
   history) with `cellucid_request_session()` (then `cellucid_session_result()`), read it with
-  `cellucid_read_session()` -- trackers, branches, groups, steps, notes and turns as data frames (`cellucid_steps()`,
+  `cellucid_read_session()` -- histories, branches, groups, steps, notes and turns as data frames (`cellucid_steps()`,
   `cellucid_groups()`, `cellucid_turns()`, ...), the methods paragraph and pseudocode of a branch -- and apply any step or branch back
   onto the object with `cellucid_apply_session()` (a plan first, then `cellucid_apply_plan()`; each apply recorded; what Compute made in
   the viewer -- clusterings, embeddings, graphs, QC columns, gene selections (also `VariableFeatures()`), PCA, a
   trajectory -- is written
-  too, where R keeps that kind of data, and the Marker genes results as scanpy's `rank_genes_groups`; saved with
+  too, where R keeps that kind of data, and the Marker genes results as scanpy's `rank_genes_groups` and the
+  Enrichment results as one table each, `enrichment`; saved with
   `saveRDS()`, the object opens in the web app with each of them in its place);
   group R's actions into one turn of the history with `cellucid_turn()`, hear every change with
-  `cellucid_on("history_changed", ...)` and push a session file into the viewer with `cellucid_load_session()`;
+  `cellucid_on("history_changed", ...)` and push a session file into the viewer with `cellucid_load_session()`, or run its steps
+  again on another dataset with `cellucid_replay_session()`;
   write everything made in it (highlights, labels, scores, gene sets) back onto the
   object in one call with `cellucid_pull(seu, viewer)` (or from the web app's exports,
   `cellucid_pull(seu, "exports/")`), and send a column to it with `cellucid_push()` (an embedding with
@@ -71,14 +78,15 @@ become a **Cellucid-ready MuData**.
 - **Self-describing**: the dataset's id, name, citation, source, and launch defaults live in `uns['cellucid']`,
   with each categorical `obs` column's outlier quantiles in the latent space named by `latent_key`, so the
   viewer's outlier filter works as soon as the file opens
-- **Light dependencies**: `jsonlite`, and `httpuv`, `later` and `curl` for the viewer (optional: `Matrix`,
+- **Light dependencies**: `jsonlite`, and `httpuv`, `later`, `promises` and `curl` for the viewer (optional: `Matrix`,
   `SeuratObject`, `SingleCellExperiment` / `SummarizedExperiment`, each needed only for its own objects;
   `IRkernel` and `IRdisplay` for the viewer in a Jupyter notebook)
 - **Flexible inputs**: R objects, or raw matrices and data frames
 
 Every value is stored as float32 (embeddings, expression, vector fields, the
 graph; expression as float64 only for integer counts above 2^24, which float32
-cannot hold exactly) and must be finite. A neighbor graph must be exactly symmetric, with a
+cannot hold exactly). `NA` in the expression matrix or in a column is a missing
+value; an infinity is refused. A neighbor graph must be finite and exactly symmetric, with a
 zero diagonal and non-negative weights; a stored zero in a sparse input is not
 an edge and is dropped.
 
@@ -123,10 +131,10 @@ viewer <- cellucid_view(seu)                 # a Seurat, SingleCellExperiment or
 cellucid_color_by(viewer, field = list(source = "obs", key = "seurat_clusters"))
 cellucid_selection(viewer)                   # the cells you selected in the viewer
 seu <- cellucid_pull(seu, viewer)            # every highlight, label and score made in the viewer, as meta.data columns
-cellucid_push(viewer, seu$seurat_clusters, key = "seurat_clusters")  # a column of yours, into the viewer
-cellucid_push_embedding(viewer, Embeddings(seu, "tsne"), key = "X_tsne")  # an embedding of yours
+cellucid_push(viewer, seu$seurat_clusters, key = "clusters")  # a column, into the viewer, under a key it does not hold
+cellucid_push_embedding(viewer, Embeddings(seu, "pca")[, 1:2], key = "X_pca_2d")  # an embedding of yours
 cellucid_push_graph(viewer, seu[["RNA_snn"]], key = "snn")                # a neighbor graph of yours
-cellucid_stop(viewer)
+cellucid_stop(viewer)                        # when you are done
 
 # Write it for sharing
 cellucid_prepare("pbmc.zarr", "zarr", data = seu, dataset_id = "pbmc", dataset_name = "PBMC")
@@ -162,7 +170,7 @@ with a Python twin and an "Open in Colab" badge, walk through the round trip:
 Open a `.zarr.zip` file from your computer in the web app at
 <https://www.cellucid.com>, or a `.zarr` folder or `.zarr.zip` file published at
 a web address with the **Link or server** address bar; read either in Python with
-`anndata.read_zarr()` (its cells in priority order: `cellucid.restore_original_order()` in Python, or
+`anndata.read_zarr()`, a `.zarr.zip` as `anndata.read_zarr(zarr.storage.ZipStore(path, mode="r"))` (its cells in priority order: `cellucid.restore_original_order()` in Python, or
 `cellucid_restore_original_order()` on what anndataR or zellkonverter read, gives them back in the order you
 passed them). For anndataR, write the store with `zarr_format = 3`: it leaves out the byte-shuffled arrays of
 Zarr format 2.
@@ -178,10 +186,10 @@ from a cell-cell transition matrix (CellRank's, for example), the computation of
 anndata does it (`MATR3`, `MATR3-1`), and `var_gene_id_column` names the `var`
 column, such as gene symbols beside Ensembl row names, that the viewer shows.
 
-## Agent apps on your computer
+## AI apps on your computer
 
-`cellucid_mcp()` is a local MCP server that lets an agent app on your computer
-(Claude Code, Claude Desktop, Cursor) work in a Cellucid viewer, with the web
+`cellucid_mcp()` is a local MCP server that lets an AI app on your computer
+(Claude Code, Claude Desktop and others) work in a Cellucid viewer, with the web
 app's own tools under your permission settings: every change is a step of
 your history, asked in the viewer's confirm card (and in the app) when your
 settings say so, and one Undo turn takes the agent's turn back. Register it
@@ -217,20 +225,20 @@ these agents too. See `?cellucid_mcp`.
   [web viewer source](https://github.com/theislab/cellucid)
 - [Python package](https://github.com/theislab/cellucid-python)
 - [Official public demo datasets](https://github.com/theislab/cellucid-datasets)
+- [Gene sets, networks, cell type models and gene names](https://github.com/theislab/cellucid-library)
 - [Custom dataset repository examples](https://github.com/theislab/cellucid-demo-custom-datasets)
 - [Community annotation repository](https://github.com/theislab/cellucid-annotation)
+- [R package issues](https://github.com/theislab/cellucid-r/issues)
 - Citation: `citation("cellucid")`
 
 ## Citation
 
-<!-- BEGIN cellucid-citation (generated from CITATION.cff in theislab/cellucid; do not edit) source-sha256=763df407bd03460165ac0110d8abcf61a45268dd79420297ae5ad9263dc0ab13 body-sha256=5186fc40b9eddfb904fab52bee5362bf27a8d6c3713f9b67b1defa1c68c54d3f -->
-> **Placeholder citation.** The Cellucid preprint is in preparation for bioRxiv and has no DOI yet; the reference below is a placeholder and will be replaced when the preprint is published.
+<!-- BEGIN cellucid-citation (generated from CITATION.cff in theislab/cellucid; do not edit) source-sha256=4b12f9517a20c0e915bcfc2de6ea086f219d50316be1689c96bc0b8fffecf3ca body-sha256=e721926c2b021b04737611b6e36022204b765785262b709625d933ffaeb8d42c -->
+If you use Cellucid, please cite it with the version you used:
 
-If you use Cellucid, please cite:
+Inecik, K. *Cellucid*, version x.y.z. https://www.cellucid.com
 
-Inecik, K. PLACEHOLDER: Cellucid preprint, title to be announced (forthcoming on bioRxiv). *bioRxiv* (in preparation).
-
-BibTeX and other formats: [Citing Cellucid](https://docs.cellucid.com/en/latest/citing.html).
+**Cite** at the foot of the web app and `citation("cellucid")` in R give it with your version. BibTeX and other formats: [Citing Cellucid](https://docs.cellucid.com/en/latest/citing.html).
 <!-- END cellucid-citation -->
 
 ## Community

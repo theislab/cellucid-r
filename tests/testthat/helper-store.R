@@ -8,6 +8,8 @@ store_json <- function(store, key) {
   jsonlite::read_json(file.path(store, key), simplifyVector = FALSE)
 }
 
+attrs_of <- function(store, key) store_json(store, file.path(key, ".zattrs"))
+
 decode_chunk <- function(bytes, dtype, count) {
   switch(dtype,
     "<f4" = readBin(bytes, "double", n = count, size = 4L, endian = "little"),
@@ -19,6 +21,7 @@ decode_chunk <- function(bytes, dtype, count) {
     },
     "<i2" = readBin(bytes, "integer", n = count, size = 2L, endian = "little"),
     "|i1" = readBin(bytes, "integer", n = count, size = 1L, endian = "little"),
+    "|u1" = as.integer(bytes[seq_len(count)]),
     "|b1" = as.logical(as.integer(bytes[seq_len(count)])),
     "<i8" = {
       words <- readBin(bytes, "integer", n = 2L * count, size = 4L, endian = "little")

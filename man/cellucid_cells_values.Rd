@@ -5,16 +5,17 @@
 \alias{cellucid_cells_values}
 \title{Read values of cells}
 \usage{
-cellucid_cells_values(viewer, cells, fields)
+cellucid_cells_values(viewer, cells, fields, ...)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
 \item{cells}{Cells: 1-based positions, \code{TRUE}/\code{FALSE} for every cell, or the cell names of the object the viewer shows, each once (sent as original positions). Required.}
-\item{fields}{A vector or list of a named list (at least 1 item). Required.}
+\item{fields}{A vector or list of the name of a column of the cells or a named list (at least 1 item). Required.}
+\item{...}{Nothing: the action takes no other argument.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
-\code{\link{cellucid_action_result}(request)} returns what it read: a list of \code{cells} (The cells asked for that are open, in the order asked), \code{columns}, \code{gene_values} (The genes' values as shown and analyzed (Data mapping \ifelse{latex}{<U+203A>}{›} Expression values): raw counts as stored, or the transform and where the cells' totals came from; null when no gene was read), \code{not_open} (Cells asked for that are not open (a subsample)). Cells in it are original positions (0-based rows of the dataset's obs).
+\code{\link{cellucid_action_result}(request)} returns what it read: a list of \code{cells} (The cells asked for that are open, in the order asked), \code{columns}, \code{gene_values} (The genes' values as shown (Data mapping \ifelse{latex}{\eqn{>}}{›} Expression values): raw counts as stored, or the transform and where the cells' totals came from; null when no gene was read), \code{not_open} (Cells asked for that are not open (a subsample)). Cells in it are original positions (0-based rows of the dataset's obs).
 }
 \description{
 The values of named cells (original positions) in each field or gene asked for.

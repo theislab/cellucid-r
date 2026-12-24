@@ -7,12 +7,11 @@
     "statusTool": "cellucid_status"
   },
   "record": {
-    "schema": 2,
+    "schema": 3,
     "fields": [
       "dataset",
       "endpoint",
-      "host",
-      "pid",
+      "owner",
       "runtime",
       "schema",
       "started",
@@ -21,10 +20,11 @@
       "viewer"
     ],
     "file": "<agents folder>/<viewer id>.json, readable by its user only (0600, the folder 0700)",
-    "host": "the computer's host name (Python socket.gethostname(), R Sys.info()[['nodename']]); a reader skips records of another host and never deletes them",
+    "owner": "<host>.<namespace>.<pid>, as the packages name the owner of a staging store: the computer's host name (Python socket.gethostname(), R Sys.info()[['nodename']]), its process-id namespace (the number of /proc/self/ns/pid on Linux, empty elsewhere) and the viewer's process id; a reader removes a record whose owner is of its own computer and namespace and has ended, and skips another computer's or namespace's, never deleting them",
+    "shape": "a record of another schema or other fields is not read, and nothing is said of it",
     "endpoint": "http on a loopback host (127.0.0.1, localhost, ::1) with a port; a record naming any other is not read",
     "url": "where the viewer is served (scheme, host, port; no page address, which carries the viewer token), or null for a notebook widget",
-    "types": "schema int; viewer, runtime, host, started, endpoint, token non-empty text; pid int; url text or null; dataset {id, name} of non-empty text, or null"
+    "types": "schema int; viewer, runtime, owner, started, endpoint, token non-empty text; url text or null; dataset {id, name} of non-empty text, or null"
   },
   "agentsDir": {
     "override": "CELLUCID_AGENTS_DIR",
@@ -108,7 +108,7 @@
     }
   ],
   "sentences": {
-    "noViewer": "No Cellucid viewer is open on this computer. Ask the person to open their dataset in a viewer (cellucid mcp --open <file>, or cellucid serve <file>; cellucid.show_anndata(...) in Python; cellucid::cellucid_view(...) in R), then try again (a viewer opened before this server first started on this computer must be opened again); cellucid_status says which viewers are found.",
+    "noViewer": "No Cellucid viewer is open on this computer. Ask the person to open their dataset in a viewer (cellucid mcp --open FILE, or cellucid serve FILE; cellucid.show_anndata(...) in Python; cellucid::cellucid_view(...) in R), then try again (a viewer opened before this server first started on this computer must be opened again); cellucid_status says which viewers are found.",
     "notFound": "No Cellucid viewer on this computer is {choice}. cellucid_status lists the viewers found.",
     "notOpen": "No page shows the Cellucid viewer of PBMC (served at http://127.0.0.1:8765) now. Ask the person to open its page again (the viewer address its program printed, or reload the page), then try again.",
     "notOpenWidget": "No page shows the Cellucid viewer of PBMC now. Ask the person to show it again (run the notebook cell that shows it), then try again.",
@@ -116,8 +116,330 @@
     "notTaken": "The Cellucid viewer page did not take the call: {reason} Ask the person to reload the viewer's page.",
     "stopped": "The Cellucid viewer stopped ({reason}); nothing more was done.",
     "folderUnsafe": "The agents folder {folder} is not this user's alone ({why}), so no viewer is published there or read from it. Make it yours and not writable by others (chmod 700), or set CELLUCID_AGENTS_DIR.",
-    "sdkMissing": "cellucid mcp needs the MCP SDK, which this environment lacks. Install it with: pip install 'cellucid[mcp]'"
+    "questionGone": "The question this answers is not open any more, so nothing was done. Call the tool again."
   },
   "progress": "a call's notifications/progress count 1, 2, … (they must grow)",
-  "elicitation": "a form elicitation goes only to an app whose elicitation capability is empty or names form; a question the page answers first is withdrawn in the app with notifications/cancelled for the elicitation request"
+  "elicitation": "a form elicitation goes only to an app whose elicitation capability is empty or names form; a question the page answers first is withdrawn in the app with notifications/cancelled for the elicitation request",
+  "exchanges": [
+    {
+      "case": "an app of a protocol newer than any known here is answered with the newest, and what it says more is ignored",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2031-01-01\",\"capabilities\":{\"telepathy\":{\"depth\":3}},\"clientInfo\":{\"name\":\"an-app\",\"version\":\"9\"},\"mood\":\"new\"},\"trace\":\"x\"}",
+      "answer": {
+        "id": 1,
+        "result": {
+          "protocolVersion": "2025-11-25",
+          "capabilities": {
+            "tools": {
+              "listChanged": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "case": "a protocol known here is kept to",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{},\"clientInfo\":{\"name\":\"an-app\",\"version\":\"9\"}}}",
+      "answer": {
+        "id": 2,
+        "result": {
+          "protocolVersion": "2025-11-25"
+        }
+      }
+    },
+    {
+      "case": "a protocol known here is kept to",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"an-app\",\"version\":\"9\"}}}",
+      "answer": {
+        "id": 3,
+        "result": {
+          "protocolVersion": "2025-06-18"
+        }
+      }
+    },
+    {
+      "case": "a protocol known here is kept to",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-03-26\",\"capabilities\":{},\"clientInfo\":{\"name\":\"an-app\",\"version\":\"9\"}}}",
+      "answer": {
+        "id": 4,
+        "result": {
+          "protocolVersion": "2025-03-26"
+        }
+      }
+    },
+    {
+      "case": "a protocol known here is kept to",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2024-11-05\",\"capabilities\":{},\"clientInfo\":{\"name\":\"an-app\",\"version\":\"9\"}}}",
+      "answer": {
+        "id": 5,
+        "result": {
+          "protocolVersion": "2024-11-05"
+        }
+      }
+    },
+    {
+      "case": "an app that names no protocol gets the newest",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":\"none\",\"method\":\"initialize\",\"params\":{}}",
+      "answer": {
+        "id": "none",
+        "result": {
+          "protocolVersion": "2025-11-25"
+        }
+      }
+    },
+    {
+      "case": "a notification not known here is not answered",
+      "line": "{\"jsonrpc\": \"2.0\", \"method\": \"notifications/from/2031\", \"params\": {\"a\": 1}}",
+      "answer": null
+    },
+    {
+      "case": "a method not known here",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":10,\"method\":\"telepathy/send\",\"params\":{\"to\":\"you\"}}",
+      "answer": {
+        "id": 10,
+        "error": {
+          "code": -32601,
+          "message": "Method not found: telepathy/send"
+        }
+      }
+    },
+    {
+      "case": "fields not known here are ignored",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":11,\"method\":\"ping\",\"params\":{\"new\":true},\"also\":\"new\"}",
+      "answer": {
+        "id": 11,
+        "result": {}
+      }
+    },
+    {
+      "case": "per request: a protocol not known here is refused with those that are",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":12,\"method\":\"tools/list\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2031-01-01\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}",
+      "answer": {
+        "id": 12,
+        "error": {
+          "code": -32022,
+          "message": "Unsupported protocol version",
+          "data": {
+            "supported": [
+              "2026-07-28",
+              "2025-11-25",
+              "2025-06-18",
+              "2025-03-26",
+              "2024-11-05"
+            ],
+            "requested": "2031-01-01"
+          }
+        }
+      }
+    },
+    {
+      "case": "per request: a request without the capabilities",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":13,\"method\":\"ping\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\"}}}",
+      "answer": {
+        "id": 13,
+        "error": {
+          "code": -32602,
+          "message": "The request has no _meta \"io.modelcontextprotocol/clientCapabilities\""
+        }
+      }
+    },
+    {
+      "case": "per request: a version that is no text",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":14,\"method\":\"ping\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":3,\"io.modelcontextprotocol/clientCapabilities\":{}}}}",
+      "answer": {
+        "id": 14,
+        "error": {
+          "code": -32602,
+          "message": "The request has no _meta \"io.modelcontextprotocol/protocolVersion\""
+        }
+      }
+    },
+    {
+      "case": "per request: an answer says that it is complete",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":15,\"method\":\"ping\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{\"telepathy\":{}},\"io.modelcontextprotocol/clientMood\":\"new\"}}}",
+      "answer": {
+        "id": 15,
+        "result": {
+          "resultType": "complete"
+        }
+      }
+    },
+    {
+      "case": "per request: what the server is",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":16,\"method\":\"server/discover\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}",
+      "answer": {
+        "id": 16,
+        "result": {
+          "resultType": "complete",
+          "supportedVersions": [
+            "2026-07-28",
+            "2025-11-25",
+            "2025-06-18",
+            "2025-03-26",
+            "2024-11-05"
+          ],
+          "capabilities": {
+            "tools": {
+              "listChanged": false
+            }
+          },
+          "ttlMs": 60000,
+          "cacheScope": "public"
+        }
+      }
+    },
+    {
+      "case": "that method is the per-request protocol's alone",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":17,\"method\":\"server/discover\"}",
+      "answer": {
+        "id": 17,
+        "error": {
+          "code": -32601,
+          "message": "Method not found: server/discover"
+        }
+      }
+    },
+    {
+      "case": "no JSON",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":18",
+      "answer": {
+        "id": null,
+        "error": {
+          "code": -32700,
+          "message": "Parse error"
+        }
+      }
+    },
+    {
+      "case": "several messages in one line",
+      "line": "[{\"jsonrpc\":\"2.0\",\"id\":19,\"method\":\"ping\"}]",
+      "answer": {
+        "id": null,
+        "error": {
+          "code": -32600,
+          "message": "Invalid Request: one JSON-RPC message, an object, per line"
+        }
+      }
+    },
+    {
+      "case": "no object",
+      "line": "3",
+      "answer": {
+        "id": null,
+        "error": {
+          "code": -32600,
+          "message": "Invalid Request: one JSON-RPC message, an object, per line"
+        }
+      }
+    },
+    {
+      "case": "no JSON-RPC 2.0",
+      "line": "{\"id\":20,\"method\":\"ping\"}",
+      "answer": {
+        "id": 20,
+        "error": {
+          "code": -32600,
+          "message": "Invalid Request: jsonrpc must be \"2.0\""
+        }
+      }
+    },
+    {
+      "case": "neither a request nor an answer",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":21}",
+      "answer": {
+        "id": 21,
+        "error": {
+          "code": -32600,
+          "message": "Invalid Request: a request names its method"
+        }
+      }
+    },
+    {
+      "case": "an id that is none",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":null,\"method\":\"ping\"}",
+      "answer": {
+        "id": null,
+        "error": {
+          "code": -32600,
+          "message": "Invalid Request: a request id is a string or an integer"
+        }
+      }
+    },
+    {
+      "case": "an id that is a list",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":[1],\"method\":\"ping\"}",
+      "answer": {
+        "id": null,
+        "error": {
+          "code": -32600,
+          "message": "Invalid Request: a request id is a string or an integer"
+        }
+      }
+    },
+    {
+      "case": "params that are no object",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":22,\"method\":\"ping\",\"params\":[1]}",
+      "answer": {
+        "id": 22,
+        "error": {
+          "code": -32602,
+          "message": "params must be an object"
+        }
+      }
+    },
+    {
+      "case": "a call without its tool",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":23,\"method\":\"tools/call\",\"params\":{\"arguments\":{}}}",
+      "answer": {
+        "id": 23,
+        "error": {
+          "code": -32602,
+          "message": "tools/call names its tool (params.name)"
+        }
+      }
+    },
+    {
+      "case": "a call whose arguments are no object",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":24,\"method\":\"tools/call\",\"params\":{\"name\":\"color_by\",\"arguments\":[1]}}",
+      "answer": {
+        "id": 24,
+        "error": {
+          "code": -32602,
+          "message": "tools/call arguments must be an object"
+        }
+      }
+    },
+    {
+      "case": "an answer to nothing asked",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":99,\"result\":{\"action\":\"accept\"}}",
+      "answer": null
+    },
+    {
+      "case": "an error to nothing asked",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":99,\"error\":{\"code\":-1,\"message\":\"no\"}}",
+      "answer": null
+    },
+    {
+      "case": "a cancellation of nothing that runs",
+      "line": "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/cancelled\",\"params\":{\"requestId\":99}}",
+      "answer": null
+    },
+    {
+      "case": "a cancellation that names nothing",
+      "line": "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/cancelled\"}",
+      "answer": null
+    },
+    {
+      "case": "an empty line",
+      "line": "",
+      "answer": null
+    },
+    {
+      "case": "a line that ends as on Windows",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":25,\"method\":\"ping\"}\r",
+      "answer": {
+        "id": 25,
+        "result": {}
+      }
+    }
+  ]
 }

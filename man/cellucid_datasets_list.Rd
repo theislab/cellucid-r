@@ -5,17 +5,18 @@
 \alias{cellucid_datasets_list}
 \title{List the datasets to open}
 \usage{
-cellucid_datasets_list(viewer)
+cellucid_datasets_list(viewer, ...)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
+\item{...}{Nothing: the action takes no other argument.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
-\code{\link{cellucid_action_result}(request)} returns what it read: a list of \code{my_datasets} (Most recently opened first), \code{open} (The dataset open now, or null), \code{samples}. Cells in it are original positions (0-based rows of the dataset's obs).
+\code{\link{cellucid_action_result}(request)} returns what it read: a list of \code{my_datasets} (Most recently opened first), \code{open} (The dataset open now, or null), \code{samples}, \code{samples_unread} (Only when the list of samples could not be read: why). Cells in it are original positions (0-based rows of the dataset's obs).
 }
 \description{
-The datasets this tab can open by name: the built-in samples and the person's own datasets opened before in this browser (My datasets, each with its size and what this browser keeps of it), with the one open now.
+The datasets this tab can open by name: the built-in samples and the datasets the person opened before in this browser (My datasets: links, servers, files, folders and samples, each with its size and what this browser keeps of it), with the one open now.
 }
 \details{
 The viewer's action \code{datasets.list} (Datasets). It reads, and changes nothing: it makes no step of the history.

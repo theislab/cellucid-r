@@ -16,8 +16,9 @@
   "no-encoding", "not-coordinates", "one-matrix", "one-graph", "record-of-unwritten-graph",
   "no-stored-value", "not-a-record-part", "colors-not-text", "colors-not-categorical",
   "too-few-colors", "color-not-hex", "names-made-unique", "names-changed-when-read", "no-embedding",
-  "key-read-twice", "not-a-store-key", "other-cells", "not-symmetric", "no-matrix", "unnamed-assays",
-  "not-the-record-form", "read-failed", "read-in-blocks"
+  "key-read-twice", "not-a-store-key", "other-cells", "not-symmetric", "no-matrix", "unnamed-assays", "of-a-modality",
+  "not-the-record-form", "values-not-stored", "read-failed", "read-in-blocks", "not-an-image", "fullres-image",
+  "image-without-coordinates", "not-in-the-file", "totals-of-other-values"
 )
 
 # A note: `component`, the cellucid_prepare() argument the part belongs to

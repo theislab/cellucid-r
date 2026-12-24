@@ -8,9 +8,10 @@ It is the Python half of the MuData cross-writer test: cellucid-r's
 MuData Zarr folder) and describes the very same input in ``INPUT_JSON``; this
 script builds that MuData, writes it with ``cellucid.prepare(data=mdata)`` in
 the Zarr format of ``OTHER_STORE``, and compares the two stores: the same
-groups and arrays, attributes, dtypes, shapes, chunks, codecs, fill values,
-and every value (floating values byte for byte, NaN included). Prints "ok" and
-exits 0 when every pair agrees; otherwise names the first difference. Exits 3
+groups and arrays, attributes (what a matrix's first cells add up to but for
+the last digits, in which two math libraries differ), dtypes, shapes, chunks, codecs, fill values,
+every value (floating values byte for byte, NaN included), and the header of
+every gzip chunk. Prints "ok" and exits 0 when every pair agrees; otherwise names the first difference. Exits 3
 with "skip: <reason>" when cellucid, mudata or zarr is not importable.
 
 INPUT_JSON::
@@ -121,9 +122,15 @@ def _codecs(array: Any) -> list[Any]:
     return [metadata.get(key) for key in ("compressor", "filters", "codecs", "compressors", "dtype", "data_type", "fill_value", "chunks", "chunk_grid")]
 
 
+def _same_attributes(left: Any, right: Any) -> bool:
+    a, b = dict(left.attrs), dict(right.attrs)
+    totals_a, totals_b = a.pop("cellucid_cell_totals", []), b.pop("cellucid_cell_totals", [])
+    return a == b and np.shape(totals_a) == np.shape(totals_b) and np.allclose(totals_a, totals_b, rtol=1e-12, atol=0)
+
+
 def compare_stores(left: Any, right: Any, path: str = "") -> str | None:
     """The first difference between two Zarr groups, or None."""
-    if dict(left.attrs) != dict(right.attrs):
+    if not _same_attributes(left, right):
         return f"{path or '/'}: attributes {dict(left.attrs)} != {dict(right.attrs)}"
     left_keys, right_keys = sorted(left.keys()), sorted(right.keys())
     if left_keys != right_keys:
@@ -138,7 +145,7 @@ def compare_stores(left: Any, right: Any, path: str = "") -> str | None:
             if difference is not None:
                 return difference
             continue
-        if dict(a.attrs) != dict(b.attrs):
+        if not _same_attributes(a, b):
             return f"{where}: attributes {dict(a.attrs)} != {dict(b.attrs)}"
         if _codecs(a) != _codecs(b):
             return f"{where}: layout {_codecs(a)} != {_codecs(b)}"
@@ -154,6 +161,32 @@ def compare_stores(left: Any, right: Any, path: str = "") -> str | None:
     return None
 
 
+def gzip_headers(store: Path) -> dict[str, bytes]:
+    """The ten header bytes of every gzip chunk of a store folder, by its path."""
+    headers = {}
+    for path in sorted(Path(store).rglob("*")):
+        if path.is_file():
+            with open(path, "rb") as handle:
+                head = handle.read(10)
+            if head[:2] == b"\x1f\x8b":
+                headers[path.relative_to(store).as_posix()] = head
+    return headers
+
+
+def compare_gzip_headers(left: Path, right: Path) -> str | None:
+    """The first chunk both stores hold whose gzip header differs, or None.
+
+    The deflate data after a header is the zlib's and is compared once
+    inflated (:func:`compare_stores`); the header is the writer's own, the
+    same ten bytes from every writer on every platform.
+    """
+    left_headers, right_headers = gzip_headers(left), gzip_headers(right)
+    for key in sorted(left_headers.keys() & right_headers.keys()):
+        if left_headers[key] != right_headers[key]:
+            return f"{key}: gzip header {left_headers[key].hex()} != {right_headers[key].hex()}"
+    return None
+
+
 def compare(other_store: Path, input_json: Path) -> str | None:
     spec = json.loads(input_json.read_text(encoding="utf-8"))
     other = zarr.open_group(str(other_store), mode="r")
@@ -166,7 +199,7 @@ def compare(other_store: Path, input_json: Path) -> str | None:
             data=mudata_from_spec(spec),
             **spec.get("arguments", {}),
         )
-        return compare_stores(zarr.open_group(str(mine), mode="r"), other)
+        return compare_stores(zarr.open_group(str(mine), mode="r"), other) or compare_gzip_headers(Path(mine), Path(other_store))
 
 
 def main(arguments: list[str]) -> int:

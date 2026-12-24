@@ -5,15 +5,16 @@
 \alias{cellucid_field_consensus}
 \title{Build the consensus column}
 \usage{
-cellucid_field_consensus(viewer, key, field, mapping, settings, provenance)
+cellucid_field_consensus(viewer, key, field, mapping, settings, provenance, ...)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
 \item{key}{The consensus column's name. Text (at least 1 character). Required.}
-\item{field}{The annotated column the consensus is of. A named list. Required. \describe{\item{\code{key}}{The column name as the app shows it. Text (at least 1 character). Required.}\item{\code{source}}{Exactly \code{"obs"}. Required.}}}
+\item{field}{The annotated column the consensus is of. The name of a column of the cells or a named list. Required. \describe{\item{\code{key}}{The column name as the app shows it. Text (at least 1 character). Required.}\item{\code{source}}{Exactly \code{"obs"}. Required.}}}
 \item{mapping}{The outcome of each category of the column (a category left out is pending). A vector or list of a named list (at least 1 item). Required.}
 \item{settings}{The consensus rule it was built with. A named list. Required. \describe{\item{\code{minAnnotators}}{Voters a category needs before it can agree. A whole number (at least 0). Required.}\item{\code{threshold}}{The net share of votes the leading label needs (-1 to 1). A number (at least -1, at most 1). Required.}}}
 \item{provenance}{Where the votes came from. A named list. Required. \describe{\item{\code{branch}}{Its branch, when known. Text or \code{NULL} (at least 1 character). Required.}\item{\code{commit}}{The commit pulled, when known. Text or \code{NULL} (at least 1 character). Required.}\item{\code{pulledAt}}{When it was last pulled (ISO 8601), null when never. Text or \code{NULL} (at least 1 character). Required.}\item{\code{repository}}{The GitHub repository (owner/name), null when none was connected. Text or \code{NULL} (at least 1 character). Required.}}}
+\item{...}{Nothing: the action takes no other argument.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.

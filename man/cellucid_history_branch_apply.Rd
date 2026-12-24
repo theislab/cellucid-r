@@ -5,13 +5,14 @@
 \alias{cellucid_history_branch_apply}
 \title{Apply a branch's steps here}
 \usage{
-cellucid_history_branch_apply(viewer, branch, name, tracker)
+cellucid_history_branch_apply(viewer, branch, ..., history, name)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
 \item{branch}{A branch by its name or its id (history_summary lists them). Text (at least 1 character). Required.}
+\item{...}{Nothing: the arguments after it are given by name.}
+\item{history}{A history by its name or its id (history_summary lists them); the history in use when left out. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
 \item{name}{A name, unique among its kind (compared without case and extra spaces); no length limit. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
-\item{tracker}{A tracker by its name or its id (history_summary lists them); the tracker in use when left out. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.

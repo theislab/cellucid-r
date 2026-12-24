@@ -5,17 +5,18 @@
 \alias{cellucid_views_state}
 \title{Read the views}
 \usage{
-cellucid_views_state(viewer)
+cellucid_views_state(viewer, ...)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
+\item{...}{Nothing: the action takes no other argument.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
-\code{\link{cellucid_action_result}(request)} returns what it read: a list of \code{active} (The name of the view the controls act on ("View N")), \code{cameras_locked}, \code{highlights}, \code{layout}, \code{reduced_motion} (The person's system asks for reduced motion (an accessibility setting): a camera path goes to its last keyframe at once instead of playing, the camera stops when let go instead of gliding, a zoom arrives at once, the velocity flow is drawn as a still picture and highlights do not pulse. Say so when the person expects motion), \code{views}. Cells in it are original positions (0-based rows of the dataset's obs).
+\code{\link{cellucid_action_result}(request)} returns what it read: a list of \code{active} (The name of the view the controls act on ("View N")), \code{cameras_locked}, \code{columns} (How many views stand side by side on the screen now, by the window's width: 1 in a grid is one above the other), \code{highlights}, \code{layout}, \code{reduced_motion} (The person's system asks for reduced motion (an accessibility setting): a camera path goes to its last keyframe at once instead of playing, the camera stops when let go instead of gliding, a zoom arrives at once, the velocity flow is drawn as a still picture and highlights do not pulse. Say so when the person expects motion), \code{views}. Cells in it are original positions (0-based rows of the dataset's obs).
 }
 \description{
-Each open view: its name (what actions name it by), the name it was given (view_rename), its title, the representation it shows, what it is colored by, its filters and camera; the layout; the highlight pages with their groups; whether the person's system asks for reduced motion.
+Each open view: its name (what actions name it by), the name it was given (view_rename), its title, the representation it shows, what it is colored by, its filters and the cells they leave shown, and its camera; the layout, with how many views stand side by side (the window's width decides that, no action does); the highlight pages with their groups; whether the person's system asks for reduced motion. view_keep adds a view beside it, view_split one for each category of a field.
 }
 \details{
 The viewer's action \code{views.state} (Views). It reads, and changes nothing: it makes no step of the history.

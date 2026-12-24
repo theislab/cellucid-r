@@ -93,6 +93,17 @@ test_that("the drift is the transition-weighted mean position minus the cell's o
   )
 })
 
+test_that("inputs that name their cells in two orders are refused", {
+  cells <- c("a", "b", "c")
+  embedding <- matrix(c(0, 0, 1, 0, 0, 1), ncol = 2, byrow = TRUE, dimnames = list(cells, NULL))
+  steps <- matrix(c(0, 1, 0, 0, 0, 1, 1, 0, 0), 3, byrow = TRUE, dimnames = list(cells, cells))
+  expect_identical(unname(cellucid_transition_drift(steps, embedding, normalize_rows = FALSE)),
+                   cellucid_transition_drift(unname(steps), unname(embedding), normalize_rows = FALSE))
+  for (turned in list(steps[3:1, ], steps[, 3:1], Matrix::Matrix(steps[3:1, 3:1], sparse = TRUE))) {
+    expect_argument_refusal(cellucid_transition_drift(turned, embedding, normalize_rows = FALSE), "argument-cell-names-disagree")
+  }
+})
+
 test_that("every input form cellucid_prepare() takes for an embedding is accepted", {
   skip_if_not_installed("Matrix")
   embedding <- matrix(c(0, 0, 1, 0, 0, 1), ncol = 2, byrow = TRUE,
@@ -150,99 +161,96 @@ test_that("the drift is a vector field cellucid_prepare() stores as <field>_<bas
 test_that("invalid input is refused with the reason", {
   skip_if_not_installed("Matrix")
   embedding <- matrix(c(0, 0, 1, 0, 0, 1), ncol = 2, byrow = TRUE)
-  expect_error(
+  expect_argument_refusal(
     cellucid_transition_drift(diag(3), embedding),
-    "normalize_rows is required: TRUE divides every row", fixed = TRUE
+    "argument-required"
   )
-  expect_error(cellucid_transition_drift(embedding = embedding, normalize_rows = TRUE), "transition_matrix is required")
-  expect_error(cellucid_transition_drift(diag(3), normalize_rows = TRUE), "embedding is required")
+  expect_argument_refusal(cellucid_transition_drift(embedding = embedding, normalize_rows = TRUE), "argument-required")
+  expect_argument_refusal(cellucid_transition_drift(diag(3), normalize_rows = TRUE), "argument-required")
   for (flag in list(NA, 1, "yes", c(TRUE, FALSE))) {
-    expect_error(
+    expect_argument_refusal(
       cellucid_transition_drift(diag(3), embedding, normalize_rows = flag),
-      "normalize_rows must be exactly TRUE or FALSE.", fixed = TRUE
+      "argument-flag"
     )
   }
-  expect_error(
+  expect_argument_refusal(
     cellucid_transition_drift(diag(4), embedding, normalize_rows = FALSE),
-    "transition_matrix must be 3 x 3 (one row and one column per row of embedding), got 4 x 4.",
-    fixed = TRUE
+    "argument-transition-shape"
   )
-  expect_error(
+  expect_argument_refusal(
     cellucid_transition_drift(diag(3)[, 1:2], embedding, normalize_rows = FALSE),
-    "got 3 x 2", fixed = TRUE
+    "argument-transition-shape"
   )
-  expect_error(
+  expect_argument_refusal(
     cellucid_transition_drift(diag(3) == 1, embedding, normalize_rows = FALSE),
-    "transition_matrix must be a real numeric matrix or a Matrix::Matrix matrix.", fixed = TRUE
+    "argument-not-numbers"
   )
-  expect_error(
+  expect_argument_refusal(
     cellucid_transition_drift(Matrix::Matrix(diag(3) == 1, sparse = TRUE), embedding, normalize_rows = FALSE),
-    "transition_matrix must contain real numeric values.", fixed = TRUE
+    "argument-not-numbers"
   )
-  expect_error(
+  expect_argument_refusal(
     cellucid_transition_drift(as.data.frame(diag(3)), embedding, normalize_rows = FALSE),
-    "must be a real numeric matrix", fixed = TRUE
+    "argument-not-numbers"
   )
   negative <- diag(3)
   negative[1, 2] <- -0.5
-  expect_error(
+  expect_argument_refusal(
     cellucid_transition_drift(negative, embedding, normalize_rows = FALSE),
-    "transition_matrix values must be non-negative.", fixed = TRUE
+    "argument-transition-negative"
   )
-  expect_error(
+  expect_argument_refusal(
     cellucid_transition_drift(Matrix::Matrix(negative, sparse = TRUE), embedding, normalize_rows = FALSE),
-    "transition_matrix values must be non-negative.", fixed = TRUE
+    "argument-transition-negative"
   )
   for (bad in c(NA, NaN, Inf)) {
     broken <- diag(3)
     broken[2, 3] <- bad
-    expect_error(
+    expect_argument_refusal(
       cellucid_transition_drift(broken, embedding, normalize_rows = FALSE),
-      "transition_matrix must contain only finite values.", fixed = TRUE
+      "argument-not-finite"
     )
   }
   # A zero row is refused, never replaced, when rows are normalized; as given
   # it is a cell that moves to the origin.
   zero_row <- diag(3)
   zero_row[2, 2] <- 0
-  expect_error(
+  expect_argument_refusal(
     cellucid_transition_drift(zero_row, embedding, normalize_rows = TRUE),
-    "Every transition_matrix row must have a nonzero finite row sum when normalize_rows = TRUE.",
-    fixed = TRUE
+    "argument-transition-row-sum"
   )
   expect_identical(
     cellucid_transition_drift(zero_row, embedding, normalize_rows = FALSE)[2, ],
     c(-1, 0)
   )
-  expect_error(
+  expect_argument_refusal(
     cellucid_transition_drift(diag(3), matrix(c(0, Inf, 1, 0, 0, 1), ncol = 2), normalize_rows = FALSE),
-    "embedding must contain only finite values.", fixed = TRUE
+    "argument-not-finite"
   )
-  expect_error(
+  expect_argument_refusal(
     cellucid_transition_drift(diag(3), matrix(c(0, 1e39, 1, 0, 0, 1), ncol = 2), normalize_rows = FALSE),
-    "beyond the float32 range", fixed = TRUE
+    "argument-not-finite"
   )
-  expect_error(
+  expect_argument_refusal(
     cellucid_transition_drift(diag(3), matrix(c(0, 2^-151, 1, 0, 0, 1), ncol = 2), normalize_rows = FALSE),
-    "embedding holds 1 nonzero value below the smallest float32 (magnitude at most 2^-150), which would be stored as zero.",
-    fixed = TRUE
+    "argument-underflow"
   )
-  expect_error(
+  expect_argument_refusal(
     cellucid_transition_drift(diag(3), matrix(character(6), ncol = 2), normalize_rows = FALSE),
-    "embedding must be a real numeric matrix or vector.", fixed = TRUE
+    "argument-not-numbers"
   )
-  expect_error(
+  expect_argument_refusal(
     cellucid_transition_drift(matrix(0, 0, 0), matrix(numeric(0), ncol = 2), normalize_rows = FALSE),
-    "embedding must contain at least one row.", fixed = TRUE
+    "argument-no-values"
   )
   # A drift beyond the float32 range is refused, not stored as an infinity.
-  expect_error(
+  expect_argument_refusal(
     cellucid_transition_drift(matrix(c(1e10, 0, 0, 1), 2), matrix(c(3e30, 0), ncol = 1), normalize_rows = FALSE),
-    "The computed transition drift holds values beyond the float32 range", fixed = TRUE
+    "argument-not-finite"
   )
   # And a drift that float32 would store as zero.
-  expect_error(
+  expect_argument_refusal(
     cellucid_transition_drift(matrix(c(1 + 2^-52, 0, 0, 1), 2), matrix(c(2^-126, 0), ncol = 1), normalize_rows = FALSE),
-    "The computed transition drift holds 1 nonzero value below the smallest float32", fixed = TRUE
+    "argument-underflow"
   )
 })

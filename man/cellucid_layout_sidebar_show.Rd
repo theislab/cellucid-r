@@ -5,11 +5,12 @@
 \alias{cellucid_layout_sidebar_show}
 \title{Show or hide the sidebar}
 \usage{
-cellucid_layout_sidebar_show(viewer, shown)
+cellucid_layout_sidebar_show(viewer, shown, ...)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
 \item{shown}{True shows the sidebar, false hides it. \code{TRUE} or \code{FALSE}. Required.}
+\item{...}{Nothing: the action takes no other argument.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.

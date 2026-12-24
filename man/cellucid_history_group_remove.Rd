@@ -5,12 +5,13 @@
 \alias{cellucid_history_group_remove}
 \title{Ungroup}
 \usage{
-cellucid_history_group_remove(viewer, group, tracker)
+cellucid_history_group_remove(viewer, group, ..., history)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
 \item{group}{A group by its name or its id (history_summary lists them). Text (at least 1 character). Required.}
-\item{tracker}{A tracker by its name or its id (history_summary lists them); the tracker in use when left out. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
+\item{...}{Nothing: the arguments after it are given by name.}
+\item{history}{A history by its name or its id (history_summary lists them); the history in use when left out. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.

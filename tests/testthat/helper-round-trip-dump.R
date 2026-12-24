@@ -172,8 +172,10 @@ round_trip_dump_raw <- function(hex) as.raw(strtoi(substring(hex, seq(1L, 63L, 2
 round_trip_dump_parts <- function(digests) round_trip_dump_sha256(unlist(lapply(digests, round_trip_dump_raw)))
 
 # Numbers as the canonical bytes of `dtype`, little-endian, every NaN the one
-# quiet NaN; an R number the dtype does not hold exactly is refused.
+# quiet NaN; an R number the dtype does not hold exactly is refused, and so is
+# a missing value where the dtype has none (as.raw() would make it a zero).
 round_trip_dump_number_bytes <- function(values, dtype) {
+  if (!startsWith(dtype, "float") && anyNA(values)) stop("anndataR reads a missing value (NA) as a value of type ", dtype, ".", call. = FALSE)
   if (identical(dtype, "bool")) return(as.raw(as.integer(as.logical(values))))
   values <- as.double(values)
   size <- as.integer(sub("^[a-z]+", "", dtype)) %/% 8L
@@ -188,7 +190,6 @@ round_trip_dump_number_bytes <- function(values, dtype) {
     for (at in nan) bytes[(at - 1L) * size + seq_len(size)] <- quiet
     return(bytes)
   }
-  if (anyNA(values)) stop("anndataR reads a missing value (NA) as an ", dtype, ".", call. = FALSE)
   if (any(values != floor(values))) stop("A ", dtype, " value is not a whole number.", call. = FALSE)
   unsigned <- startsWith(dtype, "uint")
   low <- if (unsigned) 0 else -(2^(8 * size - 1))
@@ -215,8 +216,8 @@ round_trip_dump_row <- function(encoding, dtype, shape, digest) {
   list(encoding = encoding, dtype = dtype, shape = if (is.null(shape)) NULL else I(as.integer(shape)), digest = digest)
 }
 
-# A matrix's values row-major (R holds them by column).
-round_trip_dump_row_major <- function(value) if (is.matrix(value)) as.vector(t(value)) else as.vector(value)
+# An array's values row-major, of two dimensions or more (R holds the first one fastest).
+round_trip_dump_row_major <- function(value) if (length(dim(value)) > 1L) as.vector(aperm(value)) else as.vector(value)
 
 # --- One element ----------------------------------------------------------------------
 

@@ -21,13 +21,14 @@
 # computation's forward-error bound.
 cellucid_transition_drift <- function(transition_matrix, embedding, normalize_rows) {
   if (missing(transition_matrix)) {
-    .abort("transition_matrix is required: a cells x cells transition matrix.")
+    .argument_refused("argument-required", "transition_matrix is required: a cells x cells transition matrix.")
   }
   if (missing(embedding)) {
-    .abort("embedding is required: the cells x dimensions coordinates the drift is computed in.")
+    .argument_refused("argument-required", "embedding is required: the cells x dimensions coordinates the drift is computed in.")
   }
   if (missing(normalize_rows)) {
-    .abort(
+    .argument_refused(
+      "argument-required",
       "normalize_rows is required: TRUE divides every row of transition_matrix ",
       "by its sum, FALSE uses it as given."
     )
@@ -37,13 +38,15 @@ cellucid_transition_drift <- function(transition_matrix, embedding, normalize_ro
   # The drift moves every cell by its neighbors' positions: each needs one.
   .require_finite_float32(coordinates, "embedding")
   if (nrow(coordinates) < 1L) {
-    .abort("embedding must contain at least one row.")
+    .argument_refused("argument-no-values", "embedding must contain at least one row.")
   }
   if (ncol(coordinates) < 1L) {
-    .abort("embedding must have at least one column.")
+    .argument_refused("argument-no-values", "embedding must have at least one column.")
   }
   .require_no_float32_underflow(coordinates, "embedding")
   transition <- .as_transition_matrix(transition_matrix, nrow(coordinates))
+  # A cell is multiplied by its place: names that say another order are refused.
+  .require_same_cells(c(list(embedding = .supplied_row_names(embedding)), .graph_cell_names(transition_matrix, "transition_matrix")), nrow(coordinates))
 
   product <- as.matrix(transition %*% coordinates)
   if (normalize_rows) {
@@ -53,7 +56,8 @@ cellucid_transition_drift <- function(transition_matrix, embedding, normalize_ro
       rowSums(transition)
     }
     if (any(!is.finite(row_sums)) || any(row_sums == 0)) {
-      .abort(
+      .argument_refused(
+        "argument-transition-row-sum",
         "Every transition_matrix row must have a nonzero finite row sum ",
         "when normalize_rows = TRUE."
       )
@@ -74,19 +78,20 @@ cellucid_transition_drift <- function(transition_matrix, embedding, normalize_ro
 .as_transition_matrix <- function(x, n_cells) {
   if (inherits(x, "sparseMatrix")) {
     if (!inherits(x, "dMatrix")) {
-      .abort("transition_matrix must contain real numeric values.")
+      .argument_refused("argument-not-numbers", "transition_matrix must contain real numeric values.")
     }
-    matrix <- methods::as(methods::as(x, "generalMatrix"), "CsparseMatrix")
+    matrix <- .as_dgcmatrix(x)
     values <- matrix@x
     positions <- FALSE
   } else {
     if (inherits(x, "Matrix")) {
       if (!inherits(x, "dMatrix")) {
-        .abort("transition_matrix must contain real numeric values.")
+        .argument_refused("argument-not-numbers", "transition_matrix must contain real numeric values.")
       }
       x <- as.matrix(x)
     } else if (!is.matrix(x) || !is.numeric(x) || is.object(x)) {
-      .abort(
+      .argument_refused(
+        "argument-not-numbers",
         "transition_matrix must be a real numeric matrix or a Matrix::Matrix ",
         "matrix."
       )
@@ -97,20 +102,22 @@ cellucid_transition_drift <- function(transition_matrix, embedding, normalize_ro
     positions <- TRUE
   }
   if (nrow(matrix) != n_cells || ncol(matrix) != n_cells) {
-    .abort(
+    .argument_refused(
+      "argument-transition-shape",
       "transition_matrix must be ", n_cells, " x ", n_cells, " (one row and ",
       "one column per row of embedding), got ", nrow(matrix), " x ",
       ncol(matrix), "."
     )
   }
   if (anyNA(values) || any(!is.finite(values))) {
-    .abort(
+    .argument_refused(
+      "argument-not-finite",
       "transition_matrix must contain only finite values. ",
       .describe_non_finite(values, "transition_matrix", positions = positions)
     )
   }
   if (any(values < 0)) {
-    .abort("transition_matrix values must be non-negative.")
+    .argument_refused("argument-transition-negative", "transition_matrix values must be non-negative.")
   }
   matrix
 }
@@ -123,7 +130,8 @@ cellucid_transition_drift <- function(transition_matrix, embedding, normalize_ro
 .require_no_float32_underflow <- function(values, name) {
   underflow <- values != 0 & abs(values) <= .float32_underflow_magnitude
   if (any(underflow)) {
-    .abort(
+    .argument_refused(
+      "argument-underflow",
       name, " holds ", .format_count(sum(underflow)), " nonzero ",
       .plural(sum(underflow), "value", "values"), " below the smallest float32 ",
       "(magnitude at most 2^-150), which would be stored as zero."

@@ -24,6 +24,8 @@ import zarr  # noqa: E402
 
 #: An expression matrix's data and indices (X, raw/X, a layer, a modality's).
 SERVED_ENTRIES = re.compile(r"(^|/)(X|raw/X|layers/[^/]+)/(data|indices)$")
+# What a served layer says of its values, which no file holds (R/expression-input.R, .first_values_attribute).
+SAID_OF_VALUES = "cellucid_first_values"
 
 
 def nodes(root):
@@ -65,7 +67,7 @@ def main(prepared_path, served_path, served_entry_chunk):
         if type(a) is not type(b):
             differences.append(f"{path}: a {type(a).__name__} and a {type(b).__name__}")
             continue
-        if dict(a.attrs) != dict(b.attrs):
+        if dict(a.attrs) != {name: value for name, value in b.attrs.items() if name != SAID_OF_VALUES}:
             differences.append(f"{path}: attributes differ")
         if isinstance(a, zarr.Group):
             continue

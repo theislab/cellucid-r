@@ -72,10 +72,10 @@ test_that("X is gene-major float32 CSC with int32 indices", {
   args <- prepare_fixture(store_path())
   store <- suppressMessages(do.call(cellucid_prepare, args))
   expression <- args$gene_expression
-  expect_identical(
-    store_json(store, "X/.zattrs"),
-    list(shape = list(6L, 4L), `encoding-type` = "csc_matrix", `encoding-version` = "0.1.0")
-  )
+  attributes <- store_json(store, "X/.zattrs")
+  # What its first cells add up to is test-cell-totals-conformance.R's.
+  attributes$cellucid_cell_totals <- NULL
+  expect_identical(attributes, list(shape = list(6L, 4L), `encoding-type` = "csc_matrix", `encoding-version` = "0.1.0"))
   data <- store_json(store, "X/data/.zarray")
   expect_identical(data$dtype, "<f4")
   expect_identical(data$compressor, list(id = "zlib", level = 6L))
@@ -136,7 +136,7 @@ test_that("uns['cellucid'] carries the metadata and only the defaults that were 
   expect_identical(store_array(minimal, "uns/cellucid/schema"), 1)
   expect_identical(
     store_json(minimal, "uns/cellucid/name/.zattrs"),
-    list(`encoding-type` = "string", `encoding-version` = "0.2.0")
+    list(`encoding-type` = "string", `encoding-version` = "0.2.0", `cellucid-every-chunk-stored` = TRUE)
   )
 
   full <- prepare_fixture_store(
@@ -298,6 +298,8 @@ test_that("chunks are padded to the full chunk shape at the edges, in both Zarr 
     cellucid:::.zarr_vector(store, "s", c("été", "", "中文", "z"), "|O", target = 3)
     matrix <- matrix(seq_len(15) / 2, nrow = 5)
     cellucid:::.zarr_matrix(store, "m", matrix, "<f4", 2, 2)
+    cellucid:::.zarr_vector(store, "zeros", numeric(5), "<f4", target = 3)
+    cellucid:::.zarr_scalar(store, "zero", 0L, "<i4", NULL)
     cellucid:::.store_close(store)
 
     chunk_files <- function(key) {
@@ -322,6 +324,14 @@ test_that("chunks are padded to the full chunk shape at the edges, in both Zarr 
     )
     expect_identical(read_chunk(root, "m", m, c(2L, 1L), 4L), c(7.5, 0, 0, 0))
     expect_identical(store_array(root, "m"), matrix)
+    # A chunk of the fill value alone is stored too.
+    expect_identical(chunk_files("zeros"), c("0", "1"))
+    expect_true(file.exists(file.path(root, "zero", if (zarr_format == 2L) "0" else "c")))
+    # Every array says so: a chunk it lacks was lost on the way to a reader.
+    for (path in list.dirs(root, full.names = FALSE, recursive = FALSE)) {
+      attributes <- if (zarr_format == 2L) store_json(root, file.path(path, ".zattrs")) else store_json(root, file.path(path, "zarr.json"))$attributes
+      expect_identical(attributes[["cellucid-every-chunk-stored"]], TRUE, info = path)
+    }
   }
   expect_identical(store_json(root, "s/zarr.json")$codecs, list(
     list(name = "vlen-utf8", configuration = structure(list(), names = character())),
@@ -384,10 +394,12 @@ test_that("chunks are deflated on every core, each to the zlib stream memCompres
   set.seed(3L)
   chunks <- lapply(1:40, function(i) as.raw(sample.int(8L, 5000L + i, replace = TRUE)))
   one <- cellucid:::.native_deflate_chunks(chunks, 6L, 1L)
-  several <- cellucid:::.native_deflate_chunks(chunks, 6L, 4L)
+  # More than one thread, and never more than the process may use (two on CRAN).
+  many <- max(2L, min(4L, cellucid:::.usable_cores()))
+  several <- cellucid:::.native_deflate_chunks(chunks, 6L, many)
   expect_identical(one, several)
   expect_identical(lapply(one, memDecompress, type = "gzip"), chunks)
-  expect_identical(cellucid:::.native_deflate_chunks(list(), 6L, 4L), list())
+  expect_identical(cellucid:::.native_deflate_chunks(list(), 6L, many), list())
   # A store written on one thread and on several holds the same bytes.
   counts <- Matrix::rsparsematrix(200, 30, 0.3)
   dimnames(counts) <- list(paste0("c", 1:200), paste0("g", 1:30))
@@ -396,15 +408,79 @@ test_that("chunks are deflated on every core, each to the zlib stream memCompres
     gene_expression = counts,
     dataset_id = "threads", dataset_name = "Threads"
   )
-  written <- lapply(c(1L, 4L), function(threads) {
+  written <- lapply(c(1L, many), function(threads) {
     path <- file.path(tempfile("cellucid-threads-"), "s.zarr.zip")
-    local_mocked_bindings(.deflate_threads = function() threads)
+    local_mocked_bindings(.usable_cores = function() threads)
     suppressMessages(do.call(cellucid_prepare, c(list(path, "zarr.zip"), input)))
     bytes <- readBin(path, "raw", file.size(path))
     unlink(dirname(path), recursive = TRUE)
     bytes
   })
   expect_identical(written[[1L]], written[[2L]])
+})
+
+test_that("the native work's threads are the cores this process may use, at most its CPU quota, mc.cores and two under R CMD check", {
+  # A Linux `status` file's affinity list, read as text on any platform.
+  expect_identical(cellucid:::.allowed_cores(c("Name:\tR", "Cpus_allowed:\t00000d0f", "Cpus_allowed_list:\t0-3,8,10-11")), 7L)
+  expect_identical(cellucid:::.allowed_cores("Cpus_allowed_list:\t5"), 1L)
+  expect_identical(cellucid:::.allowed_cores(c("Name:\tR", "State:\tR (running)")), NA_integer_)
+  expect_identical(cellucid:::.allowed_cores("Cpus_allowed_list:\t0-3;8"), NA_integer_)
+  expect_identical(cellucid:::.allowed_cores(character(0)), NA_integer_)
+
+  # A Slurm job's cpuset of 3 cores caps the threads at 3, whatever the host has.
+  status <- tempfile("status-")
+  writeLines(c("Name:\tR", "Cpus_allowed_list:\t2,7,40"), status)
+  kept_options <- options(mc.cores = NULL)
+  kept_limit <- Sys.getenv("_R_CHECK_LIMIT_CORES_", NA_character_)
+  on.exit({
+    options(kept_options)
+    if (is.na(kept_limit)) Sys.unsetenv("_R_CHECK_LIMIT_CORES_") else Sys.setenv("_R_CHECK_LIMIT_CORES_" = kept_limit)
+    unlink(status)
+  }, add = TRUE)
+  Sys.unsetenv("_R_CHECK_LIMIT_CORES_")
+  expect_identical(cellucid:::.usable_cores(status, cgroups = character(0)), 3L)
+  options(mc.cores = 2L)
+  expect_identical(cellucid:::.usable_cores(status, cgroups = character(0)), 2L)
+  options(mc.cores = 16L)
+  expect_identical(cellucid:::.usable_cores(status, cgroups = character(0)), 3L)
+  options(mc.cores = NULL)
+  Sys.setenv("_R_CHECK_LIMIT_CORES_" = "TRUE")
+  expect_identical(cellucid:::.usable_cores(status, cgroups = character(0)), 2L)
+  Sys.setenv("_R_CHECK_LIMIT_CORES_" = "false")
+  expect_identical(cellucid:::.usable_cores(status, cgroups = character(0)), 3L)
+  # No affinity to read (macOS, Windows): every core.
+  Sys.unsetenv("_R_CHECK_LIMIT_CORES_")
+  expect_identical(cellucid:::.usable_cores(file.path(tempdir(), "no-such-status"), cgroups = character(0)),
+                   max(1L, as.integer(parallel::detectCores())))
+
+  # A cgroup CPU quota (a container's --cpus): quota over period, rounded up,
+  # the smallest on the process's cgroup and those above it.
+  expect_identical(cellucid:::.cgroup_cpu_limit("max", "100000"), NA_integer_)
+  expect_identical(cellucid:::.cgroup_cpu_limit("-1", "100000"), NA_integer_)
+  expect_identical(cellucid:::.cgroup_cpu_limit("50000", "100000"), 1L)
+  expect_identical(cellucid:::.cgroup_cpu_limit("250000", "100000"), 3L)
+  root <- tempfile("cgroup-")
+  files <- c(
+    "job/cpu.max" = "250000 100000",
+    "job/step/cpu.max" = "max 100000",
+    "job/step/task/cpu.max" = "max 100000",
+    "cpu,cpuacct/docker/c1/cpu.cfs_quota_us" = "-1",
+    "cpu,cpuacct/docker/c1/cpu.cfs_period_us" = "100000",
+    "cpu,cpuacct/docker/cpu.cfs_quota_us" = "150000",
+    "cpu,cpuacct/docker/cpu.cfs_period_us" = "100000"
+  )
+  for (name in names(files)) {
+    dir.create(dirname(file.path(root, name)), recursive = TRUE, showWarnings = FALSE)
+    writeLines(files[[name]], file.path(root, name))
+  }
+  on.exit(unlink(root, recursive = TRUE), add = TRUE)
+  expect_identical(cellucid:::.cgroup_cpus("0::/job/step/task", root), 3L)
+  expect_identical(cellucid:::.cgroup_cpus("4:cpu,cpuacct:/docker/c1", root), 2L)
+  expect_identical(cellucid:::.cgroup_cpus(c("0::/job/step/task", "4:cpu,cpuacct:/docker/c1"), root), 2L)
+  expect_identical(cellucid:::.cgroup_cpus("0::/elsewhere", root), NA_integer_)
+  expect_identical(cellucid:::.cgroup_cpus(character(0), root), NA_integer_)
+  # The cpuset's 3 cores, held to 2 by the quota.
+  expect_identical(cellucid:::.usable_cores(status, cgroups = "4:cpu,cpuacct:/docker/c1", root = root), 2L)
 })
 
 test_that("dense expression is stored gene-major in tall strips", {
@@ -424,6 +500,19 @@ test_that("dense expression is stored gene-major in tall strips", {
   expect_identical(store_array(store, "X"), unname(args$gene_expression))
   expect_identical(store_array(store, "obs/_index"), c("0", "1", "2"))
   expect_identical(store_array(store, "var/_index"), c("g1", "g2"))
+})
+
+test_that("NA and NaN of expression are a missing value, stored as NaN, and an infinity is refused", {
+  skip_if_not_installed("Matrix")
+  given <- as.matrix(prepare_fixture(store_path())$gene_expression)
+  given[1L, 2L] <- NA
+  given[3L, 1L] <- NaN
+  for (matrix in list(given, methods::as(given, "CsparseMatrix"))) {
+    store <- prepare_fixture_store(gene_expression = matrix)
+    expect_identical(sum(is.nan(store_array(store, if (is.matrix(matrix)) "X" else "X/data"))), 2L)
+    matrix[2L, 2L] <- Inf
+    expect_argument_refusal(prepare_fixture_store(gene_expression = matrix), "argument-not-finite")
+  }
 })
 
 test_that("a stored zero of sparse expression is dropped, and the matrix stays sparse", {
@@ -526,10 +615,10 @@ test_that("expression is chunked for gene reads, per-cell arrays by cells and th
     connectivities = graph
   )
   chunks <- function(key) unlist(store_json(store, file.path(key, ".zarray"))$chunks)
-  # Expression in 2^14 values, every array of one row per cell in 2^16 values
-  # (an embedding: whole rows), the rest in 2^18 (Python's constants).
-  expect_identical(chunks("X/data"), 16384L)
-  expect_identical(chunks("X/indices"), 16384L)
+  # Expression, and every array of one row per cell, in 2^16 values (an
+  # embedding: whole rows), the rest in 2^18 (Python's constants).
+  expect_identical(chunks("X/data"), 65536L)
+  expect_identical(chunks("X/indices"), 65536L)
   expect_identical(chunks("X/indptr"), 3L)
   expect_identical(chunks("obsp/connectivities/data"), 2L * n)
   expect_identical(chunks("obsp/connectivities/indices"), 2L * n)
@@ -550,6 +639,29 @@ test_that("repeated cell and gene names are made unique the anndata way", {
   expect_setequal(noted(said$notes), c("names-made-unique: cell_1", "names-made-unique: A"))
   expect_identical(store_array(store, "var/_index"), c("A", "B", "A-1", "C"))
   expect_identical(store_array(store, "obs/_index")[[3L]], "cell_1-1")
+  # What each gene was called stays beside the index, and only where that is not its name.
+  original <- function(store) {
+    column <- "var/cellucid_original_name"
+    store_array(store, paste0(column, "/categories"))[store_array(store, paste0(column, "/codes")) + 1L]
+  }
+  expect_identical(original(store), c("A", "B", "A", "C"))
+  distinct <- suppressMessages(do.call(cellucid_prepare, prepare_fixture(store_path())))
+  expect_false(dir.exists(file.path(distinct, "var", "cellucid_original_name")))
+
+  # The genes of an object it wrote, some of them taken: the index stands, and each gene is still called what it was.
+  kept <- data.frame(cellucid_original_name = c("A", "C"), row.names = c("A-1", "C"))
+  args <- prepare_fixture(store_path())
+  args$gene_expression <- args$gene_expression[, 3:4]
+  colnames(args$gene_expression) <- rownames(kept)
+  args$var <- kept
+  store <- do.call(cellucid_prepare, args)
+  expect_identical(store_array(store, "var/_index"), c("A-1", "C"))
+  expect_identical(store_array(store, "var/cellucid_original_name"), c("A", "C"))
+  # Its genes named anew, the column says nothing of them.
+  args$out_path <- store_path()
+  colnames(args$gene_expression) <- rownames(args$var) <- c("ENSG1", "ENSG2")
+  expect_warning(store <- do.call(cellucid_prepare, args))
+  expect_false(dir.exists(file.path(store, "var", "cellucid_original_name")))
 })
 
 test_that("gene_identifiers narrows X and var to the named genes", {
@@ -571,9 +683,9 @@ test_that("gene_identifiers narrows X and var to the named genes", {
 
   by_symbol$out_path <- store_path()
   by_symbol$gene_identifiers <- c("CD3E", "NOPE")
-  expect_error(
+  expect_argument_refusal(
     do.call(cellucid_prepare, by_symbol),
-    "gene_identifiers contains identifiers not found in var: c\\(\"NOPE\"\\)"
+    "argument-gene-identifiers-unknown"
   )
 })
 
@@ -588,27 +700,21 @@ test_that("a required argument that was never supplied is reported as missing", 
   }
   # Each argument that can be reported missing has its guidance, and only those do.
   expect_setequal(names(cellucid:::.required_argument_guidance), c("out_path", "format", "dataset_id", "dataset_name"))
-  expect_error(
-    cellucid_prepare(),
-    paste0(
-      "^cellucid_prepare\\(\\) is missing 4 required arguments:\\n",
-      "  - out_path: .*\\n  - format: .*\\n",
-      "  - dataset_id: .*\\n  - dataset_name: .*$"
-    )
-  )
-  expect_error(
+  # The message lists each argument missing, one a line, with its guidance.
+  expect_missing <- function(object, arguments) {
+    refused <- expect_argument_refusal(object, "argument-required")
+    guidance <- cellucid:::.required_argument_guidance[arguments]
+    expect_identical(strsplit(conditionMessage(refused), "\n  - ", fixed = TRUE)[[1L]][-1L], paste0(arguments, ": ", guidance, "."))
+  }
+  expect_missing(cellucid_prepare(), c("out_path", "format", "dataset_id", "dataset_name"))
+  expect_missing(
     cellucid_prepare(store_path(), "zarr", embeddings = list(X_umap = diag(2)), dataset_id = "a", priority_seed = NULL),
-    "^cellucid_prepare\\(\\) is missing 1 required argument:\\n  - dataset_name: one non-empty name"
+    "dataset_name"
   )
-  # format has no default: the message names both choices and what each is for.
-  expect_error(
+  # format has no default.
+  expect_missing(
     cellucid_prepare(store_path(), embeddings = list(X_umap = diag(2)), dataset_id = "a", dataset_name = "A", priority_seed = NULL),
-    paste0(
-      "^cellucid_prepare\\(\\) is missing 1 required argument:\\n",
-      "  - format: the kind of output to write, \"zarr\" \\(a \\.zarr folder of small ",
-      "files: for GitHub.*\"zarr\\.zip\" \\(the same store in one ",
-      "\\.zarr\\.zip file: for single-file hosts"
-    )
+    "format"
   )
 })
 
@@ -627,152 +733,178 @@ test_that("format chooses the output, and out_path must agree with it", {
   expect_true(file.exists(write(store_path("b.zarr.zip"), "zarr.")))
 
   root <- tempfile("cellucid_format_")
-  choices <- paste0(
-    "^format must be \"zarr\" or \"zarr\\.zip\":\\n",
-    "  \"zarr\"      a \\.zarr folder of small files: for GitHub \\(no file over ",
-    "100 MB, no LFS\\)\\.\\n",
-    "  \"zarr\\.zip\"  the same store in one \\.zarr\\.zip file: for single-file .*\\n",
-    "\\(\\.h5ad is written by Python's cellucid\\.prepare\\(format = \"h5ad\"\\); ",
-    "this package writes no HDF5\\.\\)\\n"
-  )
-  expect_error(write(file.path(root, "a.zarr"), "h5ad"), paste0(choices, "Got \"h5ad\"\\.$"))
-  expect_error(write(file.path(root, "a.zarr"), "z"), paste0(choices, "Got \"z\"\\.$"))
-  expect_error(write(file.path(root, "a.zarr"), NA), paste0(choices, "Got NA\\.$"))
-  expect_error(write(file.path(root, "a.zarr"), c("zarr", "zarr.zip")), paste0(choices, "Got c\\("))
+  for (given in list("h5ad", "z", NA, c("zarr", "zarr.zip"))) {
+    refused <- expect_argument_refusal(write(file.path(root, "a.zarr"), given), "argument-format")
+    # The message names both choices and what each is for, then what was given.
+    expect_identical(conditionMessage(refused), paste0(cellucid:::.format_choices, "\nGot ", deparse(given), "."))
+  }
 
-  expect_error(
-    write(file.path(root, "a.zarr.zip"), "zarr"),
-    paste0(
-      "format = \"zarr\" writes a .zarr folder, and out_path '.*a.zarr.zip' ends in ",
-      "\".zarr.zip\", which format = \"zarr.zip\" writes: write '.*a.zarr' instead."
-    ),
-    fixed = FALSE
-  )
-  expect_error(
-    write(file.path(root, "a.zarr"), "zarr.zip"),
-    "format = \"zarr.zip\" writes one .zarr.zip file, and out_path '.*a.zarr' ends in \".zarr\", which format = \"zarr\" writes: write '.*a.zarr.zip' instead."
-  )
-  expect_error(
-    write(file.path(root, "a.h5ad"), "zarr"),
-    "ends in \".h5ad\", which this package does not write \\(Python's cellucid.prepare\\(format = \"h5ad\"\\) does\\): write '.*a.zarr' instead."
-  )
-  expect_error(
-    write("dataset", "zarr.zip"),
-    "out_path 'dataset' does not end in \".zarr.zip\": write 'dataset.zarr.zip' instead.",
-    fixed = TRUE
-  )
+  # A path of the other format, or of none, is refused with the path to write, its folders between forward slashes on Windows too.
+  for (case in list(
+    list(name = file.path(root, "a.zarr.zip"), format = "zarr", instead = file.path(root, "a.zarr")),
+    list(name = file.path(root, "a.zarr"), format = "zarr.zip", instead = file.path(root, "a.zarr.zip")),
+    list(name = file.path(root, "a.h5ad"), format = "zarr", instead = file.path(root, "a.zarr")),
+    list(name = "dataset", format = "zarr.zip", instead = "dataset.zarr.zip")
+  )) {
+    refused <- expect_argument_refusal(write(case$name, case$format), "argument-out-path-suffix", info = case$name)
+    expect_true(endsWith(conditionMessage(refused), paste0("'", gsub("\\", "/", case$instead, fixed = TRUE), "' instead.")), info = conditionMessage(refused))
+  }
   expect_false(dir.exists(root))
 
   # A folder where one file is to be written is never replaced.
   taken <- store_path("taken.zarr.zip")
   dir.create(taken, recursive = TRUE)
-  expect_error(
+  expect_argument_refusal(
     do.call(cellucid_prepare, c(list(out_path = taken, format = "zarr.zip", force = TRUE), args)),
-    "is a folder, and format = \"zarr.zip\" writes a file"
+    "argument-out-path-folder"
   )
   expect_true(dir.exists(taken))
 })
 
+test_that("a path is given back from the root with its links followed, whether or not its folder was there", {
+  skip_if_not_installed("Matrix")
+  root <- tempfile("cellucid_path_")
+  dir.create(file.path(root, "real"), recursive = TRUE)
+  root <- normalizePath(root, winslash = "/")
+  before <- setwd(root)
+  on.exit(setwd(before))
+  # Windows lets few people make a link; the short names it gives its own temporary folder are followed the same way.
+  linked <- .Platform$OS.type != "windows" && file.symlink(file.path(root, "real"), file.path(root, "link"))
+  for (case in c(list(c("new", "new")), if (linked) list(c(file.path(root, "link", "new"), "real/new")))) {
+    given <- file.path(case[[1L]], "data.zarr")
+    whole <- file.path(root, case[[2L]])
+    args <- prepare_fixture(given)
+    for (time in c("first", "again")) {
+      expect_identical(cellucid:::.saved_file(given)$path, file.path(whole, "data.zarr"), info = time)
+      expect_identical(cellucid:::.require_web_cache_dir(case[[1L]], "web_cache_dir"), whole, info = time)
+      args$force <- time == "again"
+      expect_identical(suppressMessages(do.call(cellucid_prepare, args)), file.path(whole, "data.zarr"), info = time)
+    }
+  }
+})
+
 test_that("each mistake is refused with its reason before anything is written", {
   skip_if_not_installed("Matrix")
-  refused <- function(pattern, ..., name = "store.zarr") {
+  refused <- function(code, ..., name = "store.zarr") {
     args <- prepare_fixture(store_path(name))
     changes <- list(...)
     for (key in names(changes)) args[key] <- list(changes[[key]])
-    expect_error(suppressMessages(do.call(cellucid_prepare, args)), pattern)
+    refusal <- expect_argument_refusal(suppressMessages(do.call(cellucid_prepare, args)), code)
     expect_false(file.exists(args$out_path))
     expect_identical(list.files(dirname(args$out_path), all.files = TRUE, no.. = TRUE), character())
+    refusal
   }
-  refused("out_path '.*store' does not end in \".zarr\": write '.*store.zarr' instead", name = "store")
-  refused("ends in \".zarr\", which format = \"zarr\" writes", format = "zarr.zip")
-  refused("^format must be \"zarr\" or \"zarr\\.zip\"", format = "folder")
-  refused("dataset_id 'a b' is not a portable identifier", dataset_id = "a b")
-  refused("^dataset_name is displayed verbatim", dataset_name = "Fix\u200bture")
-  refused("^citation_text is required whenever citation_url is supplied\\.$", citation_url = "https://x.org")
-  refused("source_url must be an absolute http:// or https:// address", source_name = "Lab", source_url = "example.org")
-  refused("latent_key names an embedding, and there is none.", embeddings = list(), latent_key = "X_pca")
-  refused("embedding_defaults names an embedding, and there is none.", embeddings = list(), embedding_defaults = c("2d" = "X_umap"))
-  refused("gene_expression has 5 rows, but obs has 6. gene_expression is cells x genes", embeddings = list(),
+  refused("argument-out-path-suffix", name = "store")
+  refused("argument-out-path-suffix", format = "zarr.zip")
+  refused("argument-format", format = "folder")
+  refused("argument-identifier", dataset_id = "a b")
+  refused("argument-text-character", dataset_name = "Fix\u200bture")
+  refused("argument-url-text", citation_url = "https://x.org")
+  refused("argument-url", source_name = "Lab", source_url = "example.org")
+  refused("argument-embedding-none", embeddings = list(), latent_key = "X_pca")
+  refused("argument-embedding-none", embeddings = list(), embedding_defaults = c("2d" = "X_umap"))
+  refused("argument-cells-count", embeddings = list(),
           gene_expression = Matrix::Matrix(0, 5, 4, sparse = TRUE, dimnames = list(NULL, paste0("ENSG", 1:4))))
-  refused("^Cellucid needs the cells: give data =, obs =, gene_expression = or embeddings =\\.$",
+  refused("argument-cells-missing",
           embeddings = NULL, obs = NULL, gene_expression = NULL, var = NULL, connectivities = NULL)
-  refused("Embedding 'X_umap': every cell's values are missing \\(NaN or infinite\\)", embeddings = list(X_umap = matrix(c(1, NA), ncol = 2)))
-  refused("Embedding 'X_umap' holds values beyond the float32 range", embeddings = list(X_umap = matrix(c(NaN, 1e39, 1, 2), ncol = 2)))
-  refused("All embeddings must have one row per cell", embeddings = list(X_umap = diag(6), X_b = diag(5)))
-  refused("Embedding 'X/umap' contains a character that cannot appear in a file name", embeddings = list(`X/umap` = diag(6)))
-  refused("Embedding names 'X_umap' and 'x_UMAP' differ only in letter case", embeddings = list(X_umap = diag(6), x_UMAP = diag(6)))
-  refused("obs column '_index' is reserved", obs = data.frame(`_index` = 1:6, check.names = FALSE))
-  refused("obs has 5 rows, but embedding 'X_umap' has 6.", obs = data.frame(a = 1:5))
-  refused("Every input must list the same cells in the same order", obs = data.frame(a = 1:6, row.names = paste0("c", 1:6)))
-  refused("gene_expression has 5 rows", gene_expression = Matrix::Matrix(0, 5, 4, sparse = TRUE))
-  refused("rownames\\(var\\) and colnames\\(gene_expression\\) disagree at gene 1", var = data.frame(a = 1:4, row.names = paste0("g", 1:4)))
-  refused("var describes the genes of gene_expression", gene_expression = NULL)
-  refused("Connectivity matrix must be exactly symmetric", connectivities = Matrix::sparseMatrix(i = 1, j = 2, x = 1, dims = c(6L, 6L)))
-  refused("connectivities must be 6 x 6", connectivities = Matrix::Diagonal(5))
-  refused("has 2 columns, and 'X_pca' has 3: a vector field has one component per embedding column", vector_fields = list(velocity = list(X_pca = matrix(0, 6, 2))))
+  refused("argument-no-cell-placed", embeddings = list(X_umap = matrix(c(1, NA), ncol = 2)))
+  refused("argument-not-finite", embeddings = list(X_umap = matrix(c(NaN, 1e39, 1, 2), ncol = 2)))
+  refused("argument-embedding-rows", embeddings = list(X_umap = diag(6), X_b = diag(5)))
+  refused("argument-key-path", embeddings = list(`X/umap` = diag(6)))
+  refused("argument-key-case", embeddings = list(X_umap = diag(6), x_UMAP = diag(6)))
+  refused("argument-frame-index-column", obs = data.frame(`_index` = 1:6, check.names = FALSE))
+  # One refusal names every column to rename, with the line that does it.
+  obs <- data.frame(`Unnamed: 0` = 1:6, Cluster = 1:6, `T/NK` = 1:6, cluster = 1:6, ` score` = 1:6, check.names = FALSE)
+  obs[["\ufeffbatch"]] <- 1:6
+  said <- conditionMessage(refused("argument-key-path", obs = obs))
+  eval(parse(text = sub("[.]$", "", sub("^.*at once: ", "", said))))
+  expect_identical(names(obs), c("Unnamed_ 0", "Cluster", "T_NK", "cluster_2", "score", "batch"))
+  refused("argument-text-character", obs = data.frame(` score` = 1:6, check.names = FALSE))
+  refused("argument-text-character", obs = stats::setNames(data.frame(1:6), "a\u200bb"))
+  # Genes x cells, R's own orientation: said as such.
+  turned <- Matrix::Matrix(0, 4, 6, sparse = TRUE)
+  expect_match(conditionMessage(refused("argument-frame-rows", gene_expression = turned)), "transpose a genes x cells matrix", fixed = TRUE)
+  refused("argument-cells-count", obs = data.frame(a = 1:5))
+  refused("argument-cell-names-disagree", obs = data.frame(a = 1:6, row.names = paste0("c", 1:6)))
+  others <- paste0("c", 1:6)
+  refused("argument-cell-names-disagree", vector_fields = list(velocity = list(X_umap = matrix(0, 6, 2, dimnames = list(others, NULL)))))
+  for (named in list(list(others, NULL), list(NULL, others))) {
+    refused("argument-cell-names-disagree", connectivities = matrix(1, 6, 6, dimnames = named))
+  }
+  refused("argument-cells-count", gene_expression = Matrix::Matrix(0, 5, 4, sparse = TRUE))
+  refused("argument-gene-names-disagree", var = data.frame(a = 1:4, row.names = paste0("g", 1:4)))
+  refused("argument-genes-without-expression", gene_expression = NULL)
+  refused("argument-connectivities-symmetric", connectivities = Matrix::sparseMatrix(i = 1, j = 2, x = 1, dims = c(6L, 6L)))
+  refused("argument-connectivities-shape", connectivities = Matrix::Diagonal(5))
+  refused("argument-vector-field-width", vector_fields = list(velocity = list(X_pca = matrix(0, 6, 2))))
   refused(
-    "the embedding needs an 'X_<basis>' key",
+    "argument-vector-field-basis",
     embeddings = list(umap = diag(6)[, 1:2]),
     vector_fields = list(velocity = list(umap = matrix(0, 6, 2)))
   )
   refused(
-    "obsm\\[\\['X_velocity_umap'\\]\\], which the viewer reads as an embedding",
+    "argument-vector-field-key-read",
     vector_fields = list(X_velocity = list(X_umap = matrix(0, 6, 2)))
   )
   refused(
-    "reads as the field 'T' on 'X_fwd_umap'",
+    "argument-vector-field-key-read",
     embeddings = list(X_umap = diag(6)[, 1:2], X_fwd_umap = diag(6)[, 1:2]),
     vector_fields = list(T_fwd = list(X_umap = matrix(0, 6, 2)))
   )
   refused(
-    "would both be stored as obsm\\[\\['a_b_umap'\\]\\]",
+    "argument-vector-field-key-twice",
     embeddings = list(X_umap = diag(6)[, 1:2], X_b_umap = diag(6)[, 1:2]),
     vector_fields = list(a_b = list(X_umap = matrix(0, 6, 2)), a = list(X_b_umap = matrix(0, 6, 2)))
   )
-  refused("is not one of the embeddings", vector_fields = list(velocity = list(X_tsne = matrix(0, 6, 2))))
-  refused("embedding_defaults\\[\\[\"3d\"\\]\\] names 'X_umap', which has 2 columns", embedding_defaults = c("3d" = "X_umap"))
-  refused("embedding_defaults\\[\\[\"2d\"\\]\\]\\$columns must name 2 different", embedding_defaults = list("2d" = list(key = "X_pca", columns = c(1, 1))))
-  refused("latent_key must name one of the embeddings", latent_key = "X_scvi")
-  refused("obs_keys contain columns not in obs: c\\(\"nope\"\\)", obs_keys = c("cluster", "nope"))
-  refused("vector_field_default names a field, and no vector_fields were supplied", vector_field_default = "velocity")
+  refused("argument-embedding-unknown", vector_fields = list(velocity = list(X_tsne = matrix(0, 6, 2))))
+  refused("argument-embedding-defaults-columns", embedding_defaults = c("3d" = "X_umap"))
+  refused("argument-embedding-defaults-columns", embedding_defaults = list("2d" = list(key = "X_pca", columns = c(1, 1))))
+  refused("argument-latent-key", latent_key = "X_scvi")
+  refused("argument-obs-key-unknown", obs_keys = c("cluster", "nope"))
+  refused("argument-vector-field-default-none", vector_field_default = "velocity")
   refused(
-    "vector_field_default must name one of vector_fields: c\\(\"velocity\"\\)",
+    "argument-vector-field-default",
     vector_fields = list(velocity = list(X_umap = matrix(0, 6, 2))),
     vector_field_default = "drift"
   )
   # The latent space is not shown when the file opens, so a field drawn only
   # on it cannot be the one the overlay opens on.
   refused(
-    "vector_field_default names 'drift', and the viewer shows none of its embeddings",
+    "argument-vector-field-default-undrawn",
     vector_fields = list(drift = list(X_pca = matrix(0, 6, 3))),
     latent_key = "X_pca",
     vector_field_default = "drift"
   )
-  refused("var_gene_id_column 'nope' not found in var", var_gene_id_column = "nope")
+  refused("argument-gene-column", var_gene_id_column = "nope")
+  # A column that cannot name genes: decimals, true/false, dates.
+  for (values in list(c(0.5, 1, 2, 3), c(TRUE, FALSE, TRUE, FALSE), as.Date("2026-01-01") + 0:3)) {
+    refused("argument-gene-column-unusable", var = data.frame(odd = values, row.names = paste0("ENSG", 1:4)), var_gene_id_column = "odd")
+  }
 })
 
 test_that("a column with no AnnData encoding fails the write and leaves nothing", {
   skip_if_not_installed("Matrix")
   args <- prepare_fixture(store_path())
   args$obs$day <- as.Date("2026-01-01") + 0:5
-  expect_error(
+  expect_argument_refusal(
     suppressMessages(do.call(cellucid_prepare, args)),
-    "obs column 'day' is a Date column, which has no AnnData encoding"
+    "argument-column-type"
   )
   expect_identical(list.files(dirname(args$out_path), all.files = TRUE, no.. = TRUE), character())
 
-  args$obs$day <- c(1, Inf, 2, 3, 4, 5)
-  expect_error(
-    suppressMessages(do.call(cellucid_prepare, args)),
-    "obs column 'day' holds 1 infinite value \\(first at row 2\\)"
-  )
+  # The row named is the one given, whatever order the store holds the cells in.
+  for (row in 1:6) {
+    args$obs$day <- replace(as.double(1:6), row, Inf)
+    refused <- expect_argument_refusal(suppressMessages(do.call(cellucid_prepare, args)), "argument-column-infinite")
+    expect_match(conditionMessage(refused), paste0("first at row ", row, ")"), fixed = TRUE)
+  }
 
   # bit64's integers (identifiers past 2^53 among them): R writes no 64-bit
   # integer, so the column is refused saying how to keep the values exact.
   args$obs$day <- structure(as.double(1:6), class = "integer64")
-  expect_error(
+  expect_argument_refusal(
     suppressMessages(do.call(cellucid_prepare, args)),
-    "obs column 'day' is a bit64 integer64 column.*as.character\\(\\)"
+    "argument-column-type"
   )
 })
 
@@ -780,9 +912,9 @@ test_that("force replaces a store only once the new one is complete", {
   skip_if_not_installed("Matrix")
   args <- prepare_fixture(store_path())
   store <- suppressMessages(do.call(cellucid_prepare, args))
-  expect_error(
+  expect_argument_refusal(
     do.call(cellucid_prepare, args),
-    "already exists; pass force = TRUE to replace it"
+    "argument-out-path-exists"
   )
 
   # A failed replacement leaves the existing store as it was.
@@ -790,7 +922,7 @@ test_that("force replaces a store only once the new one is complete", {
   failing <- args
   failing$force <- TRUE
   failing$obs$day <- as.Date("2026-01-01") + 0:5
-  expect_error(suppressMessages(do.call(cellucid_prepare, failing)), "Date column")
+  expect_argument_refusal(suppressMessages(do.call(cellucid_prepare, failing)), "argument-column-type")
   expect_identical(
     tools::md5sum(list.files(store, recursive = TRUE, all.files = TRUE, full.names = TRUE)),
     before
@@ -803,13 +935,46 @@ test_that("force replaces a store only once the new one is complete", {
   expect_identical(store_array(store, "uns/title"), "Replaced")
   expect_identical(list.files(dirname(store), all.files = TRUE, no.. = TRUE), "store.zarr")
 
+  # A folder that may not be written is refused by its name.
+  shared <- store_path("shared")
+  dir.create(shared, recursive = TRUE)
+  Sys.chmod(shared, "0555")
+  if (file.access(shared, 2L) != 0L) {
+    for (name in c("data.zarr", "new/data.zarr")) {
+      args$out_path <- file.path(shared, name)
+      refused <- expect_argument_refusal(do.call(cellucid_prepare, args), "argument-out-path-unwritable")
+      expect_match(conditionMessage(refused), "shared, where out_path", fixed = TRUE)
+    }
+  }
+
   # force never deletes a folder that is not a Zarr store.
   other <- store_path("notes.zarr")
   dir.create(other, recursive = TRUE)
   writeLines("keep me", file.path(other, "notes.txt"))
   args$out_path <- other
-  expect_error(do.call(cellucid_prepare, args), "exists and is not a Zarr store")
+  expect_argument_refusal(do.call(cellucid_prepare, args), "argument-out-path-not-store")
   expect_true(file.exists(file.path(other, "notes.txt")))
+})
+
+test_that("force never replaces a symbolic link", {
+  skip_if_not_installed("Matrix")
+  skip_on_os("windows")
+  args <- prepare_fixture(store_path())
+  store <- suppressMessages(do.call(cellucid_prepare, args))
+  # One that leads to a store, and one that leads nowhere.
+  for (to in c(store, file.path(dirname(store), "gone.zarr"))) {
+    link <- file.path(tempfile("link-"), "data.zarr")
+    dir.create(dirname(link))
+    expect_true(file.symlink(to, link))
+    args$out_path <- link
+    args$force <- FALSE
+    expect_argument_refusal(do.call(cellucid_prepare, args), "argument-out-path-exists")
+    args$force <- TRUE
+    expect_argument_refusal(do.call(cellucid_prepare, args), "argument-out-path-link")
+    expect_identical(Sys.readlink(link), to)
+    expect_identical(list.files(dirname(link), all.files = TRUE, no.. = TRUE), "data.zarr")
+  }
+  expect_true(dir.exists(store))
 })
 
 test_that("the gene-name column is stored as it is, with a note on what the viewer changes", {
@@ -823,8 +988,57 @@ test_that("the gene-name column is stored as it is, with a note on what the view
   expect_identical(store_array(store, "var/symbol/codes"), c(0L, 1L, 2L, 0L))
 })
 
+test_that("a launch default is written the same alone and beside any other", {
+  skip_if_not_installed("Matrix")
+  fixture <- prepare_fixture(store_path())
+  space <- function(name) list(name = name, gene_expression = cellucid:::.feature_major(Matrix::t(fixture$gene_expression)), var = fixture$var)
+  components <- list(
+    dataset_id = "fixture", dataset_name = "Fixture", obs = fixture$obs,
+    embeddings = c(fixture$embeddings, list(X_one = matrix(1:6 / 2, 6, 1))),
+    vector_fields = list(velocity = list(X_umap = matrix(0, 6, 2))),
+    modalities = list(RNA = space("RNA"), ADT = space("ADT"))
+  )
+  # Each argument, and the entry of uns['cellucid']['defaults'] it writes.
+  given <- list(
+    embedding1d = list(embedding_defaults = c("1d" = "X_one")),
+    embedding2d = list(embedding_defaults = c("2d" = "X_umap")),
+    embedding3d = list(embedding_defaults = list("3d" = list(key = "X_pca", columns = c(3, 1, 2)))),
+    modality = list(modality = "ADT"),
+    geneIdColumn = list(var_gene_id_column = "symbol"),
+    latentKey = list(latent_key = "X_pca"),
+    vectorFieldDefault = list(vector_field_default = "velocity"),
+    obsKeys = list(obs_keys = c("cluster", "score")),
+    normalizeEmbeddings = list(normalize_embeddings = FALSE),
+    centroidMinPoints = list(centroid_min_points = 3)
+  )
+  # The defaults a plan writes, or what stopped it.
+  written <- function(arguments) {
+    caught <- new.env(parent = emptyenv())
+    resolve <- cellucid:::.resolve_defaults
+    local_mocked_bindings(.resolve_defaults = function(...) caught$defaults <- resolve(...), .package = "cellucid")
+    tryCatch({
+      suppressMessages(cellucid:::.plan_dataset(c(components, arguments)))
+      caught$defaults
+    }, error = conditionMessage)
+  }
+  alone <- lapply(given, written)
+  for (name in names(given)) expect_identical(names(alone[[name]]), name, info = name)
+  for (pair in utils::combn(names(given), 2L, simplify = FALSE)) {
+    arguments <- c(given[[pair[[1L]]]], given[[pair[[2L]]]])
+    if (all(names(arguments) == "embedding_defaults")) {
+      arguments <- list(embedding_defaults = c(as.list(arguments[[1L]]), as.list(arguments[[2L]])))
+    }
+    expect_identical(written(arguments), c(alone[[pair[[1L]]]], alone[[pair[[2L]]]]), info = paste(pair, collapse = " + "))
+  }
+})
+
 test_that("a default vector field is one drawn on an embedding shown when the file opens", {
   skip_if_not_installed("Matrix")
+  # With no other default set.
+  field <- list(vector_fields = list(velocity = list(X_umap = matrix(0, 6, 2))), vector_field_default = "velocity")
+  store <- do.call(prepare_fixture_store, field)
+  expect_identical(list.dirs(file.path(store, "uns/cellucid/defaults"), full.names = FALSE, recursive = FALSE), "vectorFieldDefault")
+  expect_identical(store_array(file.path(store, "uns/cellucid/defaults"), "vectorFieldDefault"), "velocity")
   # X_pca is the latent space, so it is shown only because a slot names it.
   store <- prepare_fixture_store(
     embedding_defaults = c("3d" = "X_pca"),
@@ -865,25 +1079,165 @@ test_that("a default vector field is one drawn on an embedding shown when the fi
   )
 })
 
-test_that("what a killed writer left is removed by the next one", {
+test_that("what a killed writer left is removed by the next one of the same computer and namespace", {
   parent <- tempfile("cellucid-staging-")
   dir.create(parent)
   on.exit(unlink(parent, recursive = TRUE), add = TRUE)
+  target <- list(path = file.path(parent, "s.zarr"), parent = parent, zip = FALSE, zarr_format = 2L)
+  # What a writer names its staging, seen while it writes; a killed one's is
+  # the same with a process id that runs no more.
+  staging <- NULL
+  cellucid:::.write_output(target, function(store) {
+    staging <<- list.files(parent, all.files = TRUE, no.. = TRUE)
+    cellucid:::.ad_dict(store, "")
+  })
+  expect_length(staging, 1L)
+  # .<name>.<computer>.<process-id namespace>.<process id>.partial, as cellucid-python names it.
+  link <- if (identical(Sys.info()[["sysname"]], "Linux")) Sys.readlink("/proc/self/ns/pid") else ""
+  namespace <- sub("^pid:\\[([0-9]+)\\]$", "\\1", link)
+  expect_identical(staging, paste0(".s.zarr.", Sys.info()[["nodename"]], ".", namespace, ".", Sys.getpid(), ".partial"))
+  unlink(target$path, recursive = TRUE)
   dead <- 999999999
-  dir.create(file.path(parent, paste0(".s.zarr.", dead, ".partial")))
-  dir.create(file.path(parent, paste0(".s.zarr.", Sys.getpid(), "0.partial")))
-  target <- list(path = file.path(parent, "s.zarr"), parent = parent)
-  cellucid:::.remove_stale_staging(target)
-  expect_false(dir.exists(file.path(parent, paste0(".s.zarr.", dead, ".partial"))))
-  # The target gone: a moved-aside copy is the only one, and it stays.
-  dir.create(file.path(parent, paste0(".s.zarr.", dead, ".replaced")))
-  cellucid:::.remove_stale_staging(target)
-  expect_true(dir.exists(file.path(parent, paste0(".s.zarr.", dead, ".replaced"))))
-  dir.create(target$path)
-  cellucid:::.remove_stale_staging(target)
-  expect_false(dir.exists(file.path(parent, paste0(".s.zarr.", dead, ".replaced"))))
   expect_true(cellucid:::.native_process_alive(Sys.getpid()))
   expect_false(cellucid:::.native_process_alive(dead))
+  partial <- file.path(parent, sub(paste0(Sys.getpid(), ".partial"), paste0(dead, ".partial"), staging, fixed = TRUE))
+  replaced <- sub("\\.partial$", ".replaced", partial)
+  dir.create(partial)
+  dir.create(replaced)
+
+  # Another computer sharing the folder cannot ask whether that process runs.
+  dir.create(target$path)
+  local({
+    local_mocked_bindings(.owner_host = function() "another-node", .package = "cellucid")
+    cellucid:::.settle_staging(target)
+  })
+  expect_true(all(dir.exists(c(partial, replaced))))
+  # Nor can a container of this computer, which numbers its processes on its
+  # own (namespace "1" stands in for its number: the kernel gives none so).
+  local({
+    local_mocked_bindings(.owner_namespace = function() "1", .package = "cellucid")
+    cellucid:::.settle_staging(target)
+  })
+  expect_true(all(dir.exists(c(partial, replaced))))
+  # And what a container of this computer left is not judged here.
+  theirs <- file.path(parent, paste0(".s.zarr.", Sys.info()[["nodename"]], ".1.", dead, ".partial"))
+  dir.create(theirs)
+
+  # The target gone (killed between moving the old store aside and moving the
+  # new one in): the store moved aside is the only one, and is put back.
+  unlink(target$path, recursive = TRUE)
+  writeLines("the old store", file.path(replaced, "old"))
+  cellucid:::.settle_staging(target)
+  expect_identical(dir.exists(c(partial, replaced)), c(FALSE, FALSE))
+  expect_identical(list.files(target$path), "old")
+  # The target there: what was moved aside is of no use any more.
+  dir.create(replaced)
+  cellucid:::.settle_staging(target)
+  expect_false(dir.exists(replaced))
+  expect_identical(list.files(target$path), "old")
+  expect_true(dir.exists(theirs))
+})
+
+test_that("a store that cannot be written whole is an error, and the one that was there stays", {
+  parent <- tempfile("cellucid-full-")
+  dir.create(parent)
+  on.exit(unlink(parent, recursive = TRUE), add = TRUE)
+  real <- cellucid:::.written
+  held <- function(path) {
+    files <- if (dir.exists(path)) list.files(path, recursive = TRUE, all.files = TRUE, full.names = TRUE) else path
+    unname(tools::md5sum(files))
+  }
+  for (format in c("zarr", "zarr.zip")) {
+    path <- file.path(parent, paste0("s.", format))
+    write <- function() {
+      cellucid_prepare(
+        path, format = format, dataset_id = "s", dataset_name = "S", force = TRUE,
+        embeddings = list(X_umap = matrix(as.numeric(1:12), 6, 2)), obs = data.frame(k = letters[1:6])
+      )
+    }
+    write()
+    before <- held(path)
+    # Base R says that the disk took no more by a warning, from the write or from the close, and goes on.
+    for (calls in c(1L, 4L)) {
+      left <- calls
+      local({
+        local_mocked_bindings(.written = function(write, path) {
+          left <<- left - 1L
+          if (left > 0L) return(real(write, path))
+          real({
+            force(write)
+            warning("problem writing to connection")
+          }, path)
+        }, .package = "cellucid")
+        expect_write_refusal(write(), "write-cut")
+      })
+    }
+    expect_identical(held(path), before)
+    expect_identical(list.files(parent, all.files = TRUE, no.. = TRUE), basename(path))
+    unlink(path, recursive = TRUE)
+  }
+  # A file replaced whole: what was there stays when the new one cannot be written.
+  sets <- file.path(parent, "sets.gmt")
+  cellucid_write_gmt(list(a = "CD3E"), sets)
+  expect_write_refusal(cellucid:::.replace_whole(sets, function(partial) {
+    writeLines("half", partial)
+    warning("problem writing to connection")
+  }), "write-cut")
+  expect_identical(cellucid_read_gmt(sets), list(a = "CD3E"))
+  expect_identical(list.files(parent, all.files = TRUE), c(".", "..", "sets.gmt"))
+})
+
+test_that("a file written again is the same file to everybody else: a link still leads to it, and who read it reads it", {
+  skip_on_os("windows")
+  parent <- tempfile("shared-")
+  dir.create(file.path(parent, "mine"), recursive = TRUE)
+  parent <- normalizePath(parent)
+  sets <- file.path(parent, "sets.gmt")
+  cellucid_write_gmt(list(a = "CD3E"), sets)
+  Sys.chmod(sets, "640", use_umask = FALSE)
+  link <- file.path(parent, "mine", "sets.gmt")
+  chained <- file.path(parent, "mine", "chained.gmt")
+  expect_true(all(file.symlink(c("../sets.gmt", link), c(link, chained))))
+  cellucid_write_gmt(list(b = "CD3D"), chained)
+  expect_identical(Sys.readlink(c(link, chained)), c("../sets.gmt", link))
+  expect_identical(cellucid_read_gmt(sets), list(b = "CD3D"))
+  expect_identical(file.mode(sets), as.octmode("640"))
+  # A link whose file is not there yet: the file is made.
+  unlink(sets)
+  cellucid_write_gmt(list(c = "CD8A"), link)
+  expect_identical(Sys.readlink(link), "../sets.gmt")
+  expect_identical(cellucid_read_gmt(sets), list(c = "CD8A"))
+  # A file that may not be written, and a link that leads nowhere but back.
+  Sys.chmod(sets, "440", use_umask = FALSE)
+  if (file.access(sets, 2L) != 0L) {
+    expect_write_refusal(cellucid_write_gmt(list(d = "CD4"), sets), "write-not-allowed")
+    expect_identical(cellucid_read_gmt(sets), list(c = "CD8A"))
+  }
+  loop <- file.path(parent, "mine", "loop.gmt")
+  expect_true(file.symlink(loop, loop))
+  expect_write_refusal(cellucid_write_gmt(list(e = "CD4"), loop), "write-link-loop")
+  expect_identical(Sys.readlink(loop), loop)
+  # A folder stands where the file goes, and a folder that takes no file.
+  taken <- file.path(parent, "mine", "taken.gmt")
+  dir.create(taken)
+  expect_write_refusal(cellucid_write_gmt(list(e = "CD4"), taken), "write-not-moved")
+  closed <- file.path(parent, "mine", "closed")
+  dir.create(closed, mode = "0500")
+  if (file.access(closed, 2L) != 0L) {
+    expect_write_refusal(cellucid_write_gmt(list(e = "CD4"), file.path(closed, "s.gmt")), "write-not-allowed")
+  }
+  expect_identical(list.files(file.path(parent, "mine"), all.files = TRUE, no.. = TRUE), c("chained.gmt", "closed", "loop.gmt", "sets.gmt", "taken.gmt"))
+  expect_identical(list.files(parent, all.files = TRUE, no.. = TRUE), c("mine", "sets.gmt"))
+  # One file in place of a store of one file: the same.
+  store <- file.path(parent, "s.zarr.zip")
+  for (again in c(FALSE, TRUE)) {
+    cellucid_prepare(
+      store, format = "zarr.zip", dataset_id = "s", dataset_name = "S", force = again,
+      embeddings = list(X_umap = matrix(as.numeric(1:12), 6, 2)), obs = data.frame(k = letters[1:6])
+    )
+    if (!again) Sys.chmod(store, "640", use_umask = FALSE)
+  }
+  expect_identical(file.mode(store), as.octmode("640"))
 })
 
 test_that("obs_colors writes Scanpy's colors of categorical columns, and is checked", {
@@ -899,21 +1253,21 @@ test_that("obs_colors writes Scanpy's colors of categorical columns, and is chec
   none <- prepare_fixture_store(obs_colors = list())
   expect_false(dir.exists(file.path(none, "uns/cluster_colors")))
   refusals <- list(
-    list(list(cluster = c("#000001")), "obs_colors\\$cluster: 1 color for the 3 categories of 'cluster'"),
-    list(list(barcode = c("#1", "#2", "#3", "#4", "#5", "#6")), "obs_colors\\$barcode: 'barcode' is not written as a categorical"),
-    list(list(score = "#1"), "'score' is not written as a categorical"),
-    list(list(nope = "#1"), "obs_colors names 'nope', which is no obs column written"),
-    list(list(cluster = 1:3), "obs_colors\\$cluster must be a character vector of colors"),
-    list(list(cluster = c("#000001", "red", "#000003")), "obs_colors\\$cluster: \"red\" is not a hex color"),
-    list(list(cluster = c("#1", NA, "#3")), "obs_colors\\$cluster must be a character vector of colors"),
-    list(c(cluster = "#1"), "obs_colors must be a named list"),
-    list(list("#1"), "obs_colors must be a named list")
+    list(list(cluster = c("#000001")), "argument-obs-colors-form"),
+    list(list(barcode = c("#1", "#2", "#3", "#4", "#5", "#6")), "argument-obs-colors-form"),
+    list(list(score = "#1"), "argument-obs-colors-form"),
+    list(list(nope = "#1"), "argument-obs-colors-column"),
+    list(list(cluster = 1:3), "argument-obs-colors-list"),
+    list(list(cluster = c("#000001", "red", "#000003")), "argument-obs-colors-form"),
+    list(list(cluster = c("#1", NA, "#3")), "argument-obs-colors-list"),
+    list(c(cluster = "#1"), "argument-obs-colors"),
+    list(list("#1"), "argument-obs-colors")
   )
   for (refusal in refusals) {
     path <- store_path()
     args <- prepare_fixture(path)
     args$obs_colors <- refusal[[1L]]
-    expect_error(suppressMessages(do.call(cellucid_prepare, args)), refusal[[2L]])
+    expect_argument_refusal(suppressMessages(do.call(cellucid_prepare, args)), refusal[[2L]])
     expect_false(file.exists(path))
   }
 })
@@ -932,6 +1286,6 @@ test_that("descriptive text is written trimmed, an identifier still refused for 
   expect_identical(store_array(store, "uns/cellucid/description"), "One paragraph.")
   expect_identical(store_array(store, "uns/cellucid/citation/text"), "Smith J. A study. 2024.")
   expect_identical(store_array(store, "uns/cellucid/source/name"), "GEO")
-  expect_error(prepare_fixture_store(dataset_name = "   "), "dataset_name must be a non-empty string")
-  expect_error(prepare_fixture_store(dataset_id = "pbmc "), "dataset_id")
+  expect_argument_refusal(prepare_fixture_store(dataset_name = "   "), "argument-text")
+  expect_argument_refusal(prepare_fixture_store(dataset_id = "pbmc "), "argument-identifier")
 })

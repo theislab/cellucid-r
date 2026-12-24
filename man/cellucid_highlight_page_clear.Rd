@@ -5,10 +5,11 @@
 \alias{cellucid_highlight_page_clear}
 \title{Clear a highlight page}
 \usage{
-cellucid_highlight_page_clear(viewer, page)
+cellucid_highlight_page_clear(viewer, ..., page)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
+\item{...}{Nothing: the arguments after it are given by name.}
 \item{page}{The page, by name; omitted, the page shown. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
 }
 \value{

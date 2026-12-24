@@ -19,7 +19,7 @@
  *   3. placing (struct target): the values of a run of genes at their
  *      genes' cursors, each value's cell its output row; then each gene put
  *      in ascending row (a radix sort, src/chunks.c). The genes a pass places
- *      are a share of the machine's memory (R/backed-matrix.R), so a matrix
+ *      are a share of the memory this process may use (R/backed-matrix.R), so a matrix
  *      of any size is placed in as many passes as it takes.
  *
  * A target holds its genes' positions in memory (a written store's block,
@@ -31,6 +31,7 @@
  */
 
 #include "gene_major.h"
+#include "refuse.h"
 #include <stdlib.h>
 
 #ifndef _WIN32
@@ -91,7 +92,7 @@ static void *external(SEXP pointer, const char *what) {
 
 struct tally {
   R_xlen_t n_rows;
-  double *count, *low, *high; /* per row: stored non-zero values, smallest and largest finite */
+  double *count, *low, *high; /* per row: stored non-zero values (a missing one is stored), smallest and largest finite */
   unsigned char *fraction;    /* per row: 1 once a finite value is not a whole number */
   /* values seen (zeros and non-finite ones included), then NaN, NA, +Inf, -Inf, zeros */
   double seen, nan, missing, positive, negative, zeros;
@@ -149,9 +150,11 @@ SEXP cellucid_backed_count(SEXP tally, SEXP index, SEXP pointers, SEXP values, S
       R_xlen_t row = b.rows[b.by_rows ? j : minor_at(&b, k, b.n_rows)];
       double v = b.values[k];
       if (!isfinite(v)) {
-        if (ISNA(v)) t->missing++;
-        else if (isnan(v)) t->nan++;
-        else if (v > 0) t->positive++;
+        if (isnan(v)) {
+          if (ISNA(v)) t->missing++;
+          else t->nan++;
+          t->count[row] += 1;
+        } else if (v > 0) t->positive++;
         else t->negative++;
         continue;
       }
@@ -399,7 +402,7 @@ SEXP cellucid_backed_target(SEXP pointers, SEXP low, SEXP high, SEXP n_cells, SE
     for (int part = 0; part < 2; part++) {
       const char *path = Rf_translateChar(STRING_ELT(paths, part));
       const char *failed = cellucid_map_scratch(&t->maps[part], path, lengths[part]);
-      if (failed != NULL) Rf_error("Laying a matrix out gene-major %s: %s.", failed, path);
+      if (failed != NULL) Rf_error("The expression matrix could not be laid out for the viewer: %s (%s).", failed, path);
     }
     t->cells = t->maps[0].bytes;
     t->values = t->maps[1].bytes;
@@ -567,7 +570,8 @@ SEXP cellucid_backed_place(SEXP target, SEXP first_gene, SEXP last_gene, SEXP in
 #endif
   for (int k = 0; k < n_threads; k++) {
     if (jobs[k].bad_row) Rf_error("A new row lies outside the %.0f rows.", (double)t->n_cells);
-    if (jobs[k].more_gene) Rf_error("Gene %d holds more values than were counted: the matrix changed while it was read.", jobs[k].more_gene);
+    if (jobs[k].more_gene) cellucid_refuse("cellucid_argument_error", "argument-changed-while-read",
+                                           "Gene %d holds more values than were counted: the matrix changed while it was read.", jobs[k].more_gene);
   }
   return R_NilValue;
 }
@@ -718,7 +722,8 @@ SEXP cellucid_backed_finish(SEXP target, SEXP first_gene, SEXP last_gene, SEXP l
   job.levels = job.n_levels > 0 ? REAL(levels) : NULL;
   for (R_xlen_t g = first; g <= last; g++) {
     R_xlen_t h = g - t->g_first;
-    if (t->cursor[h] != t->start[h + 1]) Rf_error("Gene %d holds fewer values than were counted: the matrix changed while it was read.", (int)g + 1);
+    if (t->cursor[h] != t->start[h + 1]) cellucid_refuse("cellucid_argument_error", "argument-changed-while-read",
+                                                         "Gene %d holds fewer values than were counted: the matrix changed while it was read.", (int)g + 1);
     R_xlen_t length = (R_xlen_t)(t->start[h + 1] - t->start[h]);
     if (length > job.longest) job.longest = length;
   }
@@ -782,7 +787,9 @@ SEXP cellucid_backed_slice(SEXP target, SEXP part, SEXP first, SEXP count, SEXP 
   }
   int item = which == 1 ? t->cell_size : t->value_size;
   double bytes = size * item;
-  if (bytes > (double)R_XLEN_T_MAX) Rf_error("A slice of %.0f bytes is more than one R raw vector holds.", bytes);
+  if (bytes > (double)R_XLEN_T_MAX) {
+    cellucid_refuse("cellucid_native_error", "value-raw-vector-long", "A slice of %.0f bytes is more than one R raw vector holds.", bytes);
+  }
   SEXP out = PROTECT(Rf_allocVector(RAWSXP, (R_xlen_t)bytes));
   const unsigned char *source = (which == 1 ? t->cells : t->values) + (size_t)(from - (double)t->base) * (size_t)item;
   size_t copied = (size_t)n * (size_t)item;

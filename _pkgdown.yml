@@ -37,6 +37,7 @@ reference:
     contents:
       - cellucid_view
       - cellucid_act
+      - cellucid_library_file
       - cellucid_on
       - cellucid_mcp
       - cellucid_debug_connection
@@ -44,7 +45,13 @@ reference:
   - title: The viewer's actions
     contents:
       - cellucid_analysis_cancel
+      - cellucid_analysis_clones_get
+      - cellucid_analysis_clones_set
       - cellucid_analysis_close
+      - cellucid_analysis_communication_get
+      - cellucid_analysis_communication_set
+      - cellucid_analysis_compare_get
+      - cellucid_analysis_compare_set
       - cellucid_analysis_composition_get
       - cellucid_analysis_composition_set
       - cellucid_analysis_correlation_get
@@ -54,7 +61,11 @@ reference:
       - cellucid_analysis_differential_set
       - cellucid_analysis_dotplot_get
       - cellucid_analysis_dotplot_set
+      - cellucid_analysis_enrichment_get
+      - cellucid_analysis_enrichment_set
       - cellucid_analysis_export
+      - cellucid_analysis_genome_heatmap_get
+      - cellucid_analysis_genome_heatmap_set
       - cellucid_analysis_list
       - cellucid_analysis_markers_get
       - cellucid_analysis_markers_set
@@ -62,8 +73,11 @@ reference:
       - cellucid_analysis_pages_set
       - cellucid_analysis_picture
       - cellucid_analysis_quick_set
+      - cellucid_analysis_redraw
       - cellucid_analysis_result
       - cellucid_analysis_run
+      - cellucid_analysis_samples_get
+      - cellucid_analysis_samples_set
       - cellucid_analysis_signature_get
       - cellucid_analysis_signature_set
       - cellucid_analysis_size_set
@@ -92,6 +106,7 @@ reference:
       - cellucid_camera_set
       - cellucid_category_delete
       - cellucid_category_merge
+      - cellucid_category_order
       - cellucid_category_rename
       - cellucid_cells_export
       - cellucid_cells_open
@@ -100,30 +115,50 @@ reference:
       - cellucid_cells_visibility_set
       - cellucid_color_by
       - cellucid_color_category
+      - cellucid_color_category_palette
+      - cellucid_color_category_small_on_top
       - cellucid_color_continuous_colormap
       - cellucid_color_continuous_log
       - cellucid_color_continuous_range
       - cellucid_color_continuous_rescale
       - cellucid_color_continuous_zero_gray
+      - cellucid_compute_arrange_sections
       - cellucid_compute_batch_mixing
+      - cellucid_compute_bbknn
       - cellucid_compute_cancel
+      - cellucid_compute_celltypist
+      - cellucid_compute_co_occurrence
+      - cellucid_compute_combat
       - cellucid_compute_condition_enrichment
+      - cellucid_compute_copy_number
+      - cellucid_compute_decontx
       - cellucid_compute_dendrogram
       - cellucid_compute_diffmap
       - cellucid_compute_dpt
       - cellucid_compute_draw_graph
+      - cellucid_compute_dsb
+      - cellucid_compute_edistance
       - cellucid_compute_embedding_density
+      - cellucid_compute_gene_programs
       - cellucid_compute_gene_trends
+      - cellucid_compute_harmony
+      - cellucid_compute_hashtags
       - cellucid_compute_highly_variable_genes
       - cellucid_compute_ingest
+      - cellucid_compute_interactions
       - cellucid_compute_label_agreement
       - cellucid_compute_label_propagation
       - cellucid_compute_label_purity
       - cellucid_compute_layout_quality
       - cellucid_compute_leiden
+      - cellucid_compute_liana
       - cellucid_compute_list
       - cellucid_compute_make
+      - cellucid_compute_mixscape
+      - cellucid_compute_neighborhood_change
+      - cellucid_compute_neighborhood_enrichment
       - cellucid_compute_neighbors
+      - cellucid_compute_niches
       - cellucid_compute_normalize_total
       - cellucid_compute_options
       - cellucid_compute_paga
@@ -138,8 +173,15 @@ reference:
       - cellucid_compute_score_genes
       - cellucid_compute_score_genes_cell_cycle
       - cellucid_compute_scrublet
+      - cellucid_compute_spatial_genes
+      - cellucid_compute_tissue_neighbors
       - cellucid_compute_tsne
+      - cellucid_compute_ulm
       - cellucid_compute_umap
+      - cellucid_compute_value_axes
+      - cellucid_compute_velocity
+      - cellucid_compute_velocity_fates
+      - cellucid_compute_weighted_neighbors
       - cellucid_dataset_open
       - cellucid_dataset_share_link
       - cellucid_dataset_summary
@@ -148,11 +190,14 @@ reference:
       - cellucid_embedding_push
       - cellucid_expression_transform_set
       - cellucid_field_categories
+      - cellucid_field_combine
       - cellucid_field_consensus
       - cellucid_field_create_from_pages
+      - cellucid_field_cut
       - cellucid_field_delete
       - cellucid_field_duplicate
       - cellucid_field_export
+      - cellucid_field_from_table
       - cellucid_field_group
       - cellucid_field_purge
       - cellucid_field_push
@@ -164,6 +209,12 @@ reference:
       - cellucid_figure_export
       - cellucid_figure_export_get
       - cellucid_figure_export_set
+      - cellucid_figure_page_export
+      - cellucid_figure_page_get
+      - cellucid_figure_page_set
+      - cellucid_figure_panel_add
+      - cellucid_figure_panel_remove
+      - cellucid_figure_panel_set
       - cellucid_filter_category_all
       - cellucid_filter_category_cell_count
       - cellucid_filter_category_missing
@@ -176,6 +227,7 @@ reference:
       - cellucid_gene_set_save
       - cellucid_genes_search
       - cellucid_graph_push
+      - cellucid_highlight_box
       - cellucid_highlight_category
       - cellucid_highlight_cells
       - cellucid_highlight_clear_all
@@ -219,28 +271,29 @@ reference:
       - cellucid_history_recording_pause
       - cellucid_history_recording_resume
       - cellucid_history_redo
+      - cellucid_history_remove
+      - cellucid_history_rename
       - cellucid_history_replay
       - cellucid_history_report
       - cellucid_history_save
       - cellucid_history_saved_delete
       - cellucid_history_saved_list
       - cellucid_history_saved_open
+      - cellucid_history_script
       - cellucid_history_search
       - cellucid_history_share
       - cellucid_history_squash
       - cellucid_history_stale
+      - cellucid_history_start
       - cellucid_history_step
       - cellucid_history_step_delete
       - cellucid_history_step_revert
       - cellucid_history_summary
       - cellucid_history_tour_start
       - cellucid_history_tour_stop
-      - cellucid_history_tracker_remove
-      - cellucid_history_tracker_rename
-      - cellucid_history_tracker_start
-      - cellucid_history_tracker_use
       - cellucid_history_turn_undo
       - cellucid_history_undo
+      - cellucid_history_use
       - cellucid_history_verify
       - cellucid_layout_get
       - cellucid_layout_panel_dock
@@ -251,8 +304,10 @@ reference:
       - cellucid_layout_sidebar_show
       - cellucid_layout_sidebar_width
       - cellucid_layout_theme_set
+      - cellucid_library_list
       - cellucid_mapping_set
       - cellucid_my_datasets_forget
+      - cellucid_session_open
       - cellucid_setting_set
       - cellucid_settings_list
       - cellucid_stored_list
@@ -269,6 +324,8 @@ reference:
       - cellucid_view_picture
       - cellucid_view_remove
       - cellucid_view_rename
+      - cellucid_view_split
+      - cellucid_view_tissue_set
       - cellucid_views_state
   - title: Results back into R
     contents:
@@ -278,7 +335,7 @@ reference:
   - title: Sessions and the history
     contents:
       - cellucid_read_session
-      - cellucid_trackers
+      - cellucid_histories
       - cellucid_apply_session
       - cellucid_turn
       - cellucid_load_session

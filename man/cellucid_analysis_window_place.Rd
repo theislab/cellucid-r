@@ -5,7 +5,7 @@
 \alias{cellucid_analysis_window_place}
 \title{Move or resize an analysis window}
 \usage{
-cellucid_analysis_window_place(viewer, window, left, top, width, height)
+cellucid_analysis_window_place(viewer, window, left, top, width, height, ...)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
@@ -14,6 +14,7 @@ cellucid_analysis_window_place(viewer, window, left, top, width, height)
 \item{top}{A number. Required.}
 \item{width}{A number (more than 0). Required.}
 \item{height}{A number (more than 0). Required.}
+\item{...}{Nothing: the action takes no other argument.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.

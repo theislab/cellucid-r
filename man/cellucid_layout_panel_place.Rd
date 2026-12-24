@@ -5,7 +5,7 @@
 \alias{cellucid_layout_panel_place}
 \title{Move or resize a floating section}
 \usage{
-cellucid_layout_panel_place(viewer, panel, left, top, width, height)
+cellucid_layout_panel_place(viewer, panel, left, top, width, height, ...)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
@@ -14,6 +14,7 @@ cellucid_layout_panel_place(viewer, panel, left, top, width, height)
 \item{top}{Distance of its top edge from the top of the window, in CSS pixels. A number. Required.}
 \item{width}{Width in CSS pixels (kept at least its smallest working width). A number (more than 0). Required.}
 \item{height}{Height in CSS pixels (kept at least its header and first row). A number (more than 0). Required.}
+\item{...}{Nothing: the action takes no other argument.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.

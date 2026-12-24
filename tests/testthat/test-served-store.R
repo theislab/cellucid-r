@@ -63,6 +63,70 @@ test_that("a SingleCellExperiment's served store holds its prepared store's arra
   expect_same_arrays(folder, store)
 })
 
+test_that("a viewer is given the counts an object keeps beside its normalized values, from the object's own matrix", {
+  # What Scrublet, the QC metrics, a normalization and a comparison of samples start from: layers/counts, as
+  # cellucid_prepare(layers = "counts") writes it, without being asked, in every class that keeps counts.
+  skip_without_seurat()
+  skip_without_sce()
+  sce <- small_sce(alt = FALSE)
+  objects <- list(seurat = pbmc_seurat(), sce = sce, se = SummarizedExperiment::SummarizedExperiment(as.list(SummarizedExperiment::assays(sce)), colData = SummarizedExperiment::colData(sce)))
+  if (seurat_v5()) {
+    objects$split <- objects$seurat
+    objects$split[["RNA"]] <- suppressMessages(split(objects$split[["RNA"]], f = rep(c("b", "a"), length.out = ncol(objects$split))))
+  }
+  for (name in names(objects)) {
+    folder <- suppressMessages(cellucid_prepare(store_path(), "zarr", data = objects[[name]], layers = "counts", dataset_id = "s", dataset_name = "S"))
+    store <- served_store_of(objects[[name]])
+    # Until the page reads it, it is laid out nowhere; what it holds is said beside it.
+    expect_null(store$later_layouts[[1L]]$layouts, info = name)
+    said <- jsonlite::fromJSON(text_of(cellucid:::.store_get(store, "layers/counts/.zattrs")))$cellucid_first_values
+    values <- store_array(folder, "layers/counts/data")
+    expect_equal(said, list(whole = TRUE, smallest = min(values), largest = max(values), past_one = sum(pmax(values, 1) - 1)), info = name)
+    expect_same_arrays(folder, store)
+    expect_identical(cellucid:::.native_layout_state(store$later_layouts[[1L]]$layouts, 0L)[[1L]], 2, info = name)
+  }
+})
+
+test_that("counts that are no layer of the matrix shown, or a matrix of the caller's, are not shown beside it", {
+  skip_without_sce()
+  sce <- small_sce(alt = FALSE)
+  has_counts <- function(store) "layers/counts/.zattrs" %in% store$keys
+  # A value no store holds: left out, with why, where the same layer asked for is refused.
+  broken <- sce
+  SummarizedExperiment::assay(broken, "counts")[1L, 1L] <- Inf
+  said <- notes_of(cellucid:::.serve_object(viewer <- new.env(), broken, list(dataset_id = "s", dataset_name = "S"), "s", TRUE, 1e6))
+  expect_true("values-not-stored" %in% reasons_of(said$notes))
+  expect_false(has_counts(viewer$store))
+  expect_argument_refusal(served_store_of(broken, layers = "counts"), "argument-not-finite")
+  # The matrix given in the object's place is shown alone; layers named are shown with the counts.
+  expect_false(has_counts(served_store_of(sce, gene_expression = Matrix::t(SummarizedExperiment::assay(sce, "counts")))))
+  SummarizedExperiment::assay(sce, "half") <- SummarizedExperiment::assay(sce, "counts") / 2
+  both <- served_store_of(sce, layers = "half")
+  expect_true(has_counts(both))
+  # Of values not whole a few cells' are said too: what they are (a log1p, estimated counts) is read off them.
+  said <- jsonlite::fromJSON(text_of(cellucid:::.store_get(both, "layers/half/.zattrs")), simplifyVector = FALSE)$cellucid_first_values
+  expect_false(said$whole)
+  expect_true(length(said$cells) > 0L && all((2 * unlist(said$cells)) %in% as.vector(as.matrix(SummarizedExperiment::assay(sce, "counts")))))
+  # Counts alone are X.
+  SummarizedExperiment::assay(sce, "logcounts") <- NULL
+  expect_false(has_counts(served_store_of(sce)))
+  # A Seurat v5 layer names its own genes: those of X are read, in X's order; one that lacks some is no layer of it.
+  skip_without_seurat()
+  skip_if_not(seurat_v5())
+  object <- pbmc_seurat()
+  counts <- SeuratObject::LayerData(object, assay = "RNA", layer = "counts")
+  genes <- rownames(counts)
+  more <- object
+  suppressWarnings(SeuratObject::LayerData(more, assay = "RNA", layer = "data") <- SeuratObject::LayerData(object, assay = "RNA", layer = "data")[genes[1:40], ])
+  folder <- dump_store(served_store_of(more))
+  expect_identical(store_array(folder, "layers/counts/data"), store_array(dump_store(served_store_of(object, gene_identifiers = genes[1:40])), "layers/counts/data"))
+  fewer <- object
+  suppressWarnings(SeuratObject::LayerData(fewer, assay = "RNA", layer = "counts") <- counts[genes[1:40], ])
+  said <- notes_of(cellucid:::.serve_object(viewer <- new.env(), fewer, list(dataset_id = "s", dataset_name = "S"), "s", TRUE, 1e6))
+  expect_true("other-cells" %in% reasons_of(said$notes))
+  expect_false(has_counts(viewer$store))
+})
+
 test_that("an object's genes x cells matrix is stored as the same cells x genes matrix", {
   # The object path never transposes the matrix (the indptr counted from the
   # row indices, the indices and data made block by block); the caller's

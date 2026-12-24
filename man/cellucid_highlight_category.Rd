@@ -5,12 +5,13 @@
 \alias{cellucid_highlight_category}
 \title{Highlight categories}
 \usage{
-cellucid_highlight_category(viewer, field, categories, color, page)
+cellucid_highlight_category(viewer, field, categories, ..., color, page)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
-\item{field}{A categorical field, by name. A named list. Required. \describe{\item{\code{key}}{The field or gene name as the app shows it; a column of an obsm element is X_pca[0] (from 0) or <table>[<column>]. Text (at least 1 character). Required.}\item{\code{source}}{"obs" for a column of the cells, "var" for a gene. One of \code{"obs"}, \code{"var"}. Required.}}}
+\item{field}{A categorical field, by name. The name of a column of the cells or a named list. Required. \describe{\item{\code{key}}{The field or gene name as the app shows it; a column of an obsm element is X_pca[0] (from 0) or <table>[<column>]; a feature of a modality not mapped is <modality>:<feature> ("var"). Text (at least 1 character). Required.}\item{\code{source}}{"obs" for a column of the cells, "var" for a gene. One of \code{"obs"}, \code{"var"}. Required.}}}
 \item{categories}{The categories, by their labels as the legend shows them: each becomes a group of the page, all in one step. One already on the page is brought up to the cells the view shows now. A vector or list of text (at least 1 character) (at least 1 item, each once). Required.}
+\item{...}{Nothing: the arguments after it are given by name.}
 \item{color}{The color of the page the group goes on. With \code{page}, the color of the page made (an existing page must already have it). Without, the page shown when it has this color, else the first page that has it, else a new page of it. Text. Left out unless given (the viewer then chooses as its own control does).}
 \item{page}{The page the group goes on, by name; a page of that name is made when there is none. Omitted: the page shown, or with \code{color}, a page of that color. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
 }

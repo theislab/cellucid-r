@@ -16,14 +16,15 @@ cellucid_push_graph(viewer, graph, key)
 \code{\link{cellucid_serve}()} returned.}
 \item{values}{The embedding: a numeric matrix (or data frame) of one row of 2
 or 3 coordinates per cell in order, or one whose row names name cells (some or
-all; a cell not named has no position). \code{NA} is "no position"; an
+all, in any order; a cell not named has no position). \code{NA} is "no position"; an
 infinite coordinate is refused.}
 \item{key}{Its key in the viewer: the \code{obsm} key of an embedding
 (\code{"X_tsne"}), the \code{obsp} key of a graph (\code{"connectivities"}).
 Pushing the same key again replaces it; a key the dataset's file stores, or
 one the viewer computed, is never replaced: the viewer refuses it.}
-\item{graph}{The neighbor graph over every cell in order: a sparse or dense
-square matrix (a Seurat \code{Graph}, a \code{dgCMatrix}). It must be
+\item{graph}{The neighbor graph over every cell: a sparse or dense square
+matrix (a Seurat \code{Graph}, a \code{dgCMatrix}), its rows and columns in the
+viewer's order, or in any order where they name the cells. It must be
 symmetric, with weights that are finite and not negative; the viewer checks
 it and refuses one that is not, saying why.}
 }
@@ -34,8 +35,10 @@ now, or when the viewer's channel opens.
 \code{\link{cellucid_action_result}(request)} returns the result's id, the
 key it was written under, how many cells (and, for a graph, entries) it holds
 and its \code{notes} (why its landing showed less than asked, when it did)
-once the viewer added it (one step of its history, labeled as R's), or stops
-with the viewer's reason when it refused it. Pushed with
+once the viewer added it (one step of its history, labeled as R's), with how it
+was \code{matched} to the viewer's cells (\code{"name"}, by row names (a graph's
+column names too), or \code{"position"}, one row per cell in order), or stops with the viewer's
+reason when it refused it. Pushed with
 \code{\link{cellucid_embedding_push}(..., show = TRUE)}, or into a view that
 showed no embedding and shows it, it says too whether it was shown
 (\code{shown}).
@@ -53,6 +56,10 @@ computed itself: it is listed in the data mapping, shown in a view or drawn
 as edges, and can be chosen as the neighbor graph. Neither waits: a refusal
 reaches \code{cellucid_action_result()}, or
 \code{cellucid_on(viewer, "command_error", ...)}, or a warning.
+A matrix that cannot be sent stops at once with an error of class
+\code{cellucid_round_trip_error} whose \code{code} names the rule
+(\code{"push-embedding-width"}, \code{"push-graph-shape"}; one that names cells,
+where the viewer shows a file, \code{"push-viewer-names-unknown"}).
 cellucid-python's \code{viewer.push_embedding()} and
 \code{viewer.push_graph()} do the same.
 }

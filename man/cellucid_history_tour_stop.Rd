@@ -5,10 +5,11 @@
 \alias{cellucid_history_tour_stop}
 \title{Stop the guided tour}
 \usage{
-cellucid_history_tour_stop(viewer)
+cellucid_history_tour_stop(viewer, ...)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
+\item{...}{Nothing: the action takes no other argument.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.

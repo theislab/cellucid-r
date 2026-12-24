@@ -3,22 +3,58 @@
 # client here must never block: HTTP requests go through curl's multi
 # interface and the WebSocket through a non-blocking socket, and both turn
 # the event loop between polls. Nothing is downloaded: the web app served is
-# the small fixture build in fixtures/web (its own inventory and digests).
+# the small build in fixtures/web, kept as a start keeps the app.
+
+# A folder that keeps the build `files` (each path's text) as a start keeps it
+# (R/web-cache.R), every file of it there and needed with no network. A path
+# `zipped` names is kept compressed.
+kept_web_app <- function(files, build_id = "fixture-build-1", pages = list(), zipped = character()) {
+  cache <- tempfile("cellucid_web_")
+  dir.create(file.path(cache, "files"), recursive = TRUE)
+  files[["assets/offline-files.json"]] <- as.character(jsonlite::toJSON(names(files)))
+  types <- c(html = "text/html", js = "text/javascript", css = "text/css", json = "application/json", map = "application/json")
+  assets <- lapply(names(files), function(path) {
+    bytes <- charToRaw(files[[path]])
+    sha256 <- cellucid:::.native_sha256(bytes)
+    if (path %in% zipped) {
+      connection <- gzfile(file.path(cache, "files", paste0(sha256, ".gz")), "wb")
+      writeBin(bytes, connection)
+      close(connection)
+    } else {
+      writeBin(bytes, file.path(cache, "files", sha256))
+    }
+    list(path = path, sha256 = sha256, bytes = length(bytes), content_type = paste0(types[[tools::file_ext(path)]], "; charset=utf-8"))
+  })
+  listed <- charToRaw(jsonlite::toJSON(
+    list(
+      version = 1L, build_id = build_id, viewer_protocol = cellucid:::.viewer_protocol_schema,
+      pages_without_isolation_headers = pages, assets = assets
+    ), auto_unbox = TRUE
+  ))
+  sha256 <- cellucid:::.native_sha256(listed)
+  writeBin(listed, file.path(cache, "files", sha256))
+  record <- list(version = 1L, source_url = "https://www.cellucid.com", inventory = sha256, etag = NULL, previous = NULL)
+  writeLines(jsonlite::toJSON(record, auto_unbox = TRUE, null = "null"), file.path(cache, "build.json"))
+  cache
+}
 
 viewer_fixture_web_cache <- function() {
-  cache <- tempfile("cellucid_web_")
-  dir.create(cache)
   source <- testthat::test_path("fixtures", "web")
-  for (file in list.files(source, recursive = TRUE, all.files = TRUE)) {
-    dir.create(dirname(file.path(cache, file)), recursive = TRUE, showWarnings = FALSE)
-    file.copy(file.path(source, file), file.path(cache, file))
+  paths <- list.files(source, recursive = TRUE)
+  kept_web_app(stats::setNames(lapply(paths, function(path) {
+    readChar(file.path(source, path), file.size(file.path(source, path)), useBytes = TRUE)
+  }), paths), zipped = "assets/app.js")
+}
+
+# A new folder of the files `contents` names, each with its text.
+folder_of <- function(contents) {
+  folder <- tempfile("cellucid_folder_")
+  dir.create(folder)
+  for (name in names(contents)) {
+    dir.create(dirname(file.path(folder, name)), recursive = TRUE, showWarnings = FALSE)
+    writeBin(charToRaw(contents[[name]]), file.path(folder, name))
   }
-  writeLines(
-    "{\"version\":1,\"source_url\":\"https://www.cellucid.com\"}",
-    file.path(cache, ".cellucid-web-source.json"),
-    sep = ""
-  )
-  cache
+  folder
 }
 
 # A viewer on a free port with the fixture build, stopped when the calling
@@ -68,7 +104,7 @@ http_request <- function(url, headers = list(), method = "GET") {
 
 http_json <- function(url) {
   response <- http_request(url)
-  jsonlite::fromJSON(rawToChar(response$body), simplifyVector = FALSE)
+  jsonlite::fromJSON(text_of(response$body), simplifyVector = FALSE)
 }
 
 # --- A minimal WebSocket client (RFC 6455) -----------------------------------
@@ -174,7 +210,7 @@ ws_receive <- function(client, timeout = 10) {
   if (frame$opcode == 8L && length(frame$payload) >= 2L) {
     frame$code <- as.integer(frame$payload[[1L]]) * 256L + as.integer(frame$payload[[2L]])
   }
-  if (frame$opcode == 1L) frame$json <- jsonlite::fromJSON(rawToChar(frame$payload), simplifyVector = FALSE)
+  if (frame$opcode == 1L) frame$json <- jsonlite::fromJSON(text_of(frame$payload), simplifyVector = FALSE)
   if (frame$opcode == 2L) frame$json <- binary_command(frame$payload)
   frame
 }
@@ -226,7 +262,7 @@ place_at <- function(params, path, value) {
 binary_command <- function(payload) {
   header_length <- readBin(payload[1:4], "integer", size = 4L, endian = "little")
   testthat::expect_identical(header_length %% 4L, 0L)
-  header <- jsonlite::fromJSON(rawToChar(payload[4L + seq_len(header_length)]), simplifyVector = FALSE)
+  header <- jsonlite::fromJSON(text_of(payload[4L + seq_len(header_length)]), simplifyVector = FALSE)
   at <- 4L + header_length
   # A session file pushed in: its bytes follow the header.
   if (identical(header$type, "load_session")) return(c(header, list(file = payload[(at + 1L):length(payload)])))
@@ -269,10 +305,16 @@ ws_send_close <- function(client, code = 1001L) {
   invisible(NULL)
 }
 
+# The hello a page says to open the channel of `viewer`, in the protocol's
+# number `schema` (another release's page says another, or none: NULL).
+page_hello <- function(viewer, schema = cellucid:::.viewer_protocol_schema) {
+  c(list(type = "hello", viewerId = viewer$viewer_id, viewerToken = viewer$viewer_token), if (!is.null(schema)) list(schema = schema))
+}
+
 # A welcomed channel for `viewer`.
 ws_welcomed <- function(viewer) {
   client <- ws_open(viewer)
-  ws_send_json(client, list(type = "hello", viewerId = viewer$viewer_id, viewerToken = viewer$viewer_token))
+  ws_send_json(client, page_hello(viewer))
   welcome <- ws_receive(client)
   testthat::expect_identical(welcome$json, list(type = "welcome"))
   client

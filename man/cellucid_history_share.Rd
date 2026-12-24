@@ -7,40 +7,48 @@
 \usage{
 cellucid_history_share(
   viewer,
+  ...,
   chats = FALSE,
   content = "history",
+  dataset_id,
   file,
   include,
   intermediates = "recompute",
   journal = FALSE,
+  library = "include",
   notes = TRUE,
   results = "include",
   source = "full",
-  times
+  times,
+  save_to = NULL
 )
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
-\item{chats}{Conversations kept with the trackers (never with a state). \code{TRUE} or \code{FALSE}. Default \code{FALSE}, the viewer's own.}
-\item{content}{history: the trackers and branches with their values; state: the current state only, without its history (one squashed step "Shared state"); steps: the steps only, no cells or values (a replay plan for any dataset). One of \code{"history"}, \code{"state"}, \code{"steps"}. Default \code{"history"}, the viewer's own.}
-\item{file}{The file's name; the dataset's name when left out. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
-\item{include}{The trackers to include, each with its branches (its main and shown branches when left out); the tracker in use when left out. A vector or list of a named list (at least 1 item). Left out unless given (the viewer then chooses as its own control does).}
+\item{...}{Nothing: the arguments after it are given by name.}
+\item{chats}{Conversations kept with the histories (never with a state). \code{TRUE} or \code{FALSE}. Default \code{FALSE}, the viewer's own.}
+\item{content}{history: the histories and branches with their values; state: the current state only, without its history (one squashed step "Shared state"); steps: the steps only, no cells or values (a replay plan for any dataset); starting-view: what is shown now as the view a catalog (datasets.json) opens this dataset in, with nothing a person made and every cell open; of the other parameters it takes dataset_id and file only. One of \code{"history"}, \code{"state"}, \code{"steps"}, \code{"starting-view"}. Default \code{"history"}, the viewer's own.}
+\item{dataset_id}{A starting view only: the id the catalog lists this dataset under; the open dataset's own when left out. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
+\item{file}{The file's name (.cellucid-session is added when it does not end so); the dataset's name when left out (a starting view's: its dataset id). Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
+\item{include}{The histories to include, each with its branches (its main and shown branches when left out); the history in use when left out. A vector or list of a named list (at least 1 item). Left out unless given (the viewer then chooses as its own control does).}
 \item{intermediates}{What was computed on the way to a result (a neighbor graph): leave its values out to compute again when first needed, or include them (larger; never for steps). One of \code{"recompute"}, \code{"include"}. Default \code{"recompute"}, the viewer's own.}
 \item{journal}{Recently deleted (never with a state). \code{TRUE} or \code{FALSE}. Default \code{FALSE}, the viewer's own.}
+\item{library}{The person's own library files (gene sets, networks, interactions, cell type models) the steps name: include them, so a result can be made again from the file, or leave them out (their names stay in the steps). One of \code{"include"}, \code{"leave-out"}. Default \code{"include"}, the viewer's own.}
 \item{notes}{Notes and bookmarks (never with a state). \code{TRUE} or \code{FALSE}. Default \code{TRUE}, the viewer's own.}
 \item{results}{Analysis results, and the values of computed results (a clustering, an embedding): include them, or leave them out to compute again on open from their recorded inputs (smaller; always so for steps). Steps only always recompute, whatever is given. One of \code{"include"}, \code{"recompute"}. Default \code{"include"}, the viewer's own.}
-\item{source}{full: the dataset's name and where it opens from; name: its name only. One of \code{"full"}, \code{"name"}. Default \code{"full"}, the viewer's own.}
+\item{source}{full: the dataset's name, its citation and where it opens from; name: its name only. One of \code{"full"}, \code{"name"}. Default \code{"full"}, the viewer's own.}
 \item{times}{exact; dates (each rounded down to its day); none. When left out: exact for a history or steps, none for a state. One of \code{"exact"}, \code{"dates"}, \code{"none"}. Left out unless given (the viewer then chooses as its own control does).}
+\item{save_to}{Where to write the file on this computer: the path of a file (a file there is replaced, its folders are made), or of a folder, for the file under its own name, numbered where that is taken. The outcome's \code{saved} is then its path. Left out, the browser downloads the file.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
-\code{\link{cellucid_action_result}(request)} returns its outcome: a list of \code{bytes}, \code{content}, \code{file}, \code{steps} (Steps written), \code{trackers}.
+\code{\link{cellucid_action_result}(request)} returns its outcome: a list of \code{bytes}, \code{catalog_entry} (A starting view only: what its dataset's entry of datasets.json then holds as session, the file lying beside it), \code{content}, \code{file}, \code{histories}, \code{steps} (Steps written).
 }
 \description{
-Write a session file to share: the history (trackers and branches chosen; the tracker in use, its main and shown branches by default), the current state only, or the steps only; with or without notes, conversations, Recently deleted, times and where the dataset opens from.
+Write a session file to share: the histories and branches chosen (the history in use, its main and shown branches by default), the current state only, or the steps only; with or without notes, conversations, Recently deleted, times and where the dataset opens from. Or the starting view of one's own dataset catalog, with the entry to paste into its datasets.json.
 }
 \details{
-The viewer's action \code{history.share} (History). It acts outside the viewer's state and history (a file the person receives in the browser, a publication, or what the browser keeps for later visits), which Undo does not take back: it makes no step of the history.
+The viewer's action \code{history.share} (History). It acts outside the viewer's state and history, which Undo does not take back: it makes no step of the history.
 
 When an agent (Claude, ChatGPT) runs it, the viewer asks the person first (writes-file); from R it is not asked.
 }

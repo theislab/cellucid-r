@@ -5,12 +5,13 @@
 \alias{cellucid_cells_visibility_set}
 \title{Hide or show cells}
 \usage{
-cellucid_cells_visibility_set(viewer, cells, visible)
+cellucid_cells_visibility_set(viewer, cells, visible, ...)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
 \item{cells}{Either cells: 1-based positions, \code{TRUE}/\code{FALSE} for every cell, or the cell names of the object the viewer shows, each once (sent as original positions); or \code{NULL} (Every cell). Required.}
 \item{visible}{true to show them, false to hide them. \code{TRUE} or \code{FALSE}. Required.}
+\item{...}{Nothing: the action takes no other argument.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.

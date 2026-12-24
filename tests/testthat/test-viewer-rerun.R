@@ -1,7 +1,7 @@
 # A notebook cell run again replaces its output: the viewer cellucid_view()
 # showed in the cell's earlier run, and no other cell shows, is stopped (its
 # object's matrices and chunk cache released), as cellucid-python stops the
-# widget a re-run cell replaced. Where no cell id is known (a terminal, a
+# viewer a re-run cell replaced. Where no cell id is known (a terminal, a
 # console, a front end that sends none), showing a dataset again stops the
 # earlier viewer of the same dataset id, and says so. Without this, every
 # re-run of a cell would keep one more viewer, and its object, alive.
@@ -11,9 +11,8 @@ fake_viewer <- function(dataset_id) {
   class(viewer) <- "cellucid_viewer"
   viewer$viewer_id <- .random_hex(8L)
   viewer$dataset_id <- dataset_id
-  viewer$running <- TRUE
   viewer$store <- list(matrices = "held")
-  assign(viewer$viewer_id, viewer, envir = .viewer_registry)
+  .list_viewer(viewer)
   viewer
 }
 
@@ -50,10 +49,13 @@ test_that("where no cell id is known, showing a dataset again stops its earlier 
   local_mocked_bindings(.notebook_run = function() NULL, .package = "cellucid")
   first <- fake_viewer("demo")
   other <- fake_viewer("other")
+  served <- fake_viewer("demo")  # cellucid_serve()'s, which nothing showed
+  for (viewer in list(first, other)) .release_replaced_viewers(viewer, quiet = FALSE)
   again <- fake_viewer("demo")
   expect_message(.release_replaced_viewers(again, quiet = FALSE), "Stopped the earlier viewer of 'demo'")
   expect_false(first$running)
   expect_true(other$running)
+  expect_true(served$running)
   expect_true(again$running)
 })
 
@@ -68,10 +70,14 @@ test_that("the running notebook cell is read from IRkernel's executor on the cal
   expect_null(.notebook_run())
 })
 
-test_that("a served store keeps a 64th of the machine's memory by default, as cellucid-python's", {
+test_that("a served store keeps a 64th of the memory this process may use by default, as cellucid-python's", {
   machine <- .native_physical_memory()
   expect_true(is.numeric(machine) && length(machine) == 1L)
   expect_true(is.na(machine) || machine > 2^28)
-  expected <- if (is.na(machine)) 8 * 2^30 / 64 else floor(machine / 64)
+  # The memory this process may use: the machine's, or a cgroup's limit
+  # where that is less (a Slurm job's --mem).
+  limit <- .cgroup_memory_bytes(.process_cgroups(), .cgroup_root)
+  usable <- suppressWarnings(min(machine, limit, na.rm = TRUE))
+  expected <- if (is.finite(usable)) floor(usable / 64) else 8 * 2^30 / 64
   expect_equal(.default_cache_bytes(), expected)
 })

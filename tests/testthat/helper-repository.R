@@ -133,13 +133,42 @@ cellucid_sibling_root <- function(repository) {
 # A file of a sibling checkout ("cellucid" for the web app, or
 # "cellucid-python"): the test is skipped, saying so, only when that checkout
 # is absent and not required; a checkout present that lacks the file fails it
-# (a shared file renamed or deleted on one side is a divergence, never a skip).
+# (a shared file renamed or deleted on one side is a divergence, never a skip),
+# and so does a path CI does not fetch: beside a whole checkout the test would
+# pass, and fail only there.
 cellucid_sibling_file <- function(repository, ...) {
   root <- cellucid_sibling_root(repository)
   if (is.null(root)) testthat::skip(cellucid_sibling_not_there(repository))
   path <- file.path(root, ...)
-  if (!file.exists(path)) testthat::fail(paste0("The ", repository, " checkout (", root, ") has no ", file.path(...), "."))
+  relative <- paste0(file.path(...), if (dir.exists(path)) "/")
+  if (!cellucid_is_fetched_by_ci(repository, relative)) {
+    testthat::fail(paste0("R-CMD-check.yaml does not fetch ", repository, "'s ", relative, ": add it to its `fetch` there."))
+  } else if (!file.exists(path)) {
+    testthat::fail(paste0("The ", repository, " checkout (", root, ") has no ", relative, "."))
+  }
   path
+}
+
+# What this repository's CI fetches of each sibling, by repository: the
+# `fetch <repository> <ref> <directory> <patterns...>` calls of
+# R-CMD-check.yaml, each with its continuation lines joined.
+cellucid_fetched_by_ci <- function() {
+  workflow <- yaml::read_yaml(file.path(cellucid_repository_root(), ".github", "workflows", "R-CMD-check.yaml"))
+  script <- paste(unlist(lapply(workflow$jobs[["R-CMD-check"]]$steps, function(step) step$run)), collapse = "\n")
+  calls <- grep("^\\s*fetch cellucid", strsplit(gsub("\\\\\n", " ", script), "\n")[[1L]], value = TRUE)
+  calls <- strsplit(trimws(calls), "[[:space:]]+")
+  fetched <- lapply(calls, function(tokens) {
+    list(ref = tokens[[3L]], directory = gsub("\"", "", tokens[[4L]]), patterns = sub("^/", "", tokens[-(1:4)]))
+  })
+  stats::setNames(fetched, vapply(calls, `[[`, "", 2L))
+}
+
+# Whether CI fetches `relative` (a folder ends in "/") of `repository`. The
+# workflows are in the checkout only: elsewhere nothing is held to them.
+cellucid_is_fetched_by_ci <- function(repository, relative) {
+  if (!cellucid_is_source_checkout() || !requireNamespace("yaml", quietly = TRUE)) return(TRUE)
+  patterns <- cellucid_fetched_by_ci()[[repository]]$patterns
+  any(relative == patterns | (endsWith(patterns, "/") & startsWith(relative, patterns)))
 }
 
 # The one command that makes every copy of every shared file agree, run in
@@ -227,7 +256,7 @@ cellucid_exported_by_web <- function(module, names) {
   on.exit(unlink(output), add = TRUE)
   status <- system2(node, c("--input-type=module", "-e", shQuote(code), "exports", shQuote(normalizePath(path)), shQuote(names)),
                     stdout = output, stderr = output)
-  text <- readChar(output, file.size(output), useBytes = TRUE)
+  text <- text_of(readBin(output, "raw", file.size(output)))
   if (!identical(status, 0L)) testthat::fail(paste0(module, " could not be imported: ", text))
   exported <- jsonlite::fromJSON(text, simplifyVector = TRUE)
   missing <- setdiff(names, names(exported))
@@ -241,6 +270,48 @@ cellucid_exported_by_web <- function(module, names) {
 # the obsm column name rule's entries (R/obsm-fields.R). Skipped without a
 # web checkout or Node, unless the siblings are required.
 cellucid_web_obsm_of_rds <- function(path) {
+  .cellucid_web_read_rds(path, paste0(
+    "const obsm = opened.root.get('obsm');",
+    "for (const key of obsm.keys()) {",
+    "  const element = obsm.get(key);",
+    "  out.push(element.attrs?.['encoding-type'] === 'dataframe' ? { key, kind: 'frame', columns: element.attrs['column-order'] } : { key, kind: 'array', width: element.shape[1] });",
+    "}"
+  ))
+}
+
+# The data frame uns[key] the web app reads from an R object saved with
+# saveRDS(), as a list a column: list(name, values), a missing number NULL.
+cellucid_web_table_of_rds <- function(path, key) {
+  .cellucid_web_read_rds(path, paste0(
+    "const table = opened.root.get('uns/", key, "');",
+    "if (table.attrs['encoding-type'] !== 'dataframe') throw new Error('not a data frame');",
+    "await table.load();",
+    "for (const name of table.attrs['column-order']) out.push({ name, values: Array.from(await table.get(name).read()) });"
+  ))
+}
+
+# The list of text uns[key] the web app reads from an R object saved with saveRDS().
+cellucid_web_uns_text_of_rds <- function(path, key) {
+  .cellucid_web_read_rds(path, paste0("out.push(...await opened.root.get('uns/", key, "').read());"))
+}
+
+# A cell column of the modality `modality` as the web app reads it from an R
+# object saved with saveRDS(): list(categories, colors), the colors Scanpy
+# keeps for it.
+cellucid_web_modality_column_of_rds <- function(path, modality, key) {
+  read <- .cellucid_web_read_rds(path, paste0(
+    "for (const at of ['obs/", key, "/categories', 'uns/", key, "_colors']) {",
+    "  const array = opened.root.get('mod/", modality, "/' + at);",
+    "  await array.load?.();",
+    "  out.push(Array.from(await array.read()));",
+    "}"
+  ))
+  stats::setNames(lapply(read, unlist), c("categories", "colors"))
+}
+
+# What `code` puts in `out` of the store the web app opens an R object's
+# file as (`opened`), or a failure of the test with what node said.
+.cellucid_web_read_rds <- function(path, code) {
   open <- cellucid_sibling_file("cellucid", "assets/js/data/anndata/open.js")
   node <- cellucid_node("the web app's reader of an R object")
   code <- paste0(
@@ -249,19 +320,15 @@ cellucid_web_obsm_of_rds <- function(path) {
     "const [open, file] = process.argv.slice(2);",
     "const { openDatasetStore } = await import(pathToFileURL(open).href);",
     "const opened = await openDatasetStore({ source: { file: new File([readFileSync(file)], 'object.rds') } }, { decodedChunkCacheBytes: 1 << 26 });",
-    "const obsm = opened.root.get('obsm');",
     "const out = [];",
-    "for (const key of obsm.keys()) {",
-    "  const element = obsm.get(key);",
-    "  out.push(element.attrs?.['encoding-type'] === 'dataframe' ? { key, kind: 'frame', columns: element.attrs['column-order'] } : { key, kind: 'array', width: element.shape[1] });",
-    "}",
+    code,
     "process.stdout.write(JSON.stringify(out));"
   )
-  output <- tempfile("cellucid_obsm_")
+  output <- tempfile("cellucid_rds_")
   on.exit(unlink(output), add = TRUE)
   status <- system2(node, c("--input-type=module", "-e", shQuote(code), "read", shQuote(normalizePath(open)), shQuote(normalizePath(path))),
                     stdout = output, stderr = output)
-  text <- readChar(output, file.size(output), useBytes = TRUE)
+  text <- text_of(readBin(output, "raw", file.size(output)))
   if (!identical(status, 0L)) testthat::fail(paste0("The web app's reader failed on ", path, ": ", text))
   jsonlite::fromJSON(text, simplifyVector = FALSE)
 }

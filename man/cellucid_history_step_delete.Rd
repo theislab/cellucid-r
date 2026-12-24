@@ -5,11 +5,12 @@
 \alias{cellucid_history_step_delete}
 \title{Delete a step}
 \usage{
-cellucid_history_step_delete(viewer, step)
+cellucid_history_step_delete(viewer, step, ...)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
-\item{step}{A step of the tracker in use, by its id (history_get lists the steps). Text. Required.}
+\item{step}{A step of the history in use, by its id (history_get lists the steps). Text. Required.}
+\item{...}{Nothing: the action takes no other argument.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.

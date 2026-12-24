@@ -5,11 +5,12 @@
 \alias{cellucid_analysis_run}
 \title{Run an analysis}
 \usage{
-cellucid_analysis_run(viewer, analysis, in_ = "panel")
+cellucid_analysis_run(viewer, analysis, ..., in_ = "panel")
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
-\item{analysis}{An analysis with a Run button. One of \code{"markers"}, \code{"differential"}, \code{"dotplot"}, \code{"signature"}, \code{"composition"}, \code{"correlation"}. Required.}
+\item{analysis}{An analysis with a Run button. The others run nothing of their own: Quick and Detailed follow their settings, and Communication reads what compute.liana made. One of \code{"markers"}, \code{"differential"}, \code{"enrichment"}, \code{"compare"}, \code{"dotplot"}, \code{"signature"}, \code{"samples"}, \code{"composition"}, \code{"clones"}, \code{"correlation"}. Required.}
+\item{...}{Nothing: the arguments after it are given by name.}
 \item{in_}{Either exactly \code{"panel"} (The Analysis panel); or a whole number (at least 1) (A floating analysis window, by its number (1 is the first open)). Default \code{"panel"}, the viewer's own. Sent as the parameter \code{in}.}
 }
 \value{
@@ -17,7 +18,7 @@ A \code{cellucid_action_request}, at once and invisibly: the action is sent now,
 \code{\link{cellucid_action_result}(request)} returns its outcome (what it did, as names, counts and ids), or \code{NULL} when it had nothing to report; \code{request$step} is the history step it made.
 }
 \description{
-Run an analysis with its options and pages, and wait for its result. The Analysis panel shows one analysis at a time: run in it, an analysis is shown first when another is (its section and the sidebar must be open). Gene signature first scores each of its sets as a computed field named after the set (a compute.score-genes step each, kept when the set was scored so already, replaced when it was scored otherwise), then compares those fields.
+Run an analysis with its options and pages, and wait for its result. An agent is answered with the head of the result too (head, as analysis_result gives it). The Analysis panel shows one analysis at a time: run in it, an analysis is shown with its result when another is; where its section, the sidebar or its window is closed it runs all the same, and is drawn when that is opened. Gene signature first scores each of its sets as a computed field named after the set (a compute.score-genes step each, kept when the set was scored so already, replaced when it was scored otherwise), then compares those fields. Enrichment reads the panel's result of the analysis its option source names, and first runs that one, a step of its own, when it has no result that is up to date; gene programs (source programs) it reads as compute_gene_programs left them, so that is called first.
 }
 \details{
 The viewer's action \code{analysis.run} (Analysis). It changes the viewer's state: one step of the viewer's history, labeled as R's, undone like any other. The state it can change: \code{analysis}.

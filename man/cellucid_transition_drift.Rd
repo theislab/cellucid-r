@@ -19,7 +19,9 @@ cell, as \code{cellucid_prepare()} takes an embedding: a numeric matrix, a
 numeric \code{data.frame}, a \pkg{Matrix} matrix, or a plain numeric vector
 (one column). Every column is used, so the drift is as wide as the embedding.
 Every value must be finite and representable in float32, the type the drift
-is stored in.}
+is stored in. Where it and \code{transition_matrix} both name their cells, they
+name the same cells in one order (\code{"argument-cell-names-disagree"}
+otherwise).}
 \item{normalize_rows}{Required \code{TRUE} or \code{FALSE}, with no default,
 because only you know whether your matrix is already row-stochastic:
 \code{TRUE} divides every row of \code{transition_matrix} by its sum (every
@@ -66,7 +68,9 @@ The function refuses, with the reason: a matrix that is not cells x cells, a
 negative, missing or infinite value, a zero row sum with
 \code{normalize_rows = TRUE}, and an embedding value or a computed drift
 outside the float32 range, including a nonzero magnitude so small that
-float32 would store it as zero.
+float32 would store it as zero. Each refusal is an error of class
+\code{cellucid_argument_error} whose \code{code} names the rule
+(\code{"argument-transition-shape"}).
 }
 \examples{
 umap <- matrix(c(0, 0, 1, 0, 0, 1, 1, 1), ncol = 2, byrow = TRUE)

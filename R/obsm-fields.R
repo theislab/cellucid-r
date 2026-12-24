@@ -8,6 +8,10 @@
 #   as NumPy indexes and the viewer spells layouts (X_pca[0,1]); a vector is
 #   one column, <key>[0]. In R that is column i + 1 of the matrix.
 # - A data frame's column is <key>[<name>], by its name.
+# - An array whose columns the object names where it keeps uns is a table of
+#   named columns too (denoised_proteins[CD3]): .obsm_name_lists() says where
+#   the names are, and a list that is not one name a column, each once
+#   (.obsm_column_names()), names none.
 # - A key of that form held by an obs column is that column: the obsm column
 #   is not offered under it.
 # - A field key names an obsm column when exactly one way of splitting it at
@@ -15,30 +19,85 @@
 #   offered for neither. No order of the obsm keys is consulted.
 #
 # An entry is what the rule knows of one obsm element: list(key, kind =
-# "array", width) or list(key, kind = "frame", columns).
+# "array", width) or list(key, kind = "frame", columns), a data frame or an
+# array of named columns.
 
 .obsm_array_column <- "^(0|[1-9][0-9]*)$"
+
+# The uns lists scvi-tools' totalVI keeps the columns' names of its arrays in, by the array's name.
+.totalvi_name_lists <- list(
+  protein_expression = "protein_names",
+  denoised_proteins = c("totalVI_proteins", "protein_names"),
+  denoised_genes = "totalVI_genes"
+)
+
+# The uns keys that may name the columns of the obsm array `key`, the first
+# that does being the one: <key>_columns, where Palantir keeps the names of a
+# table it stores as an array, then totalVI's. An R object holds the array
+# under its name with X_ (X_protein_expression), so a key with that prefix is
+# asked for without it as well.
+.obsm_name_lists <- function(key) {
+  bare <- sub("^X_", "", key)
+  unique(c(paste0(key, "_columns"), paste0(bare, "_columns"), .totalvi_name_lists[[bare]]))
+}
+
+# The names a list gives an array of `width` columns: the list as it is when
+# it holds one text a column, none empty and each once; NULL otherwise, and
+# the columns are then named by their numbers.
+.obsm_column_names <- function(names, width) {
+  if (!is.character(names) || width == 0L || length(names) != width || anyNA(names) || any(!nzchar(names)) || anyDuplicated(names)) return(NULL)
+  as.vector(names)
+}
+
+# The list that names the columns of each matrix of `obsm` that has one, by
+# the matrix's key: list(listed = <the uns key>, names). `held(key)` is what
+# the object keeps under an uns key (Seurat misc, metadata(x)).
+.held_column_names <- function(obsm, held) {
+  out <- list()
+  for (key in names(obsm)) {
+    value <- obsm[[key]]
+    if (is.data.frame(value) || is.null(dim(value))) next
+    for (listed in .obsm_name_lists(key)) {
+      names <- .obsm_column_names(held(listed), ncol(value))
+      if (is.null(names)) next
+      out[[key]] <- list(listed = listed, names = names)
+      break
+    }
+  }
+  out
+}
+
+# The uns entries naming the columns of the matrices written: those whose
+# matrix is written as wide as it is named (one given in its place may be
+# another).
+.written_column_names <- function(held, matrices) {
+  written <- list()
+  for (key in names(held)) {
+    if (key %in% names(matrices) && ncol(matrices[[key]]) == length(held[[key]]$names)) written[[held[[key]]$listed]] <- .uns_strings(held[[key]]$names)
+  }
+  written
+}
 
 .obsm_column_key <- function(key, column) paste0(key, "[", column, "]")
 
 .obsm_require_entry <- function(entry, index) {
   if (!is.list(entry) || !.is_json_string(entry$key) || !nzchar(entry$key)) {
-    .abort("obsm entry ", index - 1L, " names its key, a non-empty string.")
+    .argument_refused("argument-obsm-entry", "obsm entry ", index - 1L, " names its key, a non-empty string.")
   }
   if (identical(entry$kind, "array")) {
     width <- entry$width
     if (!is.numeric(width) || length(width) != 1L || is.na(width) || width < 0 || width != round(width)) {
-      .abort("obsm['", entry$key, "'] has a width of whole columns.")
+      .argument_refused("argument-obsm-entry", "obsm['", entry$key, "'] has a width of whole columns.")
     }
     return(entry)
   }
   if (identical(entry$kind, "frame")) {
     if (length(entry$columns) > 0L && !is.character(unlist(entry$columns))) {
-      .abort("obsm['", entry$key, "'] lists its columns by name.")
+      .argument_refused("argument-obsm-entry", "obsm['", entry$key, "'] lists its columns by name.")
     }
     return(entry)
   }
-  .abort("obsm['", entry$key, "'] is an array or a frame, not '", format(entry$kind), "'.")
+  .argument_refused("argument-obsm-entry", "obsm['", entry$key, "'] is an array or a frame, not '", format(entry$kind), "'.")
 }
 
 # Each column of the entries, in their order and each element's columns in
@@ -111,21 +170,23 @@
 }
 
 # The entries of obsm elements as R holds them (a list by key of matrices,
-# vectors and data frames, an object's view): an array's width, a data
-# frame's columns.
-.obsm_entries_of <- function(obsm) {
+# vectors and data frames, an object's view): an array's width, or its
+# columns by the names the object keeps for them (`named`,
+# .held_column_names()), a data frame's columns.
+.obsm_entries_of <- function(obsm, named = list()) {
   lapply(names(obsm), function(key) {
     value <- obsm[[key]]
     if (is.data.frame(value)) return(list(key = key, kind = "frame", columns = names(value)))
+    if (!is.null(named[[key]])) return(list(key = key, kind = "frame", columns = named[[key]]$names))
     list(key = key, kind = "array", width = if (is.null(dim(value))) 1L else ncol(value))
   })
 }
 
 # One obsm column's values, by the rule: list(key, column) from
-# .parse_obsm_column_key over the same obsm.
-.obsm_column_values <- function(obsm, named) {
+# .parse_obsm_column_key over the same obsm and the same `held` names.
+.obsm_column_values <- function(obsm, named, held = list()) {
   value <- obsm[[named$key]]
   if (is.data.frame(value)) return(value[[named$column]])
   if (is.null(dim(value))) return(value)
-  value[, named$column + 1L]
+  value[, if (is.character(named$column)) match(named$column, held[[named$key]]$names) else named$column + 1L]
 }

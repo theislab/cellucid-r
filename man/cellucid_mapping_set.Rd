@@ -7,6 +7,7 @@
 \usage{
 cellucid_mapping_set(
   viewer,
+  ...,
   embeddings,
   expression,
   gene_names,
@@ -20,13 +21,14 @@ cellucid_mapping_set(
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
+\item{...}{Nothing: the arguments after it are given by name.}
 \item{embeddings}{The embeddings views can show, sorted by key then columns (none: no embedding shown), and the default of each dimension. A named list. Left out unless given (the viewer then chooses as its own control does). \describe{\item{\code{defaults}}{A named list. Required. \describe{\item{\code{1d}}{An obsm array and the columns of it plotted (null: as many first columns as its width allows). A named list or \code{NULL}. Required. \describe{\item{\code{columns}}{A vector or list of a whole number (at least 0) or \code{NULL}. Required.}\item{\code{key}}{Text (at least 1 character). Required.}}}\item{\code{2d}}{An obsm array and the columns of it plotted (null: as many first columns as its width allows). A named list or \code{NULL}. Required. \describe{\item{\code{columns}}{A vector or list of a whole number (at least 0) or \code{NULL}. Required.}\item{\code{key}}{Text (at least 1 character). Required.}}}\item{\code{3d}}{An obsm array and the columns of it plotted (null: as many first columns as its width allows). A named list or \code{NULL}. Required. \describe{\item{\code{columns}}{A vector or list of a whole number (at least 0) or \code{NULL}. Required.}\item{\code{key}}{Text (at least 1 character). Required.}}}}}\item{\code{enabled}}{A vector or list of a named list. Required.}}}
 \item{expression}{"X", "raw", "layer:<name>", or null for no genes. Text or \code{NULL} (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
 \item{gene_names}{"index", or "column:<var column>". Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
 \item{highly_variable}{The boolean column of the genes the expression matrix is on (var, or raw.var for raw) marking highly variable genes, or null. Text or \code{NULL} (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
 \item{knn}{The obsp neighbor graph, or null for none. Text or \code{NULL} (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
 \item{latent}{The obsm latent space outlier filters use, or null. Text or \code{NULL} (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
-\item{log1p}{Each expression matrix that holds log1p values, with its base (null: e). A vector or list of a named list. Left out unless given (the viewer then chooses as its own control does).}
+\item{log1p}{How the values of the matrices named are read: log1p in \code{base} (e when left out), stored (not logged), or automatic (as the file says, else assumed). Say it only where it is known; log1p of a matrix known to hold counts is refused. A vector or list of a named list (at least 1 item). Left out unless given (the viewer then chooses as its own control does).}
 \item{modality}{The modality genes are read from (a dataset of several). Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
 \item{vector_fields}{Vector fields bound to enabled embeddings, sorted by embedding then key. A vector or list of a named list. Left out unless given (the viewer then chooses as its own control does).}
 }

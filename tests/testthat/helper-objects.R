@@ -14,7 +14,7 @@ skip_without_sce <- function() {
   testthat::skip_if_not_installed("Matrix")
 }
 
-seurat_v5 <- function() utils::packageVersion("SeuratObject") >= "5.0.0"
+seurat_v5 <- function() requireNamespace("SeuratObject", quietly = TRUE) && utils::packageVersion("SeuratObject") >= "5.0.0"
 
 # A layer of a Seurat object's default assay set: SeuratObject 5 names it
 # `layer`, SeuratObject 4 `slot` (where `layer` falls into `...` and the
@@ -51,13 +51,23 @@ pbmc_multimodal <- function() {
   object
 }
 
+# A SingleCellExperiment of 12 cells (logcounts, UMAP and PCA, an ADT altExp,
+# an SNN graph) whose values are the same doubles on every platform, as the
+# MuData cross-writer fixtures made from it (fixtures/cross_writer_mudata)
+# need: integers from sample.int(), uniform draws from runif() (the
+# generator's bits, then IEEE arithmetic), and log1p() rounded to the nearest
+# 1/1024. rnorm() and rpois()
+# go through the C library's log and exp, which round differently from one
+# libm to another; log1p() of an integer up to 64, times 1024, is at least
+# 0.008 from a rounding boundary, so its last bit cannot move the rounded
+# value.
 small_sce <- function(alt = TRUE) {
   set.seed(2)
   n_cells <- 12L
-  counts <- Matrix::rsparsematrix(30L, n_cells, 0.3, rand.x = function(n) as.double(rpois(n, 4) + 1))
+  counts <- Matrix::rsparsematrix(30L, n_cells, 0.3, rand.x = function(n) as.double(sample.int(9L, n, replace = TRUE)))
   dimnames(counts) <- list(paste0("gene", 1:30), paste0("cell", 1:n_cells))
   logcounts <- counts
-  logcounts@x <- log1p(logcounts@x)
+  logcounts@x <- round(log1p(logcounts@x) * 1024) / 1024
   sce <- SingleCellExperiment::SingleCellExperiment(
     assays = list(counts = counts, logcounts = logcounts),
     colData = S4Vectors::DataFrame(
@@ -68,13 +78,13 @@ small_sce <- function(alt = TRUE) {
     ),
     rowData = S4Vectors::DataFrame(symbol = paste0("S", 1:30), row.names = rownames(counts)),
     reducedDims = list(
-      UMAP = matrix(rnorm(n_cells * 2L), ncol = 2L),
-      PCA = matrix(rnorm(n_cells * 4L), ncol = 4L)
+      UMAP = matrix(runif(n_cells * 2L, -3, 3), ncol = 2L),
+      PCA = matrix(runif(n_cells * 4L, -3, 3), ncol = 4L)
     )
   )
   SingleCellExperiment::sizeFactors(sce) <- seq(0.5, 1.6, length.out = n_cells)
   if (alt) {
-    adt <- Matrix::Matrix(matrix(rpois(4L * n_cells, 5), 4L, dimnames = list(paste0("ab", 1:4), colnames(counts))), sparse = TRUE)
+    adt <- Matrix::Matrix(matrix(sample.int(11L, 4L * n_cells, replace = TRUE) - 1L, 4L, dimnames = list(paste0("ab", 1:4), colnames(counts))), sparse = TRUE)
     SingleCellExperiment::altExp(sce, "ADT") <- SummarizedExperiment::SummarizedExperiment(list(counts = adt))
   }
   graph <- Matrix::sparseMatrix(
@@ -99,7 +109,8 @@ dump_store <- function(store, folder = tempfile("cellucid_dumped_")) {
 
 # The metadata of every node of a Zarr format 2 store (its .zmetadata
 # members), with the codecs a served store leaves out removed: each array's
-# compressor, and its filters (the shuffle filter; text keeps vlen-utf8).
+# compressor, and its filters (the shuffle filter; text keeps vlen-utf8); and
+# what a served layer says of its values, which no file holds.
 metadata_without_codecs <- function(folder) {
   members <- jsonlite::read_json(file.path(folder, ".zmetadata"), simplifyVector = FALSE)$metadata
   lapply(members, function(member) {
@@ -107,6 +118,7 @@ metadata_without_codecs <- function(folder) {
       member$compressor <- NULL
       member$filters <- NULL
     }
+    member[[cellucid:::.first_values_attribute]] <- NULL
     member
   })
 }
@@ -186,13 +198,12 @@ expect_same_arrays <- function(folder, served) {
 # The last test of a file that calls expect_same_arrays(): zarr-python read
 # every pair of stores the file compared. Without a Python that has
 # zarr-python 3 those comparisons were left out, and this is the skip that
-# says so (on CRAN they never run).
+# says so.
 expect_zarr_python_compared <- function() {
   stores <- same_arrays$stores
   read <- same_arrays$by_zarr_python
   same_arrays$stores <- 0L
   same_arrays$by_zarr_python <- 0L
-  testthat::skip_on_cran()
   if (is.null(zarr_python())) {
     testthat::skip(paste0(
       "no Python with zarr-python 3 (set CELLUCID_ANNDATA_PYTHON): zarr-python read none of the ", stores,
@@ -207,8 +218,9 @@ expect_zarr_python_compared <- function() {
 #
 # The checks against Python (cellucid-python's writer and server, anndata,
 # mudata, zarr-python) run in the interpreter an environment variable names,
-# else python3 on the PATH, and never on CRAN. Where the variable is set the
-# check must run: the CI job that installs the Python side
+# else python3 on the PATH. No file that runs one is in CRAN's set (sets.R).
+# Where the variable is set the check must run: the CI job that installs the
+# Python side
 # (.github/workflows/R-CMD-check.yaml) sets CELLUCID_PYTHON,
 # CELLUCID_ANNDATA_PYTHON and CELLUCID_MUDATA_PYTHON, so there an interpreter
 # that cannot import what a check needs is an error, not a skip. Where none is
@@ -235,9 +247,8 @@ refuse_named_python <- function(variables, needs) {
   }
 }
 
-# The Python of a test that needs one: skipped on CRAN, and without one.
+# The Python of a test that needs one: skipped without one.
 require_python <- function(check, variables, needs) {
-  testthat::skip_on_cran()
   python <- find_python(check, variables)
   if (is.null(python)) {
     refuse_named_python(variables, needs)
@@ -246,10 +257,8 @@ require_python <- function(check, variables, needs) {
   python
 }
 
-# The Python of a check a test adds when one is found (NULL: left out, and
-# always on CRAN).
+# The Python of a check a test adds when one is found (NULL: left out).
 optional_python <- function(check, variables, needs) {
-  if (!identical(Sys.getenv("NOT_CRAN"), "true")) return(NULL)
   python <- find_python(check, variables)
   if (is.null(python)) refuse_named_python(variables, needs)
   python
@@ -274,4 +283,11 @@ memory_store_of <- function(components, cache_bytes = 268435456) {
   cellucid:::.store_close(store)
   cellucid:::.store_laid_out(store, timeout = 300)
   store
+}
+
+# The store cellucid_view() and cellucid_serve() serve `data` from (R/viewer-api.R .serve_object()).
+served_store_of <- function(data, ..., cache_bytes = 268435456) {
+  viewer <- new.env()
+  suppressMessages(cellucid:::.serve_object(viewer, data, list(dataset_id = "s", dataset_name = "S", ...), "s", quiet = TRUE, cache_bytes = cache_bytes))
+  viewer$store
 }

@@ -3,8 +3,8 @@
 # wherever a Python with anndata is found: the interpreter named by the
 # CELLUCID_ANNDATA_PYTHON environment variable, else CELLUCID_PYTHON, else
 # python3 on the PATH (require_python(), helper-objects.R). It is skipped
-# otherwise, and on CRAN; where CELLUCID_ANNDATA_PYTHON names an interpreter
-# without them it fails.
+# otherwise; where CELLUCID_ANNDATA_PYTHON names an interpreter without them it
+# fails.
 
 # A Python whose anndata reads both Zarr formats: zarr-python 3 (zarr-python 2
 # reads Zarr format 2 only, and answers a format 3 store "nothing found").

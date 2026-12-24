@@ -5,18 +5,19 @@
 \alias{cellucid_camera_reset}
 \title{Reset the camera}
 \usage{
-cellucid_camera_reset(viewer, view)
+cellucid_camera_reset(viewer, view, ...)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
 \item{view}{A view: "View N" as the Compare views list numbers its rows (the live view is View 1 while it is shown, the kept views follow in the order they were kept). Text. Required.}
+\item{...}{Nothing: the action takes no other argument.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
 \code{\link{cellucid_action_result}(request)} returns its outcome (what it did, as names, counts and ids), or \code{NULL} when it had nothing to report; \code{request$step} is the history step it made.
 }
 \description{
-Put a view's camera back to its starting place, keeping its navigation mode (the R key).
+Put a view's camera back to the camera the dataset opened with (its session's or preset's), or to the default framing where it had none or in a dimension it did not open in (in 3D every open cell is in the picture, from any side), keeping its navigation mode (the Reset camera button and the R key). The display stays as it is.
 }
 \details{
 The viewer's action \code{camera.reset} (Camera). It changes what the viewer shows: one step of the viewer's history, labeled as R's, undone like any other. The state it can change: \code{camera}.

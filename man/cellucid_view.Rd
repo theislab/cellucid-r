@@ -14,6 +14,7 @@ cellucid_view(
   data,
   ...,
   pane = c("auto", "viewer", "browser", "notebook", "none"),
+  height = 600L,
   port = 8765L,
   host = "127.0.0.1",
   allowed_hosts = NULL,
@@ -34,6 +35,7 @@ cellucid_serve(
   web_cache_dir = NULL,
   web_source_url = "https://www.cellucid.com",
   cache_bytes = NULL,
+  wait = FALSE,
   quiet = FALSE
 )
 
@@ -44,11 +46,13 @@ cellucid_stop_all()
 cellucid_viewers()
 }
 \arguments{
-\item{data}{A Seurat, SingleCellExperiment or SummarizedExperiment object
+\item{data}{A Seurat, SingleCellExperiment or SummarizedExperiment object, or
+a matrix whose rows are the genes and columns the cells
 (read as \code{cellucid_prepare(data = )} reads it), or the path of a file or
 folder the viewer opens: a Cellucid-ready or any AnnData \code{.h5ad},
 \code{.zarr} folder or \code{.zarr.zip}, a MuData Zarr, \code{.h5mu},
-\code{.loom}, a 10x \code{.h5}, an \code{.rds} or \code{.rda} (every format of
+\code{.loom}, a 10x \code{.h5}, a Cell Ranger \code{outs/}, Xenium or
+MatrixMarket folder, an \code{.rds} or \code{.rda} (every format of
 the web app's registry, \code{system.file("input_formats.json", package =
 "cellucid")}). Cellucid's own files are not datasets: a
 \code{.cellucid-session} file (the history of one dataset; read it with
@@ -82,7 +86,10 @@ and \code{expression_source}, the matrix genes are read from: \code{"X"},
 \code{"raw"} or \code{"layer:<name>"}, as cellucid-python's
 \code{serve_anndata()} takes them), which the browser checks against the
 file. (An object's graph, its record and matrix are the ones passed or found:
-\code{connectivities}, \code{neighbors}, \code{gene_expression}.) Without
+\code{connectivities}, \code{neighbors}, \code{gene_expression}. The counts it
+keeps beside its \code{data} or \code{logcounts} are shown too, as
+\code{layers['counts']}, which the methods that need counts read; other layers
+are named in \code{layers}.) Without
 \code{dataset_id} and \code{dataset_name} (and no record of them in the object,
 \code{misc$cellucid} or \code{metadata(x)$cellucid}), the dataset is named after
 the expression passed as \code{data}, or the file. Of a file, only a Zarr
@@ -97,6 +104,9 @@ pane when there is one, else the browser; \code{"notebook"} the cell's output
 only; \code{"viewer"} the pane only; \code{"browser"} the default browser;
 \code{"none"} nowhere (the address is printed). See "In a Jupyter notebook"
 below.}
+\item{height}{The height in pixels of the viewer in a Jupyter notebook's
+output, as \code{show_anndata(height = )} takes it. A Viewer pane or a browser
+window has its own.}
 \item{port}{The port to serve on. The default 8765 is the one local address
 Google accepts for opening Google Drive files (community annotation's GitHub
 sign-in works only on www.cellucid.com); when it is taken, the next free
@@ -115,21 +125,25 @@ Workbench, a reverse proxy): bare names such as \code{"rstudio.example.org"},
 matched on any port.}
 \item{serve_web_ui}{\code{FALSE} serves the data and the channel only, for a
 viewer page served elsewhere.}
-\item{web_cache_dir}{The folder holding the web app's verified build;
+\item{web_cache_dir}{The folder the web app is kept in, a folder of its own;
 \code{tools::R_user_dir("cellucid", "cache")/web} when \code{NULL}.}
 \item{web_source_url}{The site the web app is downloaded from, at first use and
-whenever it publishes a new build. \code{NULL} serves the cached build as it
-is, with no network access. In a Jupyter notebook the browser loads the app
+whenever it publishes a new build. \code{NULL} serves what the folder keeps,
+with no network access. In a Jupyter notebook the browser loads the app
 from this site itself (it must then be an http(s) address).}
 \item{cache_bytes}{The memory the served store may keep of what it makes by
 a transform, in bytes (least recently used first out); \code{NULL} keeps a
-64th of the machine's memory (256 MiB on a 16 GB machine), the share the
-web app gives its decoded chunks and cellucid-python's served stores keep:
+64th of the memory this process may use (the machine's, or less where a
+cgroup limits it, such as a Slurm job's \option{--mem}; 256 MiB on a 16 GB
+machine), the share the web app gives its decoded chunks and cellucid-python's served stores keep:
 chunks of text and of a dense matrix. A chunk that is a slice of a vector
 (most of them) is made again each time, in one pass at memory speed, and
 never kept. An object's sparse expression matrix is laid out gene-major
 once, in the background, from the moment the viewer starts (X first, then
-any other matrix), on every core (two under \command{R CMD check}): each
+any other matrix), on every core the process may use (on Linux its
+affinity, such as a Slurm job's or a container's cores, never the whole
+machine's; at most a cgroup CPU quota, \code{getOption("mc.cores")} where it
+is set, and two under \command{R CMD check}): each
 thread lays out a share of its cells (a genes x cells matrix: its values of
 each gene counted, then placed, one binary search a cell plus a write a
 value) or of its genes (a cells x genes matrix: each gene's values sorted by
@@ -139,7 +153,7 @@ writes them to disk), never a copy in R's memory, as cellucid-python's
 served store lays its matrices out. Until a matrix is laid out, a gene the
 viewer reads is made from the layout's progress: the values already laid
 out are copied, and those of the cells not reached yet are found by one
-scan of the matrix's values in its own order, on every core while the
+scan of the matrix's values in its own order, on the same cores while the
 layout stands; when the layout would end sooner (a gene asked near its end,
 or a burst of genes), it is waited for. Then a
 gene, or a subsample's first values of one, is a copy of its bytes. A dense matrix is
@@ -147,8 +161,8 @@ read through its transpose, block by block, and never copied whole. A matrix
 held outside R's memory (BPCells, a DelayedArray backend) is read only by
 R's own thread, so it is laid out there, before the viewer opens, block by
 block into the same scratch files (8 bytes a stored value): one pass counts
-its values, then one pass places each quarter of the machine's memory of
-them; it is never held whole in R's memory, whatever its size. The
+its values, then each pass places as many as a quarter of the memory this
+process may use holds; it is never held whole in R's memory, whatever its size. The
 neighbor graph is not copied either: each chunk of it (\eqn{2^{18}}
 entries) is made from the graph as it is, both axes in priority order, when
 the viewer reads it, and not kept (at one million cells and 20 million
@@ -157,6 +171,9 @@ edges the served store holds no second graph).}
 reading the data writes (columns not stored, gene names made unique), each
 a message of class \code{cellucid_note} as \code{\link{cellucid_prepare}()}
 says it.}
+\item{wait}{\code{TRUE} answers the viewer until it is stopped (\code{Ctrl+C}, or
+\code{cellucid_stop()} in a handler), and only then returns: for a script or a
+batch job, which ends after its last line.}
 \item{viewer}{A viewer \code{cellucid_view()} or \code{cellucid_serve()}
 returned.}
 }
@@ -167,7 +184,7 @@ invisibly: pass it to \code{\link{cellucid_act}()} and the action functions
 \ldots), \code{\link{cellucid_on}()} and the other functions that talk to it.
 \code{cellucid_stop()} returns the viewer invisibly; \code{cellucid_stop_all()}
 the number of viewers stopped; \code{cellucid_viewers()} a list of the
-running viewers.
+running viewers, the first started first.
 }
 \description{
 \code{cellucid_view()} opens a Seurat, SingleCellExperiment or
@@ -206,8 +223,9 @@ subsample then reads the storage blocks that hold its cells. To send only
 its cells, read the file into R and view the object, write it once with
 \code{cellucid_prepare()}, or serve it from Python (\code{cellucid serve}),
 which serves \code{.h5ad}, \code{.h5mu}, Loom, Cell Ranger and AnnData and
-MuData Zarr files in priority order. An \code{.rds}, \code{.rda} or
-MatrixMarket folder is read whole once by the browser. A file served as it
+MuData Zarr files in priority order. An \code{.rds} or
+\code{.rda} file and a MatrixMarket folder are read whole once by the browser.
+A file served as it
 is is listed to the viewer with its size and a strong \code{ETag} -- its
 size, modification time, status-change time and identity (inode; on
 Windows NTFS's change time and file index), read from the file opened when
@@ -219,7 +237,9 @@ read into what was kept of the old one.
 
 The server runs in the background (\pkg{httpuv}): the R console stays usable
 while the viewer is open, and the viewer's requests are answered whenever R is
-idle. It answers only requests that name it (the \code{Host} check refuses
+idle. A script (\command{Rscript}, a batch job) ends after its last line and the
+server with it: \code{cellucid_serve(data, wait = TRUE)} answers until the
+script is stopped. The server answers only requests that name it (the \code{Host} check refuses
 DNS-rebinding pages with 421) -- unless it listens on a non-loopback IP address
 (\code{host = "0.0.0.0"}, say) with no \code{allowed_hosts}, an explicit request
 for network exposure whose names cannot be known -- and opens the viewer channel -- a WebSocket that
@@ -233,9 +253,17 @@ origins. The channel is pinged every
 20 seconds, so a proxy between the page and R (RStudio Server, Posit
 Workbench) does not close it for being idle, and a socket that does not say
 who it is within 60 seconds is closed. The web app itself is the
-published build of \url{https://www.cellucid.com}, downloaded once into
-\code{web_cache_dir} and checked file by file against its SHA-256 inventory
-before any byte is served; \code{\link{cellucid_clear_web_cache}()} removes it.
+published build of \url{https://www.cellucid.com}, kept in \code{web_cache_dir}:
+the first viewer downloads what the app needs (about 7 MB), a later one what a
+new build changed, and the rest when the page asks for it. A file is served
+only when its SHA-256 is the one the build's list of files declares. When the
+site cannot be reached, what is kept is served, and when the folder cannot be
+written to, the viewer works and the next one downloads the app again; a message
+says so. A line that stands still is waited for, and a message says that too; when
+it stays silent the call stops, and the next viewer goes on from what is here. In
+the minutes after a release in which the site still has the app of
+the release before, the call stops and says to try again.
+\code{\link{cellucid_clear_web_cache}()} removes the folder.
 With the app's own files the server sends the three cross-origin isolation
 headers (\code{Cross-Origin-Opener-Policy: same-origin},
 \code{Cross-Origin-Embedder-Policy: require-corp},
@@ -252,7 +280,8 @@ tells an open page to freeze (it keeps its last complete view, since R no
 longer serves it), closes the viewer's channel, waits for
 the page to answer the close (at most a second, so that the close reaches it)
 and frees its port, as cellucid-python's \code{stop()} does; \code{cellucid_stop_all()}
-stops every viewer of the session.
+stops every viewer of the session. A viewer whose server did not stop is an
+error once the others are stopped, and stays listed, so it can be stopped again.
 
 A Viewer pane that renders without WebGL stays blank: view it with
 \code{pane = "browser"}.
@@ -286,8 +315,9 @@ showed in the cell's earlier run is stopped (\code{cellucid_stop()}), its
 object's matrices, memoized arrays and chunk cache let go, unless another
 cell shows it too. The cell is known by the id the front end sends with each
 run (JupyterLab, Notebook 7, VS Code). Where no cell id is sent, and outside
-a notebook, \code{cellucid_view()} of a dataset stops the earlier viewer of
-the same dataset id, and says so.
+a notebook, \code{cellucid_view()} of a dataset stops the earlier viewer it
+showed of the same dataset id, and says so; give two objects you compare a
+\code{dataset_id} each. A viewer of \code{cellucid_serve()} stays.
 
 In Google Colab's R runtime (detected from its \code{COLAB_RELEASE_TAG}
 environment variable) the widget's display also names Colab's widget manager,
@@ -297,19 +327,19 @@ from jsDelivr.
 
 A notebook front end that does not show widgets shows the widget's text
 instead. A server is no way around it inside IRkernel, which never runs R's
-event loop between cells: \code{cellucid_serve()} in a notebook answers
-nothing until a cell runs. Serve from an R session outside the notebook (R in
+event loop between cells, so \code{cellucid_serve()} in a notebook is
+refused. Serve from an R session outside the notebook (R in
 a terminal, on the same machine) and open the viewer in a browser tab, or
 write the data with \code{cellucid_prepare()} and open it at
 \url{https://www.cellucid.com} or with the Python package's
 \code{show_anndata()}.
 }
-\section{Agent apps on this computer}{
+\section{AI apps on this computer}{
 Once the person has turned agent access on -- \code{\link{cellucid_mcp}()}
-or cellucid-python's \code{cellucid mcp}, registered with an agent app, makes
+or cellucid-python's \code{cellucid mcp}, registered with an AI app, makes
 the agents folder (\env{CELLUCID_AGENTS_DIR}, else the user's cache folder)
 when it starts -- a viewer with a server (\code{cellucid_view()} outside a
-notebook, \code{cellucid_serve()}) is published to agent apps on this
+notebook, \code{cellucid_serve()}) is published to AI apps on this
 computer while it runs. Until that folder exists, a viewer writes nothing
 there, or anywhere else outside R's temporary directory, for agents. Published,
 it has a record readable by this user only in the agents folder, naming an endpoint
@@ -321,9 +351,18 @@ settings. \code{cellucid_stop()} withdraws it (so does R's exit). A notebook
 widget's viewer has no server and is not published. The record names where the
 viewer is served, never its page address (which carries the viewer's
 token). See \code{\link{cellucid_mcp}()} for the folder's rules.
+
+Note on refusals: an argument, a file or a folder that cannot be used stops
+with an error of class \code{cellucid_argument_error}; a viewer that cannot be
+served or shown (its port is taken, its host is not this machine's), or that
+has stopped, with one of class \code{cellucid_viewer_error}; and a web app
+that can be neither downloaded nor read from the cache with one of class
+\code{cellucid_web_cache_error}. The \code{code} of each names the rule
+(\code{"argument-file-format"}, \code{"viewer-port-taken"},
+\code{"web-app-unavailable"}).
 }
 \seealso{
-\code{\link{cellucid_mcp}()} for agent apps on this computer;
+\code{\link{cellucid_mcp}()} for AI apps on this computer;
 \code{\link{cellucid_act}()} (and one function per action, such as
 \code{\link{cellucid_highlight_cells}()}) and \code{\link{cellucid_on}()} to
 talk to the viewer, \code{\link{cellucid_prepare}()} to write the same store

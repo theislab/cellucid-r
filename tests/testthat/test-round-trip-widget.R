@@ -29,7 +29,7 @@ round_trip_widget <- function(comms, env = parent.frame()) {
     web_cache_dir = NULL, web_source_url = NULL, cache_bytes = 268435456, quiet = TRUE, bind = FALSE
   )
   do.call(base::on.exit, list(bquote(cellucid_stop(.(viewer))), TRUE, FALSE), envir = env)
-  cellucid:::.widget_show(viewer, "https://www.cellucid.com", comms = comms$api)
+  cellucid:::.widget_show(viewer, "https://www.cellucid.com", height = 480L, comms = comms$api)
   viewer
 }
 
@@ -58,9 +58,9 @@ test_that("a lasso, then cellucid_pull() in the next cell: nothing waits", {
   viewer <- round_trip_widget(comms)
   cells <- data.frame(n = 1:6, row.names = paste0("cell-", 1:6))
   # Before the snapshot: what to do, at once.
-  expect_error(cellucid_pull(cells, viewer), "has not sent what it holds yet")
+  expect_round_trip_refusal(cellucid_pull(cells, viewer), "pull-not-sent-yet")
   comms$post(viewer$widget$model_id, list(t = "open", v = "out-1", s = 0L))
-  page_text(comms, viewer, list(type = "hello", viewerId = viewer$viewer_id, viewerToken = viewer$viewer_token))
+  page_text(comms, viewer, page_hello(viewer))
   # Between cells: the page opened its dataset and sends its snapshot.
   page_text(comms, viewer, list(type = "ready", n_cells = 6, n_obs = 6, dimensions = 2))
   page_binary(comms, viewer, widget_result("highlight", "highlight_1",
@@ -96,7 +96,7 @@ test_that("a lasso, then cellucid_pull() in the next cell: nothing waits", {
 
   # A session: asked in one cell, collected in a later one.
   request <- cellucid_request_session(viewer)
-  expect_error(cellucid_session_result(request), "Run cellucid_session_result\\(\\) again in a later cell")
+  expect_viewer_refusal(cellucid_session_result(request), "viewer-not-answered")
   asked <- Filter(function(m) grepl("requestSessionBundle", m$content$text %||% ""), comms$to("text"))
   id <- jsonlite::fromJSON(asked[[1L]]$content$text)$requestId
   fixture <- testthat::test_path("fixtures", "history_golden", "history_golden.cellucid-session")
@@ -106,5 +106,5 @@ test_that("a lasso, then cellucid_pull() in the next cell: nothing waits", {
   session <- cellucid_session_result(request)
   expect_s3_class(session, "cellucid_session")
   expect_identical(readBin(session$path, "raw", length(bundle) + 1L), bundle)
-  expect_error(cellucid_session_result(request), "collected or withdrawn already")
+  expect_viewer_refusal(cellucid_session_result(request), "viewer-request-collected")
 })

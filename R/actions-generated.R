@@ -3,28 +3,86 @@
 # catalog changes; tests/testthat/test-actions.R fails while this file is stale.
 
 # analysis.cancel: Stop an analysis
-cellucid_analysis_cancel <- function(viewer, analysis, in_ = "panel") {
+cellucid_analysis_cancel <- function(viewer, analysis, ..., in_ = "panel") {
+  .only_by_name("cellucid_analysis_cancel", ...)
   if (missing(analysis)) .missing_action_param("cellucid_analysis_cancel", "analysis")
   params <- list(analysis = analysis)
   if (!missing(in_)) params["in"] <- list(in_)
   .act(viewer, "analysis.cancel", params, "cellucid_analysis_cancel()")
 }
 
+# analysis.clones.get: Read clones options
+cellucid_analysis_clones_get <- function(viewer, ..., in_ = "panel") {
+  .only_by_name("cellucid_analysis_clones_get", ...)
+  params <- list()
+  if (!missing(in_)) params["in"] <- list(in_)
+  .act(viewer, "analysis.clones.get", params, "cellucid_analysis_clones_get()")
+}
+
+# analysis.clones.set: Set clones options
+cellucid_analysis_clones_set <- function(viewer, options, ..., in_ = "panel", show = FALSE) {
+  .only_by_name("cellucid_analysis_clones_set", ...)
+  if (missing(options)) .missing_action_param("cellucid_analysis_clones_set", "options")
+  params <- list(options = options)
+  if (!missing(in_)) params["in"] <- list(in_)
+  if (!missing(show)) params["show"] <- list(show)
+  .act(viewer, "analysis.clones.set", params, "cellucid_analysis_clones_set()")
+}
+
 # analysis.close: Close the open analysis
-cellucid_analysis_close <- function(viewer) {
+cellucid_analysis_close <- function(viewer, ...) {
+  .only_by_name("cellucid_analysis_close", ...)
   params <- list()
   .act(viewer, "analysis.close", params, "cellucid_analysis_close()")
 }
 
+# analysis.communication.get: Read communication options
+cellucid_analysis_communication_get <- function(viewer, ..., in_ = "panel") {
+  .only_by_name("cellucid_analysis_communication_get", ...)
+  params <- list()
+  if (!missing(in_)) params["in"] <- list(in_)
+  .act(viewer, "analysis.communication.get", params, "cellucid_analysis_communication_get()")
+}
+
+# analysis.communication.set: Set communication options
+cellucid_analysis_communication_set <- function(viewer, options, ..., in_ = "panel", show = FALSE) {
+  .only_by_name("cellucid_analysis_communication_set", ...)
+  if (missing(options)) .missing_action_param("cellucid_analysis_communication_set", "options")
+  params <- list(options = options)
+  if (!missing(in_)) params["in"] <- list(in_)
+  if (!missing(show)) params["show"] <- list(show)
+  .act(viewer, "analysis.communication.set", params, "cellucid_analysis_communication_set()")
+}
+
+# analysis.compare.get: Read compare results options
+cellucid_analysis_compare_get <- function(viewer, ..., in_ = "panel") {
+  .only_by_name("cellucid_analysis_compare_get", ...)
+  params <- list()
+  if (!missing(in_)) params["in"] <- list(in_)
+  .act(viewer, "analysis.compare.get", params, "cellucid_analysis_compare_get()")
+}
+
+# analysis.compare.set: Set compare results options
+cellucid_analysis_compare_set <- function(viewer, options, ..., in_ = "panel", show = FALSE) {
+  .only_by_name("cellucid_analysis_compare_set", ...)
+  if (missing(options)) .missing_action_param("cellucid_analysis_compare_set", "options")
+  params <- list(options = options)
+  if (!missing(in_)) params["in"] <- list(in_)
+  if (!missing(show)) params["show"] <- list(show)
+  .act(viewer, "analysis.compare.set", params, "cellucid_analysis_compare_set()")
+}
+
 # analysis.composition.get: Read composition options
-cellucid_analysis_composition_get <- function(viewer, in_ = "panel") {
+cellucid_analysis_composition_get <- function(viewer, ..., in_ = "panel") {
+  .only_by_name("cellucid_analysis_composition_get", ...)
   params <- list()
   if (!missing(in_)) params["in"] <- list(in_)
   .act(viewer, "analysis.composition.get", params, "cellucid_analysis_composition_get()")
 }
 
 # analysis.composition.set: Set composition options
-cellucid_analysis_composition_set <- function(viewer, options, in_ = "panel", show = FALSE) {
+cellucid_analysis_composition_set <- function(viewer, options, ..., in_ = "panel", show = FALSE) {
+  .only_by_name("cellucid_analysis_composition_set", ...)
   if (missing(options)) .missing_action_param("cellucid_analysis_composition_set", "options")
   params <- list(options = options)
   if (!missing(in_)) params["in"] <- list(in_)
@@ -33,14 +91,16 @@ cellucid_analysis_composition_set <- function(viewer, options, in_ = "panel", sh
 }
 
 # analysis.correlation.get: Read correlation options
-cellucid_analysis_correlation_get <- function(viewer, in_ = "panel") {
+cellucid_analysis_correlation_get <- function(viewer, ..., in_ = "panel") {
+  .only_by_name("cellucid_analysis_correlation_get", ...)
   params <- list()
   if (!missing(in_)) params["in"] <- list(in_)
   .act(viewer, "analysis.correlation.get", params, "cellucid_analysis_correlation_get()")
 }
 
 # analysis.correlation.set: Set correlation options
-cellucid_analysis_correlation_set <- function(viewer, options, in_ = "panel", show = FALSE) {
+cellucid_analysis_correlation_set <- function(viewer, options, ..., in_ = "panel", show = FALSE) {
+  .only_by_name("cellucid_analysis_correlation_set", ...)
   if (missing(options)) .missing_action_param("cellucid_analysis_correlation_set", "options")
   params <- list(options = options)
   if (!missing(in_)) params["in"] <- list(in_)
@@ -49,9 +109,11 @@ cellucid_analysis_correlation_set <- function(viewer, options, in_ = "panel", sh
 }
 
 # analysis.detailed.set: Choose what the detailed analysis plots
-cellucid_analysis_detailed_set <- function(viewer, in_ = "panel", plot, plot_options, variable) {
+cellucid_analysis_detailed_set <- function(viewer, ..., in_ = "panel", options, plot, plot_options, variable) {
+  .only_by_name("cellucid_analysis_detailed_set", ...)
   params <- list()
   if (!missing(in_)) params["in"] <- list(in_)
+  if (!missing(options)) params["options"] <- list(options)
   if (!missing(plot)) params["plot"] <- list(plot)
   if (!missing(plot_options)) params["plot_options"] <- list(plot_options)
   if (!missing(variable)) params["variable"] <- list(variable)
@@ -59,14 +121,16 @@ cellucid_analysis_detailed_set <- function(viewer, in_ = "panel", plot, plot_opt
 }
 
 # analysis.differential.get: Read differential expression options
-cellucid_analysis_differential_get <- function(viewer, in_ = "panel") {
+cellucid_analysis_differential_get <- function(viewer, ..., in_ = "panel") {
+  .only_by_name("cellucid_analysis_differential_get", ...)
   params <- list()
   if (!missing(in_)) params["in"] <- list(in_)
   .act(viewer, "analysis.differential.get", params, "cellucid_analysis_differential_get()")
 }
 
 # analysis.differential.set: Set differential expression options
-cellucid_analysis_differential_set <- function(viewer, options, in_ = "panel", show = FALSE) {
+cellucid_analysis_differential_set <- function(viewer, options, ..., in_ = "panel", show = FALSE) {
+  .only_by_name("cellucid_analysis_differential_set", ...)
   if (missing(options)) .missing_action_param("cellucid_analysis_differential_set", "options")
   params <- list(options = options)
   if (!missing(in_)) params["in"] <- list(in_)
@@ -75,14 +139,16 @@ cellucid_analysis_differential_set <- function(viewer, options, in_ = "panel", s
 }
 
 # analysis.dotplot.get: Read dot plot options
-cellucid_analysis_dotplot_get <- function(viewer, in_ = "panel") {
+cellucid_analysis_dotplot_get <- function(viewer, ..., in_ = "panel") {
+  .only_by_name("cellucid_analysis_dotplot_get", ...)
   params <- list()
   if (!missing(in_)) params["in"] <- list(in_)
   .act(viewer, "analysis.dotplot.get", params, "cellucid_analysis_dotplot_get()")
 }
 
 # analysis.dotplot.set: Set dot plot options
-cellucid_analysis_dotplot_set <- function(viewer, options, in_ = "panel", show = FALSE) {
+cellucid_analysis_dotplot_set <- function(viewer, options, ..., in_ = "panel", show = FALSE) {
+  .only_by_name("cellucid_analysis_dotplot_set", ...)
   if (missing(options)) .missing_action_param("cellucid_analysis_dotplot_set", "options")
   params <- list(options = options)
   if (!missing(in_)) params["in"] <- list(in_)
@@ -90,34 +156,77 @@ cellucid_analysis_dotplot_set <- function(viewer, options, in_ = "panel", show =
   .act(viewer, "analysis.dotplot.set", params, "cellucid_analysis_dotplot_set()")
 }
 
+# analysis.enrichment.get: Read enrichment options
+cellucid_analysis_enrichment_get <- function(viewer, ..., in_ = "panel") {
+  .only_by_name("cellucid_analysis_enrichment_get", ...)
+  params <- list()
+  if (!missing(in_)) params["in"] <- list(in_)
+  .act(viewer, "analysis.enrichment.get", params, "cellucid_analysis_enrichment_get()")
+}
+
+# analysis.enrichment.set: Set enrichment options
+cellucid_analysis_enrichment_set <- function(viewer, options, ..., in_ = "panel", show = FALSE) {
+  .only_by_name("cellucid_analysis_enrichment_set", ...)
+  if (missing(options)) .missing_action_param("cellucid_analysis_enrichment_set", "options")
+  params <- list(options = options)
+  if (!missing(in_)) params["in"] <- list(in_)
+  if (!missing(show)) params["show"] <- list(show)
+  .act(viewer, "analysis.enrichment.set", params, "cellucid_analysis_enrichment_set()")
+}
+
 # analysis.export: Export an analysis result
-cellucid_analysis_export <- function(viewer, all = FALSE, analysis, diagnostic, format = "csv", in_, pick, result) {
+cellucid_analysis_export <- function(viewer, ..., all = FALSE, analysis, diagnostic, dpi, format, height, in_, pick, result, width, save_to = NULL) {
+  .only_by_name("cellucid_analysis_export", ...)
   params <- list()
   if (!missing(all)) params["all"] <- list(all)
   if (!missing(analysis)) params["analysis"] <- list(analysis)
   if (!missing(diagnostic)) params["diagnostic"] <- list(diagnostic)
+  if (!missing(dpi)) params["dpi"] <- list(dpi)
   if (!missing(format)) params["format"] <- list(format)
+  if (!missing(height)) params["height"] <- list(height)
   if (!missing(in_)) params["in"] <- list(in_)
   if (!missing(pick)) params["pick"] <- list(pick)
   if (!missing(result)) params["result"] <- list(result)
-  .act(viewer, "analysis.export", params, "cellucid_analysis_export()")
+  if (!missing(width)) params["width"] <- list(width)
+  .act(viewer, "analysis.export", params, "cellucid_analysis_export()", save_to)
+}
+
+# analysis.genome-heatmap.get: Read genome heatmap options
+cellucid_analysis_genome_heatmap_get <- function(viewer, ..., in_ = "panel") {
+  .only_by_name("cellucid_analysis_genome_heatmap_get", ...)
+  params <- list()
+  if (!missing(in_)) params["in"] <- list(in_)
+  .act(viewer, "analysis.genome-heatmap.get", params, "cellucid_analysis_genome_heatmap_get()")
+}
+
+# analysis.genome-heatmap.set: Set genome heatmap options
+cellucid_analysis_genome_heatmap_set <- function(viewer, options, ..., in_ = "panel", show = FALSE) {
+  .only_by_name("cellucid_analysis_genome_heatmap_set", ...)
+  if (missing(options)) .missing_action_param("cellucid_analysis_genome_heatmap_set", "options")
+  params <- list(options = options)
+  if (!missing(in_)) params["in"] <- list(in_)
+  if (!missing(show)) params["show"] <- list(show)
+  .act(viewer, "analysis.genome-heatmap.set", params, "cellucid_analysis_genome_heatmap_set()")
 }
 
 # analysis.list: List the analyses
-cellucid_analysis_list <- function(viewer) {
+cellucid_analysis_list <- function(viewer, ...) {
+  .only_by_name("cellucid_analysis_list", ...)
   params <- list()
   .act(viewer, "analysis.list", params, "cellucid_analysis_list()")
 }
 
 # analysis.markers.get: Read marker genes options
-cellucid_analysis_markers_get <- function(viewer, in_ = "panel") {
+cellucid_analysis_markers_get <- function(viewer, ..., in_ = "panel") {
+  .only_by_name("cellucid_analysis_markers_get", ...)
   params <- list()
   if (!missing(in_)) params["in"] <- list(in_)
   .act(viewer, "analysis.markers.get", params, "cellucid_analysis_markers_get()")
 }
 
 # analysis.markers.set: Set marker genes options
-cellucid_analysis_markers_set <- function(viewer, options, in_ = "panel", show = FALSE) {
+cellucid_analysis_markers_set <- function(viewer, options, ..., in_ = "panel", show = FALSE) {
+  .only_by_name("cellucid_analysis_markers_set", ...)
   if (missing(options)) .missing_action_param("cellucid_analysis_markers_set", "options")
   params <- list(options = options)
   if (!missing(in_)) params["in"] <- list(in_)
@@ -126,7 +235,8 @@ cellucid_analysis_markers_set <- function(viewer, options, in_ = "panel", show =
 }
 
 # analysis.open: Open an analysis
-cellucid_analysis_open <- function(viewer, analysis, window = FALSE) {
+cellucid_analysis_open <- function(viewer, analysis, ..., window = FALSE) {
+  .only_by_name("cellucid_analysis_open", ...)
   if (missing(analysis)) .missing_action_param("cellucid_analysis_open", "analysis")
   params <- list(analysis = analysis)
   if (!missing(window)) params["window"] <- list(window)
@@ -134,7 +244,8 @@ cellucid_analysis_open <- function(viewer, analysis, window = FALSE) {
 }
 
 # analysis.pages.set: Choose the pages of an analysis
-cellucid_analysis_pages_set <- function(viewer, analysis, pages, in_ = "panel") {
+cellucid_analysis_pages_set <- function(viewer, analysis, pages, ..., in_ = "panel") {
+  .only_by_name("cellucid_analysis_pages_set", ...)
   if (missing(analysis)) .missing_action_param("cellucid_analysis_pages_set", "analysis")
   if (missing(pages)) .missing_action_param("cellucid_analysis_pages_set", "pages")
   params <- list(analysis = analysis, pages = pages)
@@ -143,7 +254,8 @@ cellucid_analysis_pages_set <- function(viewer, analysis, pages, in_ = "panel") 
 }
 
 # analysis.picture: Take a picture of a plot
-cellucid_analysis_picture <- function(viewer, analysis, diagnostic, height = 600, in_, pick, result, width = 800) {
+cellucid_analysis_picture <- function(viewer, ..., analysis, diagnostic, height = 600, in_, pick, result, width = 800, save_to = NULL) {
+  .only_by_name("cellucid_analysis_picture", ...)
   params <- list()
   if (!missing(analysis)) params["analysis"] <- list(analysis)
   if (!missing(diagnostic)) params["diagnostic"] <- list(diagnostic)
@@ -152,11 +264,12 @@ cellucid_analysis_picture <- function(viewer, analysis, diagnostic, height = 600
   if (!missing(pick)) params["pick"] <- list(pick)
   if (!missing(result)) params["result"] <- list(result)
   if (!missing(width)) params["width"] <- list(width)
-  .act(viewer, "analysis.picture", params, "cellucid_analysis_picture()")
+  .act(viewer, "analysis.picture", params, "cellucid_analysis_picture()", save_to)
 }
 
 # analysis.quick.set: Choose the fields of the quick analysis
-cellucid_analysis_quick_set <- function(viewer, categorical, continuous, in_ = "panel") {
+cellucid_analysis_quick_set <- function(viewer, ..., categorical, continuous, in_ = "panel") {
+  .only_by_name("cellucid_analysis_quick_set", ...)
   params <- list()
   if (!missing(categorical)) params["categorical"] <- list(categorical)
   if (!missing(continuous)) params["continuous"] <- list(continuous)
@@ -164,32 +277,65 @@ cellucid_analysis_quick_set <- function(viewer, categorical, continuous, in_ = "
   .act(viewer, "analysis.quick.set", params, "cellucid_analysis_quick_set()")
 }
 
-# analysis.result: Read an analysis result
-cellucid_analysis_result <- function(viewer, analysis, in_ = "panel", top = 20) {
-  if (missing(analysis)) .missing_action_param("cellucid_analysis_result", "analysis")
+# analysis.redraw: Draw an analysis again
+cellucid_analysis_redraw <- function(viewer, analysis, ..., in_ = "panel") {
+  .only_by_name("cellucid_analysis_redraw", ...)
+  if (missing(analysis)) .missing_action_param("cellucid_analysis_redraw", "analysis")
   params <- list(analysis = analysis)
   if (!missing(in_)) params["in"] <- list(in_)
+  .act(viewer, "analysis.redraw", params, "cellucid_analysis_redraw()")
+}
+
+# analysis.result: Read an analysis result
+cellucid_analysis_result <- function(viewer, analysis, ..., genes, in_ = "panel", sets, top) {
+  .only_by_name("cellucid_analysis_result", ...)
+  if (missing(analysis)) .missing_action_param("cellucid_analysis_result", "analysis")
+  params <- list(analysis = analysis)
+  if (!missing(genes)) params["genes"] <- list(genes)
+  if (!missing(in_)) params["in"] <- list(in_)
+  if (!missing(sets)) params["sets"] <- list(sets)
   if (!missing(top)) params["top"] <- list(top)
   .act(viewer, "analysis.result", params, "cellucid_analysis_result()")
 }
 
 # analysis.run: Run an analysis
-cellucid_analysis_run <- function(viewer, analysis, in_ = "panel") {
+cellucid_analysis_run <- function(viewer, analysis, ..., in_ = "panel") {
+  .only_by_name("cellucid_analysis_run", ...)
   if (missing(analysis)) .missing_action_param("cellucid_analysis_run", "analysis")
   params <- list(analysis = analysis)
   if (!missing(in_)) params["in"] <- list(in_)
   .act(viewer, "analysis.run", params, "cellucid_analysis_run()")
 }
 
+# analysis.samples.get: Read samples options
+cellucid_analysis_samples_get <- function(viewer, ..., in_ = "panel") {
+  .only_by_name("cellucid_analysis_samples_get", ...)
+  params <- list()
+  if (!missing(in_)) params["in"] <- list(in_)
+  .act(viewer, "analysis.samples.get", params, "cellucid_analysis_samples_get()")
+}
+
+# analysis.samples.set: Set samples options
+cellucid_analysis_samples_set <- function(viewer, options, ..., in_ = "panel", show = FALSE) {
+  .only_by_name("cellucid_analysis_samples_set", ...)
+  if (missing(options)) .missing_action_param("cellucid_analysis_samples_set", "options")
+  params <- list(options = options)
+  if (!missing(in_)) params["in"] <- list(in_)
+  if (!missing(show)) params["show"] <- list(show)
+  .act(viewer, "analysis.samples.set", params, "cellucid_analysis_samples_set()")
+}
+
 # analysis.signature.get: Read gene signature options
-cellucid_analysis_signature_get <- function(viewer, in_ = "panel") {
+cellucid_analysis_signature_get <- function(viewer, ..., in_ = "panel") {
+  .only_by_name("cellucid_analysis_signature_get", ...)
   params <- list()
   if (!missing(in_)) params["in"] <- list(in_)
   .act(viewer, "analysis.signature.get", params, "cellucid_analysis_signature_get()")
 }
 
 # analysis.signature.set: Set gene signature options
-cellucid_analysis_signature_set <- function(viewer, options, in_ = "panel", show = FALSE) {
+cellucid_analysis_signature_set <- function(viewer, options, ..., in_ = "panel", show = FALSE) {
+  .only_by_name("cellucid_analysis_signature_set", ...)
   if (missing(options)) .missing_action_param("cellucid_analysis_signature_set", "options")
   params <- list(options = options)
   if (!missing(in_)) params["in"] <- list(in_)
@@ -198,7 +344,8 @@ cellucid_analysis_signature_set <- function(viewer, options, in_ = "panel", show
 }
 
 # analysis.size.set: Size an analysis's expanded view
-cellucid_analysis_size_set <- function(viewer, analysis, expanded) {
+cellucid_analysis_size_set <- function(viewer, analysis, expanded, ...) {
+  .only_by_name("cellucid_analysis_size_set", ...)
   if (missing(analysis)) .missing_action_param("cellucid_analysis_size_set", "analysis")
   if (missing(expanded)) .missing_action_param("cellucid_analysis_size_set", "expanded")
   params <- list(analysis = analysis, expanded = expanded)
@@ -206,7 +353,8 @@ cellucid_analysis_size_set <- function(viewer, analysis, expanded) {
 }
 
 # analysis.view.set: Change how an analysis is shown
-cellucid_analysis_view_set <- function(viewer, analysis, view, in_ = "panel") {
+cellucid_analysis_view_set <- function(viewer, analysis, view, ..., in_ = "panel") {
+  .only_by_name("cellucid_analysis_view_set", ...)
   if (missing(analysis)) .missing_action_param("cellucid_analysis_view_set", "analysis")
   if (missing(view)) .missing_action_param("cellucid_analysis_view_set", "view")
   params <- list(analysis = analysis, view = view)
@@ -215,14 +363,16 @@ cellucid_analysis_view_set <- function(viewer, analysis, view, in_ = "panel") {
 }
 
 # analysis.window.close: Close an analysis window
-cellucid_analysis_window_close <- function(viewer, window) {
+cellucid_analysis_window_close <- function(viewer, window, ...) {
+  .only_by_name("cellucid_analysis_window_close", ...)
   if (missing(window)) .missing_action_param("cellucid_analysis_window_close", "window")
   params <- list(window = window)
   .act(viewer, "analysis.window.close", params, "cellucid_analysis_window_close()")
 }
 
 # analysis.window.collapse: Collapse or expand an analysis window
-cellucid_analysis_window_collapse <- function(viewer, window, collapsed) {
+cellucid_analysis_window_collapse <- function(viewer, window, collapsed, ...) {
+  .only_by_name("cellucid_analysis_window_collapse", ...)
   if (missing(window)) .missing_action_param("cellucid_analysis_window_collapse", "window")
   if (missing(collapsed)) .missing_action_param("cellucid_analysis_window_collapse", "collapsed")
   params <- list(window = window, collapsed = collapsed)
@@ -230,14 +380,16 @@ cellucid_analysis_window_collapse <- function(viewer, window, collapsed) {
 }
 
 # analysis.window.copy: Copy an analysis window
-cellucid_analysis_window_copy <- function(viewer, window) {
+cellucid_analysis_window_copy <- function(viewer, window, ...) {
+  .only_by_name("cellucid_analysis_window_copy", ...)
   if (missing(window)) .missing_action_param("cellucid_analysis_window_copy", "window")
   params <- list(window = window)
   .act(viewer, "analysis.window.copy", params, "cellucid_analysis_window_copy()")
 }
 
 # analysis.window.place: Move or resize an analysis window
-cellucid_analysis_window_place <- function(viewer, window, left, top, width, height) {
+cellucid_analysis_window_place <- function(viewer, window, left, top, width, height, ...) {
+  .only_by_name("cellucid_analysis_window_place", ...)
   if (missing(window)) .missing_action_param("cellucid_analysis_window_place", "window")
   if (missing(left)) .missing_action_param("cellucid_analysis_window_place", "left")
   if (missing(top)) .missing_action_param("cellucid_analysis_window_place", "top")
@@ -248,7 +400,8 @@ cellucid_analysis_window_place <- function(viewer, window, left, top, width, hei
 }
 
 # annotation.publish: Vote and suggest labels
-cellucid_annotation_publish <- function(viewer, suggestions, votes) {
+cellucid_annotation_publish <- function(viewer, ..., suggestions, votes) {
+  .only_by_name("cellucid_annotation_publish", ...)
   params <- list()
   if (!missing(suggestions)) params["suggestions"] <- list(suggestions)
   if (!missing(votes)) params["votes"] <- list(votes)
@@ -256,7 +409,8 @@ cellucid_annotation_publish <- function(viewer, suggestions, votes) {
 }
 
 # annotation.suggestions: Read the community annotation
-cellucid_annotation_suggestions <- function(viewer, field, category, cursor, pull) {
+cellucid_annotation_suggestions <- function(viewer, field, ..., category, cursor, pull) {
+  .only_by_name("cellucid_annotation_suggestions", ...)
   if (missing(field)) .missing_action_param("cellucid_annotation_suggestions", "field")
   params <- list(field = field)
   if (!missing(category)) params["category"] <- list(category)
@@ -266,13 +420,15 @@ cellucid_annotation_suggestions <- function(viewer, field, category, cursor, pul
 }
 
 # camera-path.clear: Clear the camera path
-cellucid_camera_path_clear <- function(viewer) {
+cellucid_camera_path_clear <- function(viewer, ...) {
+  .only_by_name("cellucid_camera_path_clear", ...)
   params <- list()
   .act(viewer, "camera-path.clear", params, "cellucid_camera_path_clear()")
 }
 
 # camera-path.duration.set: Set a camera path transition time
-cellucid_camera_path_duration_set <- function(viewer, seconds, keyframe) {
+cellucid_camera_path_duration_set <- function(viewer, seconds, ..., keyframe) {
+  .only_by_name("cellucid_camera_path_duration_set", ...)
   if (missing(seconds)) .missing_action_param("cellucid_camera_path_duration_set", "seconds")
   params <- list(seconds = seconds)
   if (!missing(keyframe)) params["keyframe"] <- list(keyframe)
@@ -280,13 +436,15 @@ cellucid_camera_path_duration_set <- function(viewer, seconds, keyframe) {
 }
 
 # camera-path.get: Read the camera path
-cellucid_camera_path_get <- function(viewer) {
+cellucid_camera_path_get <- function(viewer, ...) {
+  .only_by_name("cellucid_camera_path_get", ...)
   params <- list()
   .act(viewer, "camera-path.get", params, "cellucid_camera_path_get()")
 }
 
 # camera-path.hold.set: Set a camera path hold
-cellucid_camera_path_hold_set <- function(viewer, seconds, keyframe) {
+cellucid_camera_path_hold_set <- function(viewer, seconds, ..., keyframe) {
+  .only_by_name("cellucid_camera_path_hold_set", ...)
   if (missing(seconds)) .missing_action_param("cellucid_camera_path_hold_set", "seconds")
   params <- list(seconds = seconds)
   if (!missing(keyframe)) params["keyframe"] <- list(keyframe)
@@ -294,7 +452,8 @@ cellucid_camera_path_hold_set <- function(viewer, seconds, keyframe) {
 }
 
 # camera-path.keyframe.add: Add a camera path keyframe
-cellucid_camera_path_keyframe_add <- function(viewer, camera, embedding, hold, label) {
+cellucid_camera_path_keyframe_add <- function(viewer, ..., camera, embedding, hold, label) {
+  .only_by_name("cellucid_camera_path_keyframe_add", ...)
   params <- list()
   if (!missing(camera)) params["camera"] <- list(camera)
   if (!missing(embedding)) params["embedding"] <- list(embedding)
@@ -304,7 +463,8 @@ cellucid_camera_path_keyframe_add <- function(viewer, camera, embedding, hold, l
 }
 
 # camera-path.keyframe.move: Move a camera path keyframe
-cellucid_camera_path_keyframe_move <- function(viewer, keyframe, direction) {
+cellucid_camera_path_keyframe_move <- function(viewer, keyframe, direction, ...) {
+  .only_by_name("cellucid_camera_path_keyframe_move", ...)
   if (missing(keyframe)) .missing_action_param("cellucid_camera_path_keyframe_move", "keyframe")
   if (missing(direction)) .missing_action_param("cellucid_camera_path_keyframe_move", "direction")
   params <- list(keyframe = keyframe, direction = direction)
@@ -312,14 +472,16 @@ cellucid_camera_path_keyframe_move <- function(viewer, keyframe, direction) {
 }
 
 # camera-path.keyframe.remove: Delete a camera path keyframe
-cellucid_camera_path_keyframe_remove <- function(viewer, keyframe) {
+cellucid_camera_path_keyframe_remove <- function(viewer, keyframe, ...) {
+  .only_by_name("cellucid_camera_path_keyframe_remove", ...)
   if (missing(keyframe)) .missing_action_param("cellucid_camera_path_keyframe_remove", "keyframe")
   params <- list(keyframe = keyframe)
   .act(viewer, "camera-path.keyframe.remove", params, "cellucid_camera_path_keyframe_remove()")
 }
 
 # camera-path.keyframe.rename: Rename a camera path keyframe
-cellucid_camera_path_keyframe_rename <- function(viewer, keyframe, label) {
+cellucid_camera_path_keyframe_rename <- function(viewer, keyframe, label, ...) {
+  .only_by_name("cellucid_camera_path_keyframe_rename", ...)
   if (missing(keyframe)) .missing_action_param("cellucid_camera_path_keyframe_rename", "keyframe")
   if (missing(label)) .missing_action_param("cellucid_camera_path_keyframe_rename", "label")
   params <- list(keyframe = keyframe, label = label)
@@ -327,20 +489,23 @@ cellucid_camera_path_keyframe_rename <- function(viewer, keyframe, label) {
 }
 
 # camera-path.loop-back.set: End the camera path at its start
-cellucid_camera_path_loop_back_set <- function(viewer, enabled) {
+cellucid_camera_path_loop_back_set <- function(viewer, enabled, ...) {
+  .only_by_name("cellucid_camera_path_loop_back_set", ...)
   if (missing(enabled)) .missing_action_param("cellucid_camera_path_loop_back_set", "enabled")
   params <- list(enabled = enabled)
   .act(viewer, "camera-path.loop-back.set", params, "cellucid_camera_path_loop_back_set()")
 }
 
 # camera-path.play: Play the camera path
-cellucid_camera_path_play <- function(viewer) {
+cellucid_camera_path_play <- function(viewer, ...) {
+  .only_by_name("cellucid_camera_path_play", ...)
   params <- list()
   .act(viewer, "camera-path.play", params, "cellucid_camera_path_play()")
 }
 
 # camera-path.playback.set: Set camera path playback
-cellucid_camera_path_playback_set <- function(viewer, autoplay, captions, easing, loop, position_interpolation, rotation_interpolation, speed) {
+cellucid_camera_path_playback_set <- function(viewer, ..., autoplay, captions, easing, loop, position_interpolation, rotation_interpolation, speed) {
+  .only_by_name("cellucid_camera_path_playback_set", ...)
   params <- list()
   if (!missing(autoplay)) params["autoplay"] <- list(autoplay)
   if (!missing(captions)) params["captions"] <- list(captions)
@@ -353,13 +518,15 @@ cellucid_camera_path_playback_set <- function(viewer, autoplay, captions, easing
 }
 
 # camera-path.stop: Stop the camera path
-cellucid_camera_path_stop <- function(viewer) {
+cellucid_camera_path_stop <- function(viewer, ...) {
+  .only_by_name("cellucid_camera_path_stop", ...)
   params <- list()
   .act(viewer, "camera-path.stop", params, "cellucid_camera_path_stop()")
 }
 
 # camera.framing: Frame cells with the camera
-cellucid_camera_framing <- function(viewer, azimuth, categories, elevation, field, fill = 0.8, view) {
+cellucid_camera_framing <- function(viewer, ..., azimuth, categories, elevation, field, fill = 0.8, view) {
+  .only_by_name("cellucid_camera_framing", ...)
   params <- list()
   if (!missing(azimuth)) params["azimuth"] <- list(azimuth)
   if (!missing(categories)) params["categories"] <- list(categories)
@@ -371,7 +538,8 @@ cellucid_camera_framing <- function(viewer, azimuth, categories, elevation, fiel
 }
 
 # camera.navigation.set: Set the navigation mode
-cellucid_camera_navigation_set <- function(viewer, view, mode) {
+cellucid_camera_navigation_set <- function(viewer, view, mode, ...) {
+  .only_by_name("cellucid_camera_navigation_set", ...)
   if (missing(view)) .missing_action_param("cellucid_camera_navigation_set", "view")
   if (missing(mode)) .missing_action_param("cellucid_camera_navigation_set", "mode")
   params <- list(view = view, mode = mode)
@@ -379,14 +547,16 @@ cellucid_camera_navigation_set <- function(viewer, view, mode) {
 }
 
 # camera.reset: Reset the camera
-cellucid_camera_reset <- function(viewer, view) {
+cellucid_camera_reset <- function(viewer, view, ...) {
+  .only_by_name("cellucid_camera_reset", ...)
   if (missing(view)) .missing_action_param("cellucid_camera_reset", "view")
   params <- list(view = view)
   .act(viewer, "camera.reset", params, "cellucid_camera_reset()")
 }
 
 # camera.set: Place the camera
-cellucid_camera_set <- function(viewer, view, camera) {
+cellucid_camera_set <- function(viewer, view, camera, ...) {
+  .only_by_name("cellucid_camera_set", ...)
   if (missing(view)) .missing_action_param("cellucid_camera_set", "view")
   if (missing(camera)) .missing_action_param("cellucid_camera_set", "camera")
   params <- list(view = view, camera = camera)
@@ -394,7 +564,8 @@ cellucid_camera_set <- function(viewer, view, camera) {
 }
 
 # category.delete: Delete a category
-cellucid_category_delete <- function(viewer, field, category, unassigned_label = "Unassigned") {
+cellucid_category_delete <- function(viewer, field, category, ..., unassigned_label = "Unassigned") {
+  .only_by_name("cellucid_category_delete", ...)
   if (missing(field)) .missing_action_param("cellucid_category_delete", "field")
   if (missing(category)) .missing_action_param("cellucid_category_delete", "category")
   params <- list(field = field, category = category)
@@ -403,7 +574,8 @@ cellucid_category_delete <- function(viewer, field, category, unassigned_label =
 }
 
 # category.merge: Merge two categories
-cellucid_category_merge <- function(viewer, field, category, into, label) {
+cellucid_category_merge <- function(viewer, field, category, into, ..., label) {
+  .only_by_name("cellucid_category_merge", ...)
   if (missing(field)) .missing_action_param("cellucid_category_merge", "field")
   if (missing(category)) .missing_action_param("cellucid_category_merge", "category")
   if (missing(into)) .missing_action_param("cellucid_category_merge", "into")
@@ -412,8 +584,18 @@ cellucid_category_merge <- function(viewer, field, category, into, label) {
   .act(viewer, "category.merge", params, "cellucid_category_merge()")
 }
 
+# category.order: Order the categories
+cellucid_category_order <- function(viewer, field, order, ...) {
+  .only_by_name("cellucid_category_order", ...)
+  if (missing(field)) .missing_action_param("cellucid_category_order", "field")
+  if (missing(order)) .missing_action_param("cellucid_category_order", "order")
+  params <- list(field = field, order = order)
+  .act(viewer, "category.order", params, "cellucid_category_order()")
+}
+
 # category.rename: Rename a category
-cellucid_category_rename <- function(viewer, field, category, name) {
+cellucid_category_rename <- function(viewer, field, category, name, ...) {
+  .only_by_name("cellucid_category_rename", ...)
   if (missing(field)) .missing_action_param("cellucid_category_rename", "field")
   if (missing(category)) .missing_action_param("cellucid_category_rename", "category")
   if (missing(name)) .missing_action_param("cellucid_category_rename", "name")
@@ -422,15 +604,17 @@ cellucid_category_rename <- function(viewer, field, category, name) {
 }
 
 # cells.export: Export the highlighted cells
-cellucid_cells_export <- function(viewer, format = "csv", page) {
+cellucid_cells_export <- function(viewer, ..., format, page, save_to = NULL) {
+  .only_by_name("cellucid_cells_export", ...)
   params <- list()
   if (!missing(format)) params["format"] <- list(format)
   if (!missing(page)) params["page"] <- list(page)
-  .act(viewer, "cells.export", params, "cellucid_cells_export()")
+  .act(viewer, "cells.export", params, "cellucid_cells_export()", save_to)
 }
 
 # cells.open: Open a share of the cells
-cellucid_cells_open <- function(viewer, mode, allocation = "proportional", count, embedding, field, fraction, method = NULL, seed = NULL) {
+cellucid_cells_open <- function(viewer, mode, ..., allocation = "proportional", count, embedding, field, fraction, method = NULL, seed = NULL) {
+  .only_by_name("cellucid_cells_open", ...)
   if (missing(mode)) .missing_action_param("cellucid_cells_open", "mode")
   params <- list(mode = mode)
   if (!missing(allocation)) params["allocation"] <- list(allocation)
@@ -444,14 +628,16 @@ cellucid_cells_open <- function(viewer, mode, allocation = "proportional", count
 }
 
 # cells.read-genes: Read genes for more cells
-cellucid_cells_read_genes <- function(viewer, cells) {
+cellucid_cells_read_genes <- function(viewer, cells, ...) {
+  .only_by_name("cellucid_cells_read_genes", ...)
   if (missing(cells)) .missing_action_param("cellucid_cells_read_genes", "cells")
   params <- list(cells = cells)
   .act(viewer, "cells.read-genes", params, "cellucid_cells_read_genes()")
 }
 
 # cells.values: Read values of cells
-cellucid_cells_values <- function(viewer, cells, fields) {
+cellucid_cells_values <- function(viewer, cells, fields, ...) {
+  .only_by_name("cellucid_cells_values", ...)
   if (missing(cells)) .missing_action_param("cellucid_cells_values", "cells")
   if (missing(fields)) .missing_action_param("cellucid_cells_values", "fields")
   params <- list(cells = cells, fields = fields)
@@ -459,7 +645,8 @@ cellucid_cells_values <- function(viewer, cells, fields) {
 }
 
 # cells.visibility.set: Hide or show cells
-cellucid_cells_visibility_set <- function(viewer, cells, visible) {
+cellucid_cells_visibility_set <- function(viewer, cells, visible, ...) {
+  .only_by_name("cellucid_cells_visibility_set", ...)
   if (missing(cells)) .missing_action_param("cellucid_cells_visibility_set", "cells")
   if (missing(visible)) .missing_action_param("cellucid_cells_visibility_set", "visible")
   params <- list(cells = cells, visible = visible)
@@ -467,14 +654,17 @@ cellucid_cells_visibility_set <- function(viewer, cells, visible) {
 }
 
 # color.by: Color the cells by a field or gene
-cellucid_color_by <- function(viewer, field) {
+cellucid_color_by <- function(viewer, field, ..., view) {
+  .only_by_name("cellucid_color_by", ...)
   if (missing(field)) .missing_action_param("cellucid_color_by", "field")
   params <- list(field = field)
+  if (!missing(view)) params["view"] <- list(view)
   .act(viewer, "color.by", params, "cellucid_color_by()")
 }
 
 # color.category: Color one category
-cellucid_color_category <- function(viewer, field, category, color) {
+cellucid_color_category <- function(viewer, field, category, color, ...) {
+  .only_by_name("cellucid_color_category", ...)
   if (missing(field)) .missing_action_param("cellucid_color_category", "field")
   if (missing(category)) .missing_action_param("cellucid_color_category", "category")
   if (missing(color)) .missing_action_param("cellucid_color_category", "color")
@@ -482,8 +672,27 @@ cellucid_color_category <- function(viewer, field, category, color) {
   .act(viewer, "color.category", params, "cellucid_color_category()")
 }
 
+# color.category.palette: Choose a category palette
+cellucid_color_category_palette <- function(viewer, field, palette, ...) {
+  .only_by_name("cellucid_color_category_palette", ...)
+  if (missing(field)) .missing_action_param("cellucid_color_category_palette", "field")
+  if (missing(palette)) .missing_action_param("cellucid_color_category_palette", "palette")
+  params <- list(field = field, palette = palette)
+  .act(viewer, "color.category.palette", params, "cellucid_color_category_palette()")
+}
+
+# color.category.small-on-top: Small groups on top
+cellucid_color_category_small_on_top <- function(viewer, field, enabled, ...) {
+  .only_by_name("cellucid_color_category_small_on_top", ...)
+  if (missing(field)) .missing_action_param("cellucid_color_category_small_on_top", "field")
+  if (missing(enabled)) .missing_action_param("cellucid_color_category_small_on_top", "enabled")
+  params <- list(field = field, enabled = enabled)
+  .act(viewer, "color.category.small-on-top", params, "cellucid_color_category_small_on_top()")
+}
+
 # color.continuous.colormap: Choose a color map
-cellucid_color_continuous_colormap <- function(viewer, field, colormap) {
+cellucid_color_continuous_colormap <- function(viewer, field, colormap, ...) {
+  .only_by_name("cellucid_color_continuous_colormap", ...)
   if (missing(field)) .missing_action_param("cellucid_color_continuous_colormap", "field")
   if (missing(colormap)) .missing_action_param("cellucid_color_continuous_colormap", "colormap")
   params <- list(field = field, colormap = colormap)
@@ -491,7 +700,8 @@ cellucid_color_continuous_colormap <- function(viewer, field, colormap) {
 }
 
 # color.continuous.log: Log color scale
-cellucid_color_continuous_log <- function(viewer, field, enabled) {
+cellucid_color_continuous_log <- function(viewer, field, enabled, ...) {
+  .only_by_name("cellucid_color_continuous_log", ...)
   if (missing(field)) .missing_action_param("cellucid_color_continuous_log", "field")
   if (missing(enabled)) .missing_action_param("cellucid_color_continuous_log", "enabled")
   params <- list(field = field, enabled = enabled)
@@ -499,7 +709,8 @@ cellucid_color_continuous_log <- function(viewer, field, enabled) {
 }
 
 # color.continuous.range: Set the color range
-cellucid_color_continuous_range <- function(viewer, field, min, max) {
+cellucid_color_continuous_range <- function(viewer, field, min, max, ...) {
+  .only_by_name("cellucid_color_continuous_range", ...)
   if (missing(field)) .missing_action_param("cellucid_color_continuous_range", "field")
   if (missing(min)) .missing_action_param("cellucid_color_continuous_range", "min")
   if (missing(max)) .missing_action_param("cellucid_color_continuous_range", "max")
@@ -508,7 +719,8 @@ cellucid_color_continuous_range <- function(viewer, field, min, max) {
 }
 
 # color.continuous.rescale: Rescale colors to the visible range
-cellucid_color_continuous_rescale <- function(viewer, field, enabled) {
+cellucid_color_continuous_rescale <- function(viewer, field, enabled, ...) {
+  .only_by_name("cellucid_color_continuous_rescale", ...)
   if (missing(field)) .missing_action_param("cellucid_color_continuous_rescale", "field")
   if (missing(enabled)) .missing_action_param("cellucid_color_continuous_rescale", "enabled")
   params <- list(field = field, enabled = enabled)
@@ -516,18 +728,37 @@ cellucid_color_continuous_rescale <- function(viewer, field, enabled) {
 }
 
 # color.continuous.zero-gray: Gray for zero
-cellucid_color_continuous_zero_gray <- function(viewer, field, enabled) {
+cellucid_color_continuous_zero_gray <- function(viewer, field, enabled, ...) {
+  .only_by_name("cellucid_color_continuous_zero_gray", ...)
   if (missing(field)) .missing_action_param("cellucid_color_continuous_zero_gray", "field")
   if (missing(enabled)) .missing_action_param("cellucid_color_continuous_zero_gray", "enabled")
   params <- list(field = field, enabled = enabled)
   .act(viewer, "color.continuous.zero-gray", params, "cellucid_color_continuous_zero_gray()")
 }
 
+# compute.arrange-sections: Compute sections in a grid
+cellucid_compute_arrange_sections <- function(viewer, ..., basis = NULL, cells = "auto", if_exists = "replace", key_added = NULL, section_key = NULL, section_order = NULL, show = FALSE, within_key = NULL, within_order = NULL) {
+  .only_by_name("cellucid_compute_arrange_sections", ...)
+  params <- list()
+  if (!missing(basis)) params["basis"] <- list(basis)
+  if (!missing(cells)) params["cells"] <- list(cells)
+  if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
+  if (!missing(key_added)) params["key_added"] <- list(key_added)
+  if (!missing(section_key)) params["section_key"] <- list(section_key)
+  if (!missing(section_order)) params["section_order"] <- list(section_order)
+  if (!missing(show)) params["show"] <- list(show)
+  if (!missing(within_key)) params["within_key"] <- list(within_key)
+  if (!missing(within_order)) params["within_order"] <- list(within_order)
+  .act(viewer, "compute.arrange-sections", params, "cellucid_compute_arrange_sections()")
+}
+
 # compute.batch-mixing: Compute batch mixing
-cellucid_compute_batch_mixing <- function(viewer, batch_key = NULL, cells = "all", graph = NULL, if_exists = "replace", key_added = NULL, label_key = NULL, n_pcs = NULL, perplexity = 30, random_state = 0, show = FALSE, use_rep = NULL) {
+cellucid_compute_batch_mixing <- function(viewer, ..., batch_key = NULL, cells = "auto", compare_to = NULL, graph = NULL, if_exists = "replace", key_added = NULL, label_key = NULL, n_pcs = NULL, perplexity = 30, random_state = 0, show = FALSE, use_rep = NULL) {
+  .only_by_name("cellucid_compute_batch_mixing", ...)
   params <- list()
   if (!missing(batch_key)) params["batch_key"] <- list(batch_key)
   if (!missing(cells)) params["cells"] <- list(cells)
+  if (!missing(compare_to)) params["compare_to"] <- list(compare_to)
   if (!missing(graph)) params["graph"] <- list(graph)
   if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
   if (!missing(key_added)) params["key_added"] <- list(key_added)
@@ -540,24 +771,96 @@ cellucid_compute_batch_mixing <- function(viewer, batch_key = NULL, cells = "all
   .act(viewer, "compute.batch-mixing", params, "cellucid_compute_batch_mixing()")
 }
 
+# compute.bbknn: Compute BBKNN
+cellucid_compute_bbknn <- function(viewer, ..., batch_key = NULL, cells = "auto", if_exists = "replace", key_added = NULL, n_pcs = NULL, neighbors_within_batch = 3, trim = NULL, use_rep = NULL) {
+  .only_by_name("cellucid_compute_bbknn", ...)
+  params <- list()
+  if (!missing(batch_key)) params["batch_key"] <- list(batch_key)
+  if (!missing(cells)) params["cells"] <- list(cells)
+  if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
+  if (!missing(key_added)) params["key_added"] <- list(key_added)
+  if (!missing(n_pcs)) params["n_pcs"] <- list(n_pcs)
+  if (!missing(neighbors_within_batch)) params["neighbors_within_batch"] <- list(neighbors_within_batch)
+  if (!missing(trim)) params["trim"] <- list(trim)
+  if (!missing(use_rep)) params["use_rep"] <- list(use_rep)
+  .act(viewer, "compute.bbknn", params, "cellucid_compute_bbknn()")
+}
+
 # compute.cancel: Stop a computation
-cellucid_compute_cancel <- function(viewer, run = NULL) {
+cellucid_compute_cancel <- function(viewer, ..., run = NULL) {
+  .only_by_name("cellucid_compute_cancel", ...)
   params <- list()
   if (!missing(run)) params["run"] <- list(run)
   .act(viewer, "compute.cancel", params, "cellucid_compute_cancel()")
 }
 
+# compute.celltypist: Compute cell type prediction
+cellucid_compute_celltypist <- function(viewer, ..., cells = "auto", conf_by = "predicted_labels", if_exists = "replace", key_added = NULL, majority_voting = TRUE, matrix = NULL, min_prop = 0, mode = "best match", model = NULL, over_clustering = NULL, p_thres = 0.5, probabilities = FALSE, show = FALSE) {
+  .only_by_name("cellucid_compute_celltypist", ...)
+  params <- list()
+  if (!missing(cells)) params["cells"] <- list(cells)
+  if (!missing(conf_by)) params["conf_by"] <- list(conf_by)
+  if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
+  if (!missing(key_added)) params["key_added"] <- list(key_added)
+  if (!missing(majority_voting)) params["majority_voting"] <- list(majority_voting)
+  if (!missing(matrix)) params["matrix"] <- list(matrix)
+  if (!missing(min_prop)) params["min_prop"] <- list(min_prop)
+  if (!missing(mode)) params["mode"] <- list(mode)
+  if (!missing(model)) params["model"] <- list(model)
+  if (!missing(over_clustering)) params["over_clustering"] <- list(over_clustering)
+  if (!missing(p_thres)) params["p_thres"] <- list(p_thres)
+  if (!missing(probabilities)) params["probabilities"] <- list(probabilities)
+  if (!missing(show)) params["show"] <- list(show)
+  .act(viewer, "compute.celltypist", params, "cellucid_compute_celltypist()")
+}
+
+# compute.co-occurrence: Compute co-occurrence
+cellucid_compute_co_occurrence <- function(viewer, ..., basis = NULL, cells = "auto", groupby = NULL, if_exists = "replace", key_added = NULL, n_steps = 20, radius = NULL, section_key = NULL, within_key = NULL) {
+  .only_by_name("cellucid_compute_co_occurrence", ...)
+  params <- list()
+  if (!missing(basis)) params["basis"] <- list(basis)
+  if (!missing(cells)) params["cells"] <- list(cells)
+  if (!missing(groupby)) params["groupby"] <- list(groupby)
+  if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
+  if (!missing(key_added)) params["key_added"] <- list(key_added)
+  if (!missing(n_steps)) params["n_steps"] <- list(n_steps)
+  if (!missing(radius)) params["radius"] <- list(radius)
+  if (!missing(section_key)) params["section_key"] <- list(section_key)
+  if (!missing(within_key)) params["within_key"] <- list(within_key)
+  .act(viewer, "compute.co-occurrence", params, "cellucid_compute_co_occurrence()")
+}
+
+# compute.combat: Compute ComBat
+cellucid_compute_combat <- function(viewer, ..., batch_key = NULL, cells = "auto", covariates = NULL, if_exists = "replace", key_added = NULL, mask_var = NULL, matrix = NULL, n_comps = 50, random_state = 0, use_mask = TRUE, values = "auto") {
+  .only_by_name("cellucid_compute_combat", ...)
+  params <- list()
+  if (!missing(batch_key)) params["batch_key"] <- list(batch_key)
+  if (!missing(cells)) params["cells"] <- list(cells)
+  if (!missing(covariates)) params["covariates"] <- list(covariates)
+  if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
+  if (!missing(key_added)) params["key_added"] <- list(key_added)
+  if (!missing(mask_var)) params["mask_var"] <- list(mask_var)
+  if (!missing(matrix)) params["matrix"] <- list(matrix)
+  if (!missing(n_comps)) params["n_comps"] <- list(n_comps)
+  if (!missing(random_state)) params["random_state"] <- list(random_state)
+  if (!missing(use_mask)) params["use_mask"] <- list(use_mask)
+  if (!missing(values)) params["values"] <- list(values)
+  .act(viewer, "compute.combat", params, "cellucid_compute_combat()")
+}
+
 # compute.condition-enrichment: Compute enrichment
-cellucid_compute_condition_enrichment <- function(viewer, alpha = 0.1, cells = "all", condition = NULL, covariate = NULL, graph = NULL, if_exists = "replace", key_added = NULL, n_pcs = NULL, prop = 0.1, random_state = 0, sample_key = NULL, show = FALSE, use_rep = NULL) {
+cellucid_compute_condition_enrichment <- function(viewer, ..., alpha = 0.1, cells = "auto", condition = NULL, covariates = NULL, graph = NULL, if_exists = "replace", key_added = NULL, n_pcs = NULL, paired = FALSE, prop = 0.1, random_state = 0, sample_key = NULL, show = FALSE, use_rep = NULL) {
+  .only_by_name("cellucid_compute_condition_enrichment", ...)
   params <- list()
   if (!missing(alpha)) params["alpha"] <- list(alpha)
   if (!missing(cells)) params["cells"] <- list(cells)
   if (!missing(condition)) params["condition"] <- list(condition)
-  if (!missing(covariate)) params["covariate"] <- list(covariate)
+  if (!missing(covariates)) params["covariates"] <- list(covariates)
   if (!missing(graph)) params["graph"] <- list(graph)
   if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
   if (!missing(key_added)) params["key_added"] <- list(key_added)
   if (!missing(n_pcs)) params["n_pcs"] <- list(n_pcs)
+  if (!missing(paired)) params["paired"] <- list(paired)
   if (!missing(prop)) params["prop"] <- list(prop)
   if (!missing(random_state)) params["random_state"] <- list(random_state)
   if (!missing(sample_key)) params["sample_key"] <- list(sample_key)
@@ -566,8 +869,49 @@ cellucid_compute_condition_enrichment <- function(viewer, alpha = 0.1, cells = "
   .act(viewer, "compute.condition-enrichment", params, "cellucid_compute_condition_enrichment()")
 }
 
+# compute.copy-number: Compute copy number
+cellucid_compute_copy_number <- function(viewer, ..., cells = "auto", dynamic_threshold = 1.5, groupby = NULL, if_exists = "replace", key_added = NULL, lfc_clip = 3, matrix = NULL, min_mean = 0, n_comps = 30, positions = NULL, reference = NULL, sex_chromosomes = FALSE, show = FALSE, step = 10, values = "auto", window_size = 100) {
+  .only_by_name("cellucid_compute_copy_number", ...)
+  params <- list()
+  if (!missing(cells)) params["cells"] <- list(cells)
+  if (!missing(dynamic_threshold)) params["dynamic_threshold"] <- list(dynamic_threshold)
+  if (!missing(groupby)) params["groupby"] <- list(groupby)
+  if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
+  if (!missing(key_added)) params["key_added"] <- list(key_added)
+  if (!missing(lfc_clip)) params["lfc_clip"] <- list(lfc_clip)
+  if (!missing(matrix)) params["matrix"] <- list(matrix)
+  if (!missing(min_mean)) params["min_mean"] <- list(min_mean)
+  if (!missing(n_comps)) params["n_comps"] <- list(n_comps)
+  if (!missing(positions)) params["positions"] <- list(positions)
+  if (!missing(reference)) params["reference"] <- list(reference)
+  if (!missing(sex_chromosomes)) params["sex_chromosomes"] <- list(sex_chromosomes)
+  if (!missing(show)) params["show"] <- list(show)
+  if (!missing(step)) params["step"] <- list(step)
+  if (!missing(values)) params["values"] <- list(values)
+  if (!missing(window_size)) params["window_size"] <- list(window_size)
+  .act(viewer, "compute.copy-number", params, "cellucid_compute_copy_number()")
+}
+
+# compute.decontx: Compute ambient RNA
+cellucid_compute_decontx <- function(viewer, ..., batch_key = NULL, cells = "auto", convergence = 0.001, droplets = NULL, groupby = NULL, if_exists = "replace", key_added = NULL, matrix = NULL, max_iter = 500, show = FALSE) {
+  .only_by_name("cellucid_compute_decontx", ...)
+  params <- list()
+  if (!missing(batch_key)) params["batch_key"] <- list(batch_key)
+  if (!missing(cells)) params["cells"] <- list(cells)
+  if (!missing(convergence)) params["convergence"] <- list(convergence)
+  if (!missing(droplets)) params["droplets"] <- list(droplets)
+  if (!missing(groupby)) params["groupby"] <- list(groupby)
+  if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
+  if (!missing(key_added)) params["key_added"] <- list(key_added)
+  if (!missing(matrix)) params["matrix"] <- list(matrix)
+  if (!missing(max_iter)) params["max_iter"] <- list(max_iter)
+  if (!missing(show)) params["show"] <- list(show)
+  .act(viewer, "compute.decontx", params, "cellucid_compute_decontx()")
+}
+
 # compute.dendrogram: Compute dendrogram
-cellucid_compute_dendrogram <- function(viewer, cells = "all", cor_method = "pearson", groupby = NULL, if_exists = "replace", key_added = NULL, linkage_method = "complete", n_pcs = NULL, show = FALSE, use_rep = NULL) {
+cellucid_compute_dendrogram <- function(viewer, ..., cells = "auto", cor_method = "pearson", groupby = NULL, if_exists = "replace", key_added = NULL, linkage_method = "complete", n_pcs = NULL, use_rep = NULL) {
+  .only_by_name("cellucid_compute_dendrogram", ...)
   params <- list()
   if (!missing(cells)) params["cells"] <- list(cells)
   if (!missing(cor_method)) params["cor_method"] <- list(cor_method)
@@ -576,13 +920,13 @@ cellucid_compute_dendrogram <- function(viewer, cells = "all", cor_method = "pea
   if (!missing(key_added)) params["key_added"] <- list(key_added)
   if (!missing(linkage_method)) params["linkage_method"] <- list(linkage_method)
   if (!missing(n_pcs)) params["n_pcs"] <- list(n_pcs)
-  if (!missing(show)) params["show"] <- list(show)
   if (!missing(use_rep)) params["use_rep"] <- list(use_rep)
   .act(viewer, "compute.dendrogram", params, "cellucid_compute_dendrogram()")
 }
 
 # compute.diffmap: Compute diffusion map
-cellucid_compute_diffmap <- function(viewer, cells = "all", graph = NULL, if_exists = "replace", key_added = NULL, n_comps = 15, random_state = 0, show = FALSE) {
+cellucid_compute_diffmap <- function(viewer, ..., cells = "auto", graph = NULL, if_exists = "replace", key_added = NULL, n_comps = 15, random_state = 0, show = FALSE) {
+  .only_by_name("cellucid_compute_diffmap", ...)
   params <- list()
   if (!missing(cells)) params["cells"] <- list(cells)
   if (!missing(graph)) params["graph"] <- list(graph)
@@ -595,7 +939,8 @@ cellucid_compute_diffmap <- function(viewer, cells = "all", graph = NULL, if_exi
 }
 
 # compute.dpt: Compute DPT
-cellucid_compute_dpt <- function(viewer, cells = "all", diffmap = NULL, graph = NULL, if_exists = "replace", key_added = NULL, n_dcs = 10, root = NULL, show = FALSE) {
+cellucid_compute_dpt <- function(viewer, ..., cells = "auto", diffmap = NULL, graph = NULL, if_exists = "replace", key_added = NULL, n_dcs = 10, root = NULL, show = FALSE) {
+  .only_by_name("cellucid_compute_dpt", ...)
   params <- list()
   if (!missing(cells)) params["cells"] <- list(cells)
   if (!missing(diffmap)) params["diffmap"] <- list(diffmap)
@@ -609,7 +954,8 @@ cellucid_compute_dpt <- function(viewer, cells = "all", diffmap = NULL, graph = 
 }
 
 # compute.draw-graph: Compute ForceAtlas2
-cellucid_compute_draw_graph <- function(viewer, cells = "all", graph = NULL, gravity = 1, if_exists = "replace", init_paga = NULL, init_pos = "pca", key_added = NULL, maxiter = 500, n_components = 2, random_state = 0, scaling_ratio = 2, show = FALSE, theta = 0.7) {
+cellucid_compute_draw_graph <- function(viewer, ..., cells = "auto", graph = NULL, gravity = 1, if_exists = "replace", init_paga = NULL, init_pos = "pca", key_added = NULL, maxiter = 500, n_components = 2, random_state = 0, scaling_ratio = 2, show = FALSE, theta = 0.7) {
+  .only_by_name("cellucid_compute_draw_graph", ...)
   params <- list()
   if (!missing(cells)) params["cells"] <- list(cells)
   if (!missing(graph)) params["graph"] <- list(graph)
@@ -627,8 +973,41 @@ cellucid_compute_draw_graph <- function(viewer, cells = "all", graph = NULL, gra
   .act(viewer, "compute.draw-graph", params, "cellucid_compute_draw_graph()")
 }
 
+# compute.dsb: Compute DSB
+cellucid_compute_dsb <- function(viewer, ..., cells = "auto", denoise_counts = TRUE, droplet_max = 316, droplet_min = 32, droplets = NULL, if_exists = "replace", isotype_controls = NULL, key_added = NULL, matrix = NULL, show = FALSE) {
+  .only_by_name("cellucid_compute_dsb", ...)
+  params <- list()
+  if (!missing(cells)) params["cells"] <- list(cells)
+  if (!missing(denoise_counts)) params["denoise_counts"] <- list(denoise_counts)
+  if (!missing(droplet_max)) params["droplet_max"] <- list(droplet_max)
+  if (!missing(droplet_min)) params["droplet_min"] <- list(droplet_min)
+  if (!missing(droplets)) params["droplets"] <- list(droplets)
+  if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
+  if (!missing(isotype_controls)) params["isotype_controls"] <- list(isotype_controls)
+  if (!missing(key_added)) params["key_added"] <- list(key_added)
+  if (!missing(matrix)) params["matrix"] <- list(matrix)
+  if (!missing(show)) params["show"] <- list(show)
+  .act(viewer, "compute.dsb", params, "cellucid_compute_dsb()")
+}
+
+# compute.edistance: Compute perturbation strength
+cellucid_compute_edistance <- function(viewer, ..., cells = "auto", control = NULL, if_exists = "replace", key_added = NULL, n_pcs = NULL, permutations = 1000, random_state = 0, use_rep = NULL) {
+  .only_by_name("cellucid_compute_edistance", ...)
+  params <- list()
+  if (!missing(cells)) params["cells"] <- list(cells)
+  if (!missing(control)) params["control"] <- list(control)
+  if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
+  if (!missing(key_added)) params["key_added"] <- list(key_added)
+  if (!missing(n_pcs)) params["n_pcs"] <- list(n_pcs)
+  if (!missing(permutations)) params["permutations"] <- list(permutations)
+  if (!missing(random_state)) params["random_state"] <- list(random_state)
+  if (!missing(use_rep)) params["use_rep"] <- list(use_rep)
+  .act(viewer, "compute.edistance", params, "cellucid_compute_edistance()")
+}
+
 # compute.embedding-density: Compute density
-cellucid_compute_embedding_density <- function(viewer, basis = NULL, cells = "all", groupby = NULL, if_exists = "replace", key_added = NULL, show = FALSE) {
+cellucid_compute_embedding_density <- function(viewer, ..., basis = NULL, cells = "auto", groupby = NULL, if_exists = "replace", key_added = NULL, show = FALSE) {
+  .only_by_name("cellucid_compute_embedding_density", ...)
   params <- list()
   if (!missing(basis)) params["basis"] <- list(basis)
   if (!missing(cells)) params["cells"] <- list(cells)
@@ -639,8 +1018,31 @@ cellucid_compute_embedding_density <- function(viewer, basis = NULL, cells = "al
   .act(viewer, "compute.embedding-density", params, "cellucid_compute_embedding_density()")
 }
 
+# compute.gene-programs: Compute gene programs
+cellucid_compute_gene_programs <- function(viewer, ..., cells = "auto", if_exists = "replace", key_added = NULL, learn_from = NULL, mask_var = NULL, matrix = NULL, n_programs = 10, numbers = NULL, outlier_cut = 0.5, random_state = 0, restarts = 20, sample_key = NULL, show = FALSE, use_mask = TRUE, values = "auto") {
+  .only_by_name("cellucid_compute_gene_programs", ...)
+  params <- list()
+  if (!missing(cells)) params["cells"] <- list(cells)
+  if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
+  if (!missing(key_added)) params["key_added"] <- list(key_added)
+  if (!missing(learn_from)) params["learn_from"] <- list(learn_from)
+  if (!missing(mask_var)) params["mask_var"] <- list(mask_var)
+  if (!missing(matrix)) params["matrix"] <- list(matrix)
+  if (!missing(n_programs)) params["n_programs"] <- list(n_programs)
+  if (!missing(numbers)) params["numbers"] <- list(numbers)
+  if (!missing(outlier_cut)) params["outlier_cut"] <- list(outlier_cut)
+  if (!missing(random_state)) params["random_state"] <- list(random_state)
+  if (!missing(restarts)) params["restarts"] <- list(restarts)
+  if (!missing(sample_key)) params["sample_key"] <- list(sample_key)
+  if (!missing(show)) params["show"] <- list(show)
+  if (!missing(use_mask)) params["use_mask"] <- list(use_mask)
+  if (!missing(values)) params["values"] <- list(values)
+  .act(viewer, "compute.gene-programs", params, "cellucid_compute_gene_programs()")
+}
+
 # compute.gene-trends: Compute gene trends
-cellucid_compute_gene_trends <- function(viewer, cells = "all", genes = NULL, if_exists = "replace", key_added = NULL, matrix = NULL, n_bins = 100, pseudotime = NULL, show = FALSE, span = 0.1, use_mask = TRUE) {
+cellucid_compute_gene_trends <- function(viewer, ..., cells = "auto", genes = NULL, if_exists = "replace", key_added = NULL, matrix = NULL, n_bins = 100, pseudotime = NULL, span = 0.1, use_mask = TRUE) {
+  .only_by_name("cellucid_compute_gene_trends", ...)
   params <- list()
   if (!missing(cells)) params["cells"] <- list(cells)
   if (!missing(genes)) params["genes"] <- list(genes)
@@ -649,14 +1051,47 @@ cellucid_compute_gene_trends <- function(viewer, cells = "all", genes = NULL, if
   if (!missing(matrix)) params["matrix"] <- list(matrix)
   if (!missing(n_bins)) params["n_bins"] <- list(n_bins)
   if (!missing(pseudotime)) params["pseudotime"] <- list(pseudotime)
-  if (!missing(show)) params["show"] <- list(show)
   if (!missing(span)) params["span"] <- list(span)
   if (!missing(use_mask)) params["use_mask"] <- list(use_mask)
   .act(viewer, "compute.gene-trends", params, "cellucid_compute_gene_trends()")
 }
 
+# compute.harmony: Compute Harmony
+cellucid_compute_harmony <- function(viewer, ..., batch_key = NULL, cells = "auto", epsilon_harmony = 0.01, if_exists = "replace", key_added = NULL, lamb = NULL, max_iter_harmony = 10, nclust = NULL, random_state = 0, sigma = 0.1, theta = 2, use_rep = NULL) {
+  .only_by_name("cellucid_compute_harmony", ...)
+  params <- list()
+  if (!missing(batch_key)) params["batch_key"] <- list(batch_key)
+  if (!missing(cells)) params["cells"] <- list(cells)
+  if (!missing(epsilon_harmony)) params["epsilon_harmony"] <- list(epsilon_harmony)
+  if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
+  if (!missing(key_added)) params["key_added"] <- list(key_added)
+  if (!missing(lamb)) params["lamb"] <- list(lamb)
+  if (!missing(max_iter_harmony)) params["max_iter_harmony"] <- list(max_iter_harmony)
+  if (!missing(nclust)) params["nclust"] <- list(nclust)
+  if (!missing(random_state)) params["random_state"] <- list(random_state)
+  if (!missing(sigma)) params["sigma"] <- list(sigma)
+  if (!missing(theta)) params["theta"] <- list(theta)
+  if (!missing(use_rep)) params["use_rep"] <- list(use_rep)
+  .act(viewer, "compute.harmony", params, "cellucid_compute_harmony()")
+}
+
+# compute.hashtags: Compute hashtag samples
+cellucid_compute_hashtags <- function(viewer, ..., cells = "auto", if_exists = "replace", key_added = NULL, matrix = NULL, positive_quantile = 0.99, show = FALSE, tags = NULL) {
+  .only_by_name("cellucid_compute_hashtags", ...)
+  params <- list()
+  if (!missing(cells)) params["cells"] <- list(cells)
+  if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
+  if (!missing(key_added)) params["key_added"] <- list(key_added)
+  if (!missing(matrix)) params["matrix"] <- list(matrix)
+  if (!missing(positive_quantile)) params["positive_quantile"] <- list(positive_quantile)
+  if (!missing(show)) params["show"] <- list(show)
+  if (!missing(tags)) params["tags"] <- list(tags)
+  .act(viewer, "compute.hashtags", params, "cellucid_compute_hashtags()")
+}
+
 # compute.highly-variable-genes: Compute gene selection
-cellucid_compute_highly_variable_genes <- function(viewer, batch_key = NULL, cells = "all", clip = NULL, flavor = "auto", if_exists = "replace", key_added = NULL, matrix = NULL, max_disp = NULL, max_mean = 3, min_cells = 20, min_disp = 0.5, min_mean = 0.0125, n_bins = 20, n_top_genes = 4000, show = FALSE, span = 0.3, theta = 100) {
+cellucid_compute_highly_variable_genes <- function(viewer, ..., batch_key = NULL, cells = "auto", clip = NULL, flavor = "auto", if_exists = "replace", key_added = NULL, matrix = NULL, max_disp = NULL, max_mean = 3, min_cells = 20, min_disp = 0.5, min_mean = 0.0125, n_bins = 20, n_top_genes = 4000, show = FALSE, span = 0.3, theta = 100) {
+  .only_by_name("cellucid_compute_highly_variable_genes", ...)
   params <- list()
   if (!missing(batch_key)) params["batch_key"] <- list(batch_key)
   if (!missing(cells)) params["cells"] <- list(cells)
@@ -679,7 +1114,8 @@ cellucid_compute_highly_variable_genes <- function(viewer, batch_key = NULL, cel
 }
 
 # compute.ingest: Compute reference mapping
-cellucid_compute_ingest <- function(viewer, cells = "all", center = "query", embedding = NULL, if_exists = "replace", key_added = NULL, labels = NULL, matrix = NULL, n_epochs = NULL, n_neighbors = NULL, n_pcs = NULL, random_state = 0, reference = NULL, reference_cells = NULL, reference_kind = "any", reference_modality = NULL, reference_pcs = NULL, show = FALSE, weigh = "uniform") {
+cellucid_compute_ingest <- function(viewer, ..., cells = "auto", center = "reference", embedding = NULL, if_exists = "replace", key_added = NULL, labels = NULL, matrix = NULL, n_epochs = NULL, n_neighbors = NULL, n_pcs = NULL, random_state = 0, reference = NULL, reference_cells = NULL, reference_kind = "any", reference_modality = NULL, reference_pcs = NULL, show = FALSE, weigh = "uniform") {
+  .only_by_name("cellucid_compute_ingest", ...)
   params <- list()
   if (!missing(cells)) params["cells"] <- list(cells)
   if (!missing(center)) params["center"] <- list(center)
@@ -702,8 +1138,28 @@ cellucid_compute_ingest <- function(viewer, cells = "all", center = "query", emb
   .act(viewer, "compute.ingest", params, "cellucid_compute_ingest()")
 }
 
+# compute.interactions: Read ligand-receptor interactions
+cellucid_compute_interactions <- function(viewer, ..., genes, ligand, max_magnitude_rank = NULL, max_specificity_rank = 0.05, offset = 0, rank_by = "magnitude", receptor, result, show = "interactions", source, target, top = 20) {
+  .only_by_name("cellucid_compute_interactions", ...)
+  params <- list()
+  if (!missing(genes)) params["genes"] <- list(genes)
+  if (!missing(ligand)) params["ligand"] <- list(ligand)
+  if (!missing(max_magnitude_rank)) params["max_magnitude_rank"] <- list(max_magnitude_rank)
+  if (!missing(max_specificity_rank)) params["max_specificity_rank"] <- list(max_specificity_rank)
+  if (!missing(offset)) params["offset"] <- list(offset)
+  if (!missing(rank_by)) params["rank_by"] <- list(rank_by)
+  if (!missing(receptor)) params["receptor"] <- list(receptor)
+  if (!missing(result)) params["result"] <- list(result)
+  if (!missing(show)) params["show"] <- list(show)
+  if (!missing(source)) params["source"] <- list(source)
+  if (!missing(target)) params["target"] <- list(target)
+  if (!missing(top)) params["top"] <- list(top)
+  .act(viewer, "compute.interactions", params, "cellucid_compute_interactions()")
+}
+
 # compute.label-agreement: Compute agreement
-cellucid_compute_label_agreement <- function(viewer, cells = "all", if_exists = "replace", key_added = NULL, labels = NULL, matching = "one-to-one", reference = NULL, show = FALSE) {
+cellucid_compute_label_agreement <- function(viewer, ..., cells = "auto", if_exists = "replace", key_added = NULL, labels = NULL, matching = "one-to-one", reference = NULL, show = FALSE) {
+  .only_by_name("cellucid_compute_label_agreement", ...)
   params <- list()
   if (!missing(cells)) params["cells"] <- list(cells)
   if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
@@ -716,7 +1172,8 @@ cellucid_compute_label_agreement <- function(viewer, cells = "all", if_exists = 
 }
 
 # compute.label-propagation: Compute propagation
-cellucid_compute_label_propagation <- function(viewer, alpha = 0.2, cells = "all", graph = NULL, if_exists = "replace", keep_labels = TRUE, key_added = NULL, labels = NULL, show = FALSE, unlabeled = NULL) {
+cellucid_compute_label_propagation <- function(viewer, ..., alpha = 0.2, cells = "auto", graph = NULL, if_exists = "replace", keep_labels = TRUE, key_added = NULL, labels = NULL, show = FALSE, unlabeled = NULL) {
+  .only_by_name("cellucid_compute_label_propagation", ...)
   params <- list()
   if (!missing(alpha)) params["alpha"] <- list(alpha)
   if (!missing(cells)) params["cells"] <- list(cells)
@@ -731,7 +1188,8 @@ cellucid_compute_label_propagation <- function(viewer, alpha = 0.2, cells = "all
 }
 
 # compute.label-purity: Compute label purity
-cellucid_compute_label_purity <- function(viewer, boundary = 0.5, cells = "all", graph = NULL, if_exists = "replace", key_added = NULL, labels = NULL, show = FALSE) {
+cellucid_compute_label_purity <- function(viewer, ..., boundary = 0.5, cells = "auto", graph = NULL, if_exists = "replace", key_added = NULL, labels = NULL, show = FALSE) {
+  .only_by_name("cellucid_compute_label_purity", ...)
   params <- list()
   if (!missing(boundary)) params["boundary"] <- list(boundary)
   if (!missing(cells)) params["cells"] <- list(cells)
@@ -744,7 +1202,8 @@ cellucid_compute_label_purity <- function(viewer, boundary = 0.5, cells = "all",
 }
 
 # compute.layout-quality: Compute layout quality
-cellucid_compute_layout_quality <- function(viewer, basis = NULL, basis2 = FALSE, cells = "all", graph = NULL, if_exists = "replace", key_added = NULL, n_neighbors = 15, random_state = 0, show = FALSE, split = FALSE) {
+cellucid_compute_layout_quality <- function(viewer, ..., basis = NULL, basis2 = FALSE, cells = "auto", graph = NULL, if_exists = "replace", key_added = NULL, n_neighbors = 15, random_state = 0, show = FALSE, split = FALSE) {
+  .only_by_name("cellucid_compute_layout_quality", ...)
   params <- list()
   if (!missing(basis)) params["basis"] <- list(basis)
   if (!missing(basis2)) params["basis2"] <- list(basis2)
@@ -760,7 +1219,8 @@ cellucid_compute_layout_quality <- function(viewer, basis = NULL, basis2 = FALSE
 }
 
 # compute.leiden: Compute Leiden
-cellucid_compute_leiden <- function(viewer, cells = "all", graph = NULL, if_exists = "replace", key_added = NULL, n_iterations = 2, random_state = 0, resolution = 1, resolutions = NULL, restrict_to = NULL, show = FALSE) {
+cellucid_compute_leiden <- function(viewer, ..., cells = "auto", graph = NULL, if_exists = "replace", key_added = NULL, n_iterations = 2, random_state = 0, resolution = 1, resolutions = NULL, restrict_to = NULL, show = FALSE) {
+  .only_by_name("cellucid_compute_leiden", ...)
   params <- list()
   if (!missing(cells)) params["cells"] <- list(cells)
   if (!missing(graph)) params["graph"] <- list(graph)
@@ -775,21 +1235,96 @@ cellucid_compute_leiden <- function(viewer, cells = "all", graph = NULL, if_exis
   .act(viewer, "compute.leiden", params, "cellucid_compute_leiden()")
 }
 
+# compute.liana: Compute ligand-receptor
+cellucid_compute_liana <- function(viewer, ..., cells = "auto", expr_prop = 0.05, groupby = NULL, if_exists = "replace", key_added = NULL, matrix = NULL, min_cells = 5, n_perms = 1000, resource = NULL, seed = 1337, values = "auto") {
+  .only_by_name("cellucid_compute_liana", ...)
+  params <- list()
+  if (!missing(cells)) params["cells"] <- list(cells)
+  if (!missing(expr_prop)) params["expr_prop"] <- list(expr_prop)
+  if (!missing(groupby)) params["groupby"] <- list(groupby)
+  if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
+  if (!missing(key_added)) params["key_added"] <- list(key_added)
+  if (!missing(matrix)) params["matrix"] <- list(matrix)
+  if (!missing(min_cells)) params["min_cells"] <- list(min_cells)
+  if (!missing(n_perms)) params["n_perms"] <- list(n_perms)
+  if (!missing(resource)) params["resource"] <- list(resource)
+  if (!missing(seed)) params["seed"] <- list(seed)
+  if (!missing(values)) params["values"] <- list(values)
+  .act(viewer, "compute.liana", params, "cellucid_compute_liana()")
+}
+
 # compute.list: List the computed results
-cellucid_compute_list <- function(viewer) {
+cellucid_compute_list <- function(viewer, ...) {
+  .only_by_name("cellucid_compute_list", ...)
   params <- list()
   .act(viewer, "compute.list", params, "cellucid_compute_list()")
 }
 
 # compute.make: Make a computed result's values
-cellucid_compute_make <- function(viewer, result) {
+cellucid_compute_make <- function(viewer, result, ...) {
+  .only_by_name("cellucid_compute_make", ...)
   if (missing(result)) .missing_action_param("cellucid_compute_make", "result")
   params <- list(result = result)
   .act(viewer, "compute.make", params, "cellucid_compute_make()")
 }
 
+# compute.mixscape: Compute perturbed cells
+cellucid_compute_mixscape <- function(viewer, ..., cells = "auto", control = NULL, if_exists = "replace", key_added = NULL, logfc_threshold = 0.25, matrix = NULL, min_de_genes = 5, n_dims = 15, n_neighbors = 20, perturbation_type = "KO", pval_cutoff = 0.05, show = FALSE, split_by = NULL, split_classes = FALSE, use_rep = NULL, values = "auto") {
+  .only_by_name("cellucid_compute_mixscape", ...)
+  params <- list()
+  if (!missing(cells)) params["cells"] <- list(cells)
+  if (!missing(control)) params["control"] <- list(control)
+  if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
+  if (!missing(key_added)) params["key_added"] <- list(key_added)
+  if (!missing(logfc_threshold)) params["logfc_threshold"] <- list(logfc_threshold)
+  if (!missing(matrix)) params["matrix"] <- list(matrix)
+  if (!missing(min_de_genes)) params["min_de_genes"] <- list(min_de_genes)
+  if (!missing(n_dims)) params["n_dims"] <- list(n_dims)
+  if (!missing(n_neighbors)) params["n_neighbors"] <- list(n_neighbors)
+  if (!missing(perturbation_type)) params["perturbation_type"] <- list(perturbation_type)
+  if (!missing(pval_cutoff)) params["pval_cutoff"] <- list(pval_cutoff)
+  if (!missing(show)) params["show"] <- list(show)
+  if (!missing(split_by)) params["split_by"] <- list(split_by)
+  if (!missing(split_classes)) params["split_classes"] <- list(split_classes)
+  if (!missing(use_rep)) params["use_rep"] <- list(use_rep)
+  if (!missing(values)) params["values"] <- list(values)
+  .act(viewer, "compute.mixscape", params, "cellucid_compute_mixscape()")
+}
+
+# compute.neighborhood-change: Compute neighborhood change
+cellucid_compute_neighborhood_change <- function(viewer, ..., cells = "auto", condition = NULL, graph = NULL, groupby = NULL, if_exists = "replace", key_added = NULL, paired = FALSE, sample_key = NULL, section_key = NULL, within_key = NULL) {
+  .only_by_name("cellucid_compute_neighborhood_change", ...)
+  params <- list()
+  if (!missing(cells)) params["cells"] <- list(cells)
+  if (!missing(condition)) params["condition"] <- list(condition)
+  if (!missing(graph)) params["graph"] <- list(graph)
+  if (!missing(groupby)) params["groupby"] <- list(groupby)
+  if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
+  if (!missing(key_added)) params["key_added"] <- list(key_added)
+  if (!missing(paired)) params["paired"] <- list(paired)
+  if (!missing(sample_key)) params["sample_key"] <- list(sample_key)
+  if (!missing(section_key)) params["section_key"] <- list(section_key)
+  if (!missing(within_key)) params["within_key"] <- list(within_key)
+  .act(viewer, "compute.neighborhood-change", params, "cellucid_compute_neighborhood_change()")
+}
+
+# compute.neighborhood-enrichment: Compute neighborhood enrichment
+cellucid_compute_neighborhood_enrichment <- function(viewer, ..., cells = "auto", graph = NULL, groupby = NULL, if_exists = "replace", key_added = NULL, section_key = NULL, within_key = NULL) {
+  .only_by_name("cellucid_compute_neighborhood_enrichment", ...)
+  params <- list()
+  if (!missing(cells)) params["cells"] <- list(cells)
+  if (!missing(graph)) params["graph"] <- list(graph)
+  if (!missing(groupby)) params["groupby"] <- list(groupby)
+  if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
+  if (!missing(key_added)) params["key_added"] <- list(key_added)
+  if (!missing(section_key)) params["section_key"] <- list(section_key)
+  if (!missing(within_key)) params["within_key"] <- list(within_key)
+  .act(viewer, "compute.neighborhood-enrichment", params, "cellucid_compute_neighborhood_enrichment()")
+}
+
 # compute.neighbors: Compute neighbors
-cellucid_compute_neighbors <- function(viewer, cells = "all", if_exists = "replace", key_added = NULL, n_neighbors = 15, n_pcs = NULL, random_state = 0, show = FALSE, use_rep = NULL) {
+cellucid_compute_neighbors <- function(viewer, ..., cells = "auto", if_exists = "replace", key_added = NULL, n_neighbors = 15, n_pcs = NULL, random_state = 0, show = FALSE, use_rep = NULL) {
+  .only_by_name("cellucid_compute_neighbors", ...)
   params <- list()
   if (!missing(cells)) params["cells"] <- list(cells)
   if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
@@ -802,8 +1337,28 @@ cellucid_compute_neighbors <- function(viewer, cells = "all", if_exists = "repla
   .act(viewer, "compute.neighbors", params, "cellucid_compute_neighbors()")
 }
 
+# compute.niches: Compute niches
+cellucid_compute_niches <- function(viewer, ..., basis = NULL, cells = "auto", groupby = NULL, if_exists = "replace", key_added = NULL, n_init = 10, n_neighs = 30, n_niches = 10, random_state = 0, section_key = NULL, show = FALSE, within_key = NULL) {
+  .only_by_name("cellucid_compute_niches", ...)
+  params <- list()
+  if (!missing(basis)) params["basis"] <- list(basis)
+  if (!missing(cells)) params["cells"] <- list(cells)
+  if (!missing(groupby)) params["groupby"] <- list(groupby)
+  if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
+  if (!missing(key_added)) params["key_added"] <- list(key_added)
+  if (!missing(n_init)) params["n_init"] <- list(n_init)
+  if (!missing(n_neighs)) params["n_neighs"] <- list(n_neighs)
+  if (!missing(n_niches)) params["n_niches"] <- list(n_niches)
+  if (!missing(random_state)) params["random_state"] <- list(random_state)
+  if (!missing(section_key)) params["section_key"] <- list(section_key)
+  if (!missing(show)) params["show"] <- list(show)
+  if (!missing(within_key)) params["within_key"] <- list(within_key)
+  .act(viewer, "compute.niches", params, "cellucid_compute_niches()")
+}
+
 # compute.normalize-total: Compute size factors
-cellucid_compute_normalize_total <- function(viewer, cells = "all", exclude_highly_expressed = FALSE, if_exists = "replace", key_added = NULL, matrix = NULL, max_fraction = 0.05, show = FALSE) {
+cellucid_compute_normalize_total <- function(viewer, ..., cells = "auto", exclude_highly_expressed = FALSE, if_exists = "replace", key_added = NULL, matrix = NULL, max_fraction = 0.05, show = FALSE) {
+  .only_by_name("cellucid_compute_normalize_total", ...)
   params <- list()
   if (!missing(cells)) params["cells"] <- list(cells)
   if (!missing(exclude_highly_expressed)) params["exclude_highly_expressed"] <- list(exclude_highly_expressed)
@@ -816,14 +1371,16 @@ cellucid_compute_normalize_total <- function(viewer, cells = "all", exclude_high
 }
 
 # compute.options: List a method's options
-cellucid_compute_options <- function(viewer, method) {
+cellucid_compute_options <- function(viewer, method, ...) {
+  .only_by_name("cellucid_compute_options", ...)
   if (missing(method)) .missing_action_param("cellucid_compute_options", "method")
   params <- list(method = method)
   .act(viewer, "compute.options", params, "cellucid_compute_options()")
 }
 
 # compute.paga: Compute PAGA
-cellucid_compute_paga <- function(viewer, cells = "all", graph = NULL, groups = NULL, if_exists = "replace", key_added = NULL, random_state = 0, show = FALSE) {
+cellucid_compute_paga <- function(viewer, ..., cells = "auto", graph = NULL, groups = NULL, if_exists = "replace", key_added = NULL, random_state = 0, show = FALSE) {
+  .only_by_name("cellucid_compute_paga", ...)
   params <- list()
   if (!missing(cells)) params["cells"] <- list(cells)
   if (!missing(graph)) params["graph"] <- list(graph)
@@ -836,7 +1393,8 @@ cellucid_compute_paga <- function(viewer, cells = "all", graph = NULL, groups = 
 }
 
 # compute.palantir: Compute Palantir
-cellucid_compute_palantir <- function(viewer, cells = "all", diffusion = NULL, if_exists = "replace", key_added = NULL, knn = 30, max_iterations = 25, n_components = 10, num_waypoints = 1200, pca_key = NULL, random_state = 0, root = NULL, show = FALSE, terminal_states = NULL, use_early_cell_as_start = FALSE) {
+cellucid_compute_palantir <- function(viewer, ..., cells = "auto", diffusion = NULL, if_exists = "replace", key_added = NULL, knn = 30, max_iterations = 25, n_components = 10, num_waypoints = 1200, pca_key = NULL, random_state = 0, root = NULL, show = FALSE, terminal_states = NULL, use_early_cell_as_start = FALSE) {
+  .only_by_name("cellucid_compute_palantir", ...)
   params <- list()
   if (!missing(cells)) params["cells"] <- list(cells)
   if (!missing(diffusion)) params["diffusion"] <- list(diffusion)
@@ -856,7 +1414,8 @@ cellucid_compute_palantir <- function(viewer, cells = "all", diffusion = NULL, i
 }
 
 # compute.palantir-diffmap: Compute Palantir map
-cellucid_compute_palantir_diffmap <- function(viewer, cells = "all", if_exists = "replace", key_added = NULL, knn = 30, n_components = 10, n_eigs = NULL, pca_key = NULL, random_state = 0, show = FALSE) {
+cellucid_compute_palantir_diffmap <- function(viewer, ..., cells = "auto", if_exists = "replace", key_added = NULL, knn = 30, n_components = 10, n_eigs = NULL, pca_key = NULL, random_state = 0, show = FALSE) {
+  .only_by_name("cellucid_compute_palantir_diffmap", ...)
   params <- list()
   if (!missing(cells)) params["cells"] <- list(cells)
   if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
@@ -871,7 +1430,8 @@ cellucid_compute_palantir_diffmap <- function(viewer, cells = "all", if_exists =
 }
 
 # compute.pca: Compute PCA
-cellucid_compute_pca <- function(viewer, cells = "all", clip = NULL, if_exists = "replace", key_added = NULL, mask_var = NULL, matrix = NULL, n_comps = 50, random_state = 0, scale = FALSE, show = FALSE, theta = 100, use_mask = TRUE, values = "auto", zero_center = TRUE) {
+cellucid_compute_pca <- function(viewer, ..., cells = "auto", clip = NULL, if_exists = "replace", key_added = NULL, mask_var = NULL, matrix = NULL, n_comps = 50, random_state = 0, scale = FALSE, theta = 100, use_mask = TRUE, values = "auto", zero_center = TRUE) {
+  .only_by_name("cellucid_compute_pca", ...)
   params <- list()
   if (!missing(cells)) params["cells"] <- list(cells)
   if (!missing(clip)) params["clip"] <- list(clip)
@@ -882,7 +1442,6 @@ cellucid_compute_pca <- function(viewer, cells = "all", clip = NULL, if_exists =
   if (!missing(n_comps)) params["n_comps"] <- list(n_comps)
   if (!missing(random_state)) params["random_state"] <- list(random_state)
   if (!missing(scale)) params["scale"] <- list(scale)
-  if (!missing(show)) params["show"] <- list(show)
   if (!missing(theta)) params["theta"] <- list(theta)
   if (!missing(use_mask)) params["use_mask"] <- list(use_mask)
   if (!missing(values)) params["values"] <- list(values)
@@ -891,7 +1450,8 @@ cellucid_compute_pca <- function(viewer, cells = "all", clip = NULL, if_exists =
 }
 
 # compute.price: Price a computation
-cellucid_compute_price <- function(viewer, method, cells = "all", options) {
+cellucid_compute_price <- function(viewer, method, ..., cells = "auto", options) {
+  .only_by_name("cellucid_compute_price", ...)
   if (missing(method)) .missing_action_param("cellucid_compute_price", "method")
   params <- list(method = method)
   if (!missing(cells)) params["cells"] <- list(cells)
@@ -900,7 +1460,8 @@ cellucid_compute_price <- function(viewer, method, cells = "all", options) {
 }
 
 # compute.qc-flags: Compute QC flags
-cellucid_compute_qc_flags <- function(viewer, cells = "all", groupby = NULL, if_exists = "replace", key_added = NULL, metrics = NULL, mt_nmads = 3, mt_percent = 8, nmads = 5, per_sample = TRUE, show = FALSE) {
+cellucid_compute_qc_flags <- function(viewer, ..., cells = "auto", groupby = NULL, if_exists = "replace", key_added = NULL, metrics = NULL, mt_nmads = 3, mt_percent = 8, nmads = 5, per_sample = TRUE, show = FALSE) {
+  .only_by_name("cellucid_compute_qc_flags", ...)
   params <- list()
   if (!missing(cells)) params["cells"] <- list(cells)
   if (!missing(groupby)) params["groupby"] <- list(groupby)
@@ -916,7 +1477,8 @@ cellucid_compute_qc_flags <- function(viewer, cells = "all", groupby = NULL, if_
 }
 
 # compute.qc-metrics: Compute QC metrics
-cellucid_compute_qc_metrics <- function(viewer, cells = "all", if_exists = "replace", key_added = NULL, matrix = NULL, percent_top, qc_vars, show = FALSE) {
+cellucid_compute_qc_metrics <- function(viewer, ..., cells = "auto", if_exists = "replace", key_added = NULL, matrix = NULL, percent_top, qc_vars, show = FALSE) {
+  .only_by_name("cellucid_compute_qc_metrics", ...)
   params <- list()
   if (!missing(cells)) params["cells"] <- list(cells)
   if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
@@ -929,7 +1491,8 @@ cellucid_compute_qc_metrics <- function(viewer, cells = "all", if_exists = "repl
 }
 
 # compute.remove: Remove a computed result
-cellucid_compute_remove <- function(viewer, result, with_dependents = FALSE) {
+cellucid_compute_remove <- function(viewer, result, ..., with_dependents = FALSE) {
+  .only_by_name("cellucid_compute_remove", ...)
   if (missing(result)) .missing_action_param("cellucid_compute_remove", "result")
   params <- list(result = result)
   if (!missing(with_dependents)) params["with_dependents"] <- list(with_dependents)
@@ -937,7 +1500,8 @@ cellucid_compute_remove <- function(viewer, result, with_dependents = FALSE) {
 }
 
 # compute.result: Read a computed result
-cellucid_compute_result <- function(viewer, result, by, component, top = 20) {
+cellucid_compute_result <- function(viewer, result, ..., by, component, top = 20) {
+  .only_by_name("cellucid_compute_result", ...)
   if (missing(result)) .missing_action_param("cellucid_compute_result", "result")
   params <- list(result = result)
   if (!missing(by)) params["by"] <- list(by)
@@ -947,7 +1511,8 @@ cellucid_compute_result <- function(viewer, result, by, component, top = 20) {
 }
 
 # compute.score-genes: Compute gene score
-cellucid_compute_score_genes <- function(viewer, cells = "all", ctrl_size = 50, flavor = "module", gene_list = NULL, if_exists = "replace", key_added = NULL, matrix = NULL, max_rank = 1500, n_bins = 25, random_state = 0, show = FALSE, values = "auto") {
+cellucid_compute_score_genes <- function(viewer, ..., cells = "auto", ctrl_size = 50, flavor = "module", gene_list = NULL, if_exists = "replace", key_added = NULL, matrix = NULL, max_rank = 1500, n_bins = 25, random_state = 0, show = FALSE, values = "auto") {
+  .only_by_name("cellucid_compute_score_genes", ...)
   params <- list()
   if (!missing(cells)) params["cells"] <- list(cells)
   if (!missing(ctrl_size)) params["ctrl_size"] <- list(ctrl_size)
@@ -965,7 +1530,8 @@ cellucid_compute_score_genes <- function(viewer, cells = "all", ctrl_size = 50, 
 }
 
 # compute.score-genes-cell-cycle: Compute cell cycle
-cellucid_compute_score_genes_cell_cycle <- function(viewer, cells = "all", g2m_genes = NULL, if_exists = "replace", key_added = NULL, matrix = NULL, n_bins = 25, random_state = 0, s_genes = NULL, show = FALSE, values = "auto") {
+cellucid_compute_score_genes_cell_cycle <- function(viewer, ..., cells = "auto", g2m_genes = NULL, if_exists = "replace", key_added = NULL, matrix = NULL, n_bins = 25, random_state = 0, s_genes = NULL, show = FALSE, values = "auto") {
+  .only_by_name("cellucid_compute_score_genes_cell_cycle", ...)
   params <- list()
   if (!missing(cells)) params["cells"] <- list(cells)
   if (!missing(g2m_genes)) params["g2m_genes"] <- list(g2m_genes)
@@ -981,7 +1547,8 @@ cellucid_compute_score_genes_cell_cycle <- function(viewer, cells = "all", g2m_g
 }
 
 # compute.scrublet: Compute doublets
-cellucid_compute_scrublet <- function(viewer, batch_key = NULL, cells = "all", expected_doublet_rate = 0.05, if_exists = "replace", key_added = NULL, matrix = NULL, mean_center = TRUE, n_neighbors = NULL, n_prin_comps = 30, normalize_variance = TRUE, random_state = 0, show = FALSE, sim_doublet_ratio = 2, threshold = NULL) {
+cellucid_compute_scrublet <- function(viewer, ..., batch_key = NULL, cells = "auto", expected_doublet_rate = 0.05, if_exists = "replace", key_added = NULL, matrix = NULL, mean_center = TRUE, n_neighbors = NULL, n_prin_comps = 30, normalize_variance = TRUE, random_state = 0, show = FALSE, sim_doublet_ratio = 2, threshold = NULL) {
+  .only_by_name("cellucid_compute_scrublet", ...)
   params <- list()
   if (!missing(batch_key)) params["batch_key"] <- list(batch_key)
   if (!missing(cells)) params["cells"] <- list(cells)
@@ -1000,8 +1567,45 @@ cellucid_compute_scrublet <- function(viewer, batch_key = NULL, cells = "all", e
   .act(viewer, "compute.scrublet", params, "cellucid_compute_scrublet()")
 }
 
+# compute.spatial-genes: Compute spatially variable genes
+cellucid_compute_spatial_genes <- function(viewer, ..., cells = "auto", genes = NULL, graph = NULL, if_exists = "replace", key_added = NULL, matrix = NULL, min_cells = 10, section_key = NULL, show = FALSE, use_mask = FALSE, values = "auto", within_key = NULL) {
+  .only_by_name("cellucid_compute_spatial_genes", ...)
+  params <- list()
+  if (!missing(cells)) params["cells"] <- list(cells)
+  if (!missing(genes)) params["genes"] <- list(genes)
+  if (!missing(graph)) params["graph"] <- list(graph)
+  if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
+  if (!missing(key_added)) params["key_added"] <- list(key_added)
+  if (!missing(matrix)) params["matrix"] <- list(matrix)
+  if (!missing(min_cells)) params["min_cells"] <- list(min_cells)
+  if (!missing(section_key)) params["section_key"] <- list(section_key)
+  if (!missing(show)) params["show"] <- list(show)
+  if (!missing(use_mask)) params["use_mask"] <- list(use_mask)
+  if (!missing(values)) params["values"] <- list(values)
+  if (!missing(within_key)) params["within_key"] <- list(within_key)
+  .act(viewer, "compute.spatial-genes", params, "cellucid_compute_spatial_genes()")
+}
+
+# compute.tissue-neighbors: Compute tissue neighbors
+cellucid_compute_tissue_neighbors <- function(viewer, ..., basis = NULL, cells = "auto", if_exists = "replace", key_added = NULL, n_neighs = 6, n_rings = 1, radius = 30, rule = "auto", section_key = NULL, within_key = NULL) {
+  .only_by_name("cellucid_compute_tissue_neighbors", ...)
+  params <- list()
+  if (!missing(basis)) params["basis"] <- list(basis)
+  if (!missing(cells)) params["cells"] <- list(cells)
+  if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
+  if (!missing(key_added)) params["key_added"] <- list(key_added)
+  if (!missing(n_neighs)) params["n_neighs"] <- list(n_neighs)
+  if (!missing(n_rings)) params["n_rings"] <- list(n_rings)
+  if (!missing(radius)) params["radius"] <- list(radius)
+  if (!missing(rule)) params["rule"] <- list(rule)
+  if (!missing(section_key)) params["section_key"] <- list(section_key)
+  if (!missing(within_key)) params["within_key"] <- list(within_key)
+  .act(viewer, "compute.tissue-neighbors", params, "cellucid_compute_tissue_neighbors()")
+}
+
 # compute.tsne: Compute t-SNE
-cellucid_compute_tsne <- function(viewer, cells = "all", early_exaggeration = 12, early_exaggeration_iter = 250, exaggeration = 1, graph = NULL, if_exists = "replace", key_added = NULL, learning_rate = NULL, n_iter = 500, n_pcs = NULL, perplexity = 30, random_state = 0, show = FALSE, use_rep = NULL) {
+cellucid_compute_tsne <- function(viewer, ..., cells = "auto", early_exaggeration = 12, early_exaggeration_iter = 250, exaggeration = 1, graph = NULL, if_exists = "replace", key_added = NULL, learning_rate = NULL, n_iter = 500, n_pcs = NULL, perplexity = 30, random_state = 0, show = FALSE, use_rep = NULL) {
+  .only_by_name("cellucid_compute_tsne", ...)
   params <- list()
   if (!missing(cells)) params["cells"] <- list(cells)
   if (!missing(early_exaggeration)) params["early_exaggeration"] <- list(early_exaggeration)
@@ -1020,8 +1624,26 @@ cellucid_compute_tsne <- function(viewer, cells = "all", early_exaggeration = 12
   .act(viewer, "compute.tsne", params, "cellucid_compute_tsne()")
 }
 
+# compute.ulm: Compute activity
+cellucid_compute_ulm <- function(viewer, ..., cells = "auto", if_exists = "replace", key_added = NULL, matrix = NULL, network = NULL, padj = FALSE, show = FALSE, tmin = 5, top = NULL, values = "auto") {
+  .only_by_name("cellucid_compute_ulm", ...)
+  params <- list()
+  if (!missing(cells)) params["cells"] <- list(cells)
+  if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
+  if (!missing(key_added)) params["key_added"] <- list(key_added)
+  if (!missing(matrix)) params["matrix"] <- list(matrix)
+  if (!missing(network)) params["network"] <- list(network)
+  if (!missing(padj)) params["padj"] <- list(padj)
+  if (!missing(show)) params["show"] <- list(show)
+  if (!missing(tmin)) params["tmin"] <- list(tmin)
+  if (!missing(top)) params["top"] <- list(top)
+  if (!missing(values)) params["values"] <- list(values)
+  .act(viewer, "compute.ulm", params, "cellucid_compute_ulm()")
+}
+
 # compute.umap: Compute UMAP
-cellucid_compute_umap <- function(viewer, alpha = 1, cells = "all", gamma = 1, graph = NULL, if_exists = "replace", init_paga = NULL, init_pos = "pca", key_added = NULL, maxiter = 300, min_dist = 0.5, n_components = 2, negative_sample_rate = 5, random_state = 0, show = FALSE, spread = 1) {
+cellucid_compute_umap <- function(viewer, ..., alpha = 1, cells = "auto", gamma = 1, graph = NULL, if_exists = "replace", init_paga = NULL, init_pos = "pca", key_added = NULL, maxiter = 300, min_dist = 0.5, n_components = 2, negative_sample_rate = 5, random_state = 0, show = FALSE, spread = 1) {
+  .only_by_name("cellucid_compute_umap", ...)
   params <- list()
   if (!missing(alpha)) params["alpha"] <- list(alpha)
   if (!missing(cells)) params["cells"] <- list(cells)
@@ -1041,8 +1663,80 @@ cellucid_compute_umap <- function(viewer, alpha = 1, cells = "all", gamma = 1, g
   .act(viewer, "compute.umap", params, "cellucid_compute_umap()")
 }
 
+# compute.value-axes: Compute two values as axes
+cellucid_compute_value_axes <- function(viewer, ..., cells = "auto", if_exists = "replace", key_added = NULL, scale = "values", show = FALSE, x = NULL, y = NULL) {
+  .only_by_name("cellucid_compute_value_axes", ...)
+  params <- list()
+  if (!missing(cells)) params["cells"] <- list(cells)
+  if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
+  if (!missing(key_added)) params["key_added"] <- list(key_added)
+  if (!missing(scale)) params["scale"] <- list(scale)
+  if (!missing(show)) params["show"] <- list(show)
+  if (!missing(x)) params["x"] <- list(x)
+  if (!missing(y)) params["y"] <- list(y)
+  .act(viewer, "compute.value-axes", params, "cellucid_compute_value_axes()")
+}
+
+# compute.velocity: Compute RNA velocity
+cellucid_compute_velocity <- function(viewer, ..., basis = NULL, basis2 = FALSE, cells = "auto", genes = NULL, graph = NULL, if_exists = "replace", key_added = NULL, matrix = NULL, min_r2 = 0.01, mode = "stochastic", show = FALSE, unspliced = NULL) {
+  .only_by_name("cellucid_compute_velocity", ...)
+  params <- list()
+  if (!missing(basis)) params["basis"] <- list(basis)
+  if (!missing(basis2)) params["basis2"] <- list(basis2)
+  if (!missing(cells)) params["cells"] <- list(cells)
+  if (!missing(genes)) params["genes"] <- list(genes)
+  if (!missing(graph)) params["graph"] <- list(graph)
+  if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
+  if (!missing(key_added)) params["key_added"] <- list(key_added)
+  if (!missing(matrix)) params["matrix"] <- list(matrix)
+  if (!missing(min_r2)) params["min_r2"] <- list(min_r2)
+  if (!missing(mode)) params["mode"] <- list(mode)
+  if (!missing(show)) params["show"] <- list(show)
+  if (!missing(unspliced)) params["unspliced"] <- list(unspliced)
+  .act(viewer, "compute.velocity", params, "cellucid_compute_velocity()")
+}
+
+# compute.velocity-fates: Compute velocity fates
+cellucid_compute_velocity_fates <- function(viewer, ..., cells = "auto", connectivity_weight = 0.2, genes = NULL, graph = NULL, if_exists = "replace", key_added = NULL, matrix = NULL, min_r2 = 0.01, mode = "stochastic", n_cells = 30, show = FALSE, terminal_states = NULL, unspliced = NULL) {
+  .only_by_name("cellucid_compute_velocity_fates", ...)
+  params <- list()
+  if (!missing(cells)) params["cells"] <- list(cells)
+  if (!missing(connectivity_weight)) params["connectivity_weight"] <- list(connectivity_weight)
+  if (!missing(genes)) params["genes"] <- list(genes)
+  if (!missing(graph)) params["graph"] <- list(graph)
+  if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
+  if (!missing(key_added)) params["key_added"] <- list(key_added)
+  if (!missing(matrix)) params["matrix"] <- list(matrix)
+  if (!missing(min_r2)) params["min_r2"] <- list(min_r2)
+  if (!missing(mode)) params["mode"] <- list(mode)
+  if (!missing(n_cells)) params["n_cells"] <- list(n_cells)
+  if (!missing(show)) params["show"] <- list(show)
+  if (!missing(terminal_states)) params["terminal_states"] <- list(terminal_states)
+  if (!missing(unspliced)) params["unspliced"] <- list(unspliced)
+  .act(viewer, "compute.velocity-fates", params, "cellucid_compute_velocity_fates()")
+}
+
+# compute.weighted-neighbors: Compute weighted neighbors
+cellucid_compute_weighted_neighbors <- function(viewer, ..., cells = "auto", if_exists = "replace", key_added = NULL, n_multineighbors = 200, n_neighbors = 20, protein_pcs = NULL, protein_rep = NULL, random_state = 0, rna_pcs = NULL, rna_rep = NULL, show = FALSE) {
+  .only_by_name("cellucid_compute_weighted_neighbors", ...)
+  params <- list()
+  if (!missing(cells)) params["cells"] <- list(cells)
+  if (!missing(if_exists)) params["if_exists"] <- list(if_exists)
+  if (!missing(key_added)) params["key_added"] <- list(key_added)
+  if (!missing(n_multineighbors)) params["n_multineighbors"] <- list(n_multineighbors)
+  if (!missing(n_neighbors)) params["n_neighbors"] <- list(n_neighbors)
+  if (!missing(protein_pcs)) params["protein_pcs"] <- list(protein_pcs)
+  if (!missing(protein_rep)) params["protein_rep"] <- list(protein_rep)
+  if (!missing(random_state)) params["random_state"] <- list(random_state)
+  if (!missing(rna_pcs)) params["rna_pcs"] <- list(rna_pcs)
+  if (!missing(rna_rep)) params["rna_rep"] <- list(rna_rep)
+  if (!missing(show)) params["show"] <- list(show)
+  .act(viewer, "compute.weighted-neighbors", params, "cellucid_compute_weighted_neighbors()")
+}
+
 # dataset.open: Open a dataset
-cellucid_dataset_open <- function(viewer, name, allocation = "proportional", count, embedding, field, fraction, kind = "any", method = NULL, seed = NULL) {
+cellucid_dataset_open <- function(viewer, name, ..., allocation = "proportional", count, embedding, field, fraction, kind = "any", method = NULL, seed = NULL) {
+  .only_by_name("cellucid_dataset_open", ...)
   if (missing(name)) .missing_action_param("cellucid_dataset_open", "name")
   params <- list(name = name)
   if (!missing(allocation)) params["allocation"] <- list(allocation)
@@ -1057,31 +1751,38 @@ cellucid_dataset_open <- function(viewer, name, allocation = "proportional", cou
 }
 
 # dataset.share-link: Make a share link
-cellucid_dataset_share_link <- function(viewer) {
+cellucid_dataset_share_link <- function(viewer, ..., session) {
+  .only_by_name("cellucid_dataset_share_link", ...)
   params <- list()
+  if (!missing(session)) params["session"] <- list(session)
   .act(viewer, "dataset.share-link", params, "cellucid_dataset_share_link()")
 }
 
 # dataset.summary: Read the dataset summary
-cellucid_dataset_summary <- function(viewer) {
+cellucid_dataset_summary <- function(viewer, ..., when_open = FALSE) {
+  .only_by_name("cellucid_dataset_summary", ...)
   params <- list()
+  if (!missing(when_open)) params["when_open"] <- list(when_open)
   .act(viewer, "dataset.summary", params, "cellucid_dataset_summary()")
 }
 
 # datasets.list: List the datasets to open
-cellucid_datasets_list <- function(viewer) {
+cellucid_datasets_list <- function(viewer, ...) {
+  .only_by_name("cellucid_datasets_list", ...)
   params <- list()
   .act(viewer, "datasets.list", params, "cellucid_datasets_list()")
 }
 
 # display.reset: Reset the camera and display
-cellucid_display_reset <- function(viewer) {
+cellucid_display_reset <- function(viewer, ...) {
+  .only_by_name("cellucid_display_reset", ...)
   params <- list()
   .act(viewer, "display.reset", params, "cellucid_display_reset()")
 }
 
 # embedding.push: Add an embedding
-cellucid_embedding_push <- function(viewer, key, n_obs, cells, dimensions, values, show = FALSE) {
+cellucid_embedding_push <- function(viewer, key, n_obs, cells, dimensions, values, ..., show = FALSE) {
+  .only_by_name("cellucid_embedding_push", ...)
   if (missing(key)) .missing_action_param("cellucid_embedding_push", "key")
   if (missing(n_obs)) .missing_action_param("cellucid_embedding_push", "n_obs")
   if (missing(cells)) .missing_action_param("cellucid_embedding_push", "cells")
@@ -1093,23 +1794,36 @@ cellucid_embedding_push <- function(viewer, key, n_obs, cells, dimensions, value
 }
 
 # expression.transform.set: Set the expression values
-cellucid_expression_transform_set <- function(viewer, log1p, normalize, target) {
+cellucid_expression_transform_set <- function(viewer, ..., log1p, normalize, proteins, target) {
+  .only_by_name("cellucid_expression_transform_set", ...)
   params <- list()
   if (!missing(log1p)) params["log1p"] <- list(log1p)
   if (!missing(normalize)) params["normalize"] <- list(normalize)
+  if (!missing(proteins)) params["proteins"] <- list(proteins)
   if (!missing(target)) params["target"] <- list(target)
   .act(viewer, "expression.transform.set", params, "cellucid_expression_transform_set()")
 }
 
 # field.categories: Read the categories of a field
-cellucid_field_categories <- function(viewer, field) {
+cellucid_field_categories <- function(viewer, field, ...) {
+  .only_by_name("cellucid_field_categories", ...)
   if (missing(field)) .missing_action_param("cellucid_field_categories", "field")
   params <- list(field = field)
   .act(viewer, "field.categories", params, "cellucid_field_categories()")
 }
 
+# field.combine: Combine categorical columns
+cellucid_field_combine <- function(viewer, fields, ..., name) {
+  .only_by_name("cellucid_field_combine", ...)
+  if (missing(fields)) .missing_action_param("cellucid_field_combine", "fields")
+  params <- list(fields = fields)
+  if (!missing(name)) params["name"] <- list(name)
+  .act(viewer, "field.combine", params, "cellucid_field_combine()")
+}
+
 # field.consensus: Build the consensus column
-cellucid_field_consensus <- function(viewer, key, field, mapping, settings, provenance) {
+cellucid_field_consensus <- function(viewer, key, field, mapping, settings, provenance, ...) {
+  .only_by_name("cellucid_field_consensus", ...)
   if (missing(key)) .missing_action_param("cellucid_field_consensus", "key")
   if (missing(field)) .missing_action_param("cellucid_field_consensus", "field")
   if (missing(mapping)) .missing_action_param("cellucid_field_consensus", "mapping")
@@ -1120,7 +1834,8 @@ cellucid_field_consensus <- function(viewer, key, field, mapping, settings, prov
 }
 
 # field.create-from-pages: Make a field from highlight pages
-cellucid_field_create_from_pages <- function(viewer, key, pages, intersection_labels, overlap = "first", overlap_label = "Overlap", rest, uncovered_label = "Unassigned") {
+cellucid_field_create_from_pages <- function(viewer, key, pages, ..., intersection_labels, overlap = "first", overlap_label = "Overlap", rest, uncovered_label = "Unassigned") {
+  .only_by_name("cellucid_field_create_from_pages", ...)
   if (missing(key)) .missing_action_param("cellucid_field_create_from_pages", "key")
   if (missing(pages)) .missing_action_param("cellucid_field_create_from_pages", "pages")
   params <- list(key = key, pages = pages)
@@ -1132,30 +1847,58 @@ cellucid_field_create_from_pages <- function(viewer, key, pages, intersection_la
   .act(viewer, "field.create-from-pages", params, "cellucid_field_create_from_pages()")
 }
 
+# field.cut: Cut a numeric field into categories
+cellucid_field_cut <- function(viewer, field, ..., edges, labels, name, parts) {
+  .only_by_name("cellucid_field_cut", ...)
+  if (missing(field)) .missing_action_param("cellucid_field_cut", "field")
+  params <- list(field = field)
+  if (!missing(edges)) params["edges"] <- list(edges)
+  if (!missing(labels)) params["labels"] <- list(labels)
+  if (!missing(name)) params["name"] <- list(name)
+  if (!missing(parts)) params["parts"] <- list(parts)
+  .act(viewer, "field.cut", params, "cellucid_field_cut()")
+}
+
 # field.delete: Delete a field
-cellucid_field_delete <- function(viewer, field) {
+cellucid_field_delete <- function(viewer, field, ...) {
+  .only_by_name("cellucid_field_delete", ...)
   if (missing(field)) .missing_action_param("cellucid_field_delete", "field")
   params <- list(field = field)
   .act(viewer, "field.delete", params, "cellucid_field_delete()")
 }
 
 # field.duplicate: Duplicate a field
-cellucid_field_duplicate <- function(viewer, field, name) {
+cellucid_field_duplicate <- function(viewer, field, ..., name, view) {
+  .only_by_name("cellucid_field_duplicate", ...)
   if (missing(field)) .missing_action_param("cellucid_field_duplicate", "field")
   params <- list(field = field)
   if (!missing(name)) params["name"] <- list(name)
+  if (!missing(view)) params["view"] <- list(view)
   .act(viewer, "field.duplicate", params, "cellucid_field_duplicate()")
 }
 
 # field.export: Export a field
-cellucid_field_export <- function(viewer, field) {
+cellucid_field_export <- function(viewer, field, ..., save_to = NULL) {
+  .only_by_name("cellucid_field_export", ...)
   if (missing(field)) .missing_action_param("cellucid_field_export", "field")
   params <- list(field = field)
-  .act(viewer, "field.export", params, "cellucid_field_export()")
+  .act(viewer, "field.export", params, "cellucid_field_export()", save_to)
+}
+
+# field.from-table: Add facts about categories
+cellucid_field_from_table <- function(viewer, field, columns, ..., from = NULL, rows) {
+  .only_by_name("cellucid_field_from_table", ...)
+  if (missing(field)) .missing_action_param("cellucid_field_from_table", "field")
+  if (missing(columns)) .missing_action_param("cellucid_field_from_table", "columns")
+  params <- list(field = field, columns = columns)
+  if (!missing(from)) params["from"] <- list(from)
+  if (!missing(rows)) params["rows"] <- list(rows)
+  .act(viewer, "field.from-table", params, "cellucid_field_from_table()")
 }
 
 # field.group: Group categories into a new field
-cellucid_field_group <- function(viewer, field, groups, name, rest = NULL) {
+cellucid_field_group <- function(viewer, field, groups, ..., name, rest = NULL) {
+  .only_by_name("cellucid_field_group", ...)
   if (missing(field)) .missing_action_param("cellucid_field_group", "field")
   if (missing(groups)) .missing_action_param("cellucid_field_group", "groups")
   params <- list(field = field, groups = groups)
@@ -1165,7 +1908,8 @@ cellucid_field_group <- function(viewer, field, groups, name, rest = NULL) {
 }
 
 # field.purge: Delete a deleted field for good
-cellucid_field_purge <- function(viewer, field, which) {
+cellucid_field_purge <- function(viewer, field, ..., which) {
+  .only_by_name("cellucid_field_purge", ...)
   if (missing(field)) .missing_action_param("cellucid_field_purge", "field")
   params <- list(field = field)
   if (!missing(which)) params["which"] <- list(which)
@@ -1173,7 +1917,8 @@ cellucid_field_purge <- function(viewer, field, which) {
 }
 
 # field.push: Add a column of values
-cellucid_field_push <- function(viewer, key, kind, categories, n_obs, cells, values) {
+cellucid_field_push <- function(viewer, key, kind, categories, n_obs, cells, values, ..., from, note) {
+  .only_by_name("cellucid_field_push", ...)
   if (missing(key)) .missing_action_param("cellucid_field_push", "key")
   if (missing(kind)) .missing_action_param("cellucid_field_push", "kind")
   if (missing(categories)) .missing_action_param("cellucid_field_push", "categories")
@@ -1181,11 +1926,14 @@ cellucid_field_push <- function(viewer, key, kind, categories, n_obs, cells, val
   if (missing(cells)) .missing_action_param("cellucid_field_push", "cells")
   if (missing(values)) .missing_action_param("cellucid_field_push", "values")
   params <- list(key = key, kind = kind, categories = categories, n_obs = n_obs, cells = cells, values = values)
+  if (!missing(from)) params["from"] <- list(from)
+  if (!missing(note)) params["note"] <- list(note)
   .act(viewer, "field.push", params, "cellucid_field_push()")
 }
 
 # field.rename: Rename a field
-cellucid_field_rename <- function(viewer, field, name) {
+cellucid_field_rename <- function(viewer, field, name, ...) {
+  .only_by_name("cellucid_field_rename", ...)
   if (missing(field)) .missing_action_param("cellucid_field_rename", "field")
   if (missing(name)) .missing_action_param("cellucid_field_rename", "name")
   params <- list(field = field, name = name)
@@ -1193,7 +1941,8 @@ cellucid_field_rename <- function(viewer, field, name) {
 }
 
 # field.restore: Restore a deleted field
-cellucid_field_restore <- function(viewer, field, which) {
+cellucid_field_restore <- function(viewer, field, ..., which) {
+  .only_by_name("cellucid_field_restore", ...)
   if (missing(field)) .missing_action_param("cellucid_field_restore", "field")
   params <- list(field = field)
   if (!missing(which)) params["which"] <- list(which)
@@ -1201,18 +1950,21 @@ cellucid_field_restore <- function(viewer, field, which) {
 }
 
 # field.revert-name: Restore a field's original name
-cellucid_field_revert_name <- function(viewer, field) {
+cellucid_field_revert_name <- function(viewer, field, ...) {
+  .only_by_name("cellucid_field_revert_name", ...)
   if (missing(field)) .missing_action_param("cellucid_field_revert_name", "field")
   params <- list(field = field)
   .act(viewer, "field.revert-name", params, "cellucid_field_revert_name()")
 }
 
-# field.summary: Summarize a field per category
-cellucid_field_summary <- function(viewer, field, by, categories, top = 50, visible_only = FALSE, within) {
-  if (missing(field)) .missing_action_param("cellucid_field_summary", "field")
+# field.summary: Summarize fields per category
+cellucid_field_summary <- function(viewer, fields, by, ..., categories, statistics, top = 50, visible_only = TRUE, within) {
+  .only_by_name("cellucid_field_summary", ...)
+  if (missing(fields)) .missing_action_param("cellucid_field_summary", "fields")
   if (missing(by)) .missing_action_param("cellucid_field_summary", "by")
-  params <- list(field = field, by = by)
+  params <- list(fields = fields, by = by)
   if (!missing(categories)) params["categories"] <- list(categories)
+  if (!missing(statistics)) params["statistics"] <- list(statistics)
   if (!missing(top)) params["top"] <- list(top)
   if (!missing(visible_only)) params["visible_only"] <- list(visible_only)
   if (!missing(within)) params["within"] <- list(within)
@@ -1220,7 +1972,8 @@ cellucid_field_summary <- function(viewer, field, by, categories, top = 50, visi
 }
 
 # fields.list: List the fields
-cellucid_fields_list <- function(viewer, kind, query) {
+cellucid_fields_list <- function(viewer, ..., kind, query) {
+  .only_by_name("cellucid_fields_list", ...)
   params <- list()
   if (!missing(kind)) params["kind"] <- list(kind)
   if (!missing(query)) params["query"] <- list(query)
@@ -1228,13 +1981,15 @@ cellucid_fields_list <- function(viewer, kind, query) {
 }
 
 # figure-export.get: Read the figure export settings
-cellucid_figure_export_get <- function(viewer) {
+cellucid_figure_export_get <- function(viewer, ...) {
+  .only_by_name("cellucid_figure_export_get", ...)
   params <- list()
   .act(viewer, "figure-export.get", params, "cellucid_figure_export_get()")
 }
 
 # figure-export.set: Change figure export settings
-cellucid_figure_export_set <- function(viewer, auto_text_size, background, background_color, depth_sort, download, dpi, emphasize_selection, export_all_views, font_family, font_sizes, frame, include_axes, include_legend, legend_position, optimized_target_count, preview, reference_grid, selection_muted_opacity, show_orientation, size_preset, svg_strategy, title, title_follows_dataset, width, x_label, y_label) {
+cellucid_figure_export_set <- function(viewer, ..., auto_text_size, background, background_color, depth_sort, download, dpi, emphasize_selection, export_all_views, font_family, font_sizes, frame, height, include_axes, include_legend, legend_position, optimized_target_count, preview, reference_grid, selection_muted_opacity, show_orientation, size_preset, svg_strategy, title, title_follows_dataset, width, x_label, y_label) {
+  .only_by_name("cellucid_figure_export_set", ...)
   params <- list()
   if (!missing(auto_text_size)) params["auto_text_size"] <- list(auto_text_size)
   if (!missing(background)) params["background"] <- list(background)
@@ -1247,6 +2002,7 @@ cellucid_figure_export_set <- function(viewer, auto_text_size, background, backg
   if (!missing(font_family)) params["font_family"] <- list(font_family)
   if (!missing(font_sizes)) params["font_sizes"] <- list(font_sizes)
   if (!missing(frame)) params["frame"] <- list(frame)
+  if (!missing(height)) params["height"] <- list(height)
   if (!missing(include_axes)) params["include_axes"] <- list(include_axes)
   if (!missing(include_legend)) params["include_legend"] <- list(include_legend)
   if (!missing(legend_position)) params["legend_position"] <- list(legend_position)
@@ -1266,13 +2022,83 @@ cellucid_figure_export_set <- function(viewer, auto_text_size, background, backg
 }
 
 # figure.export: Export the figure
-cellucid_figure_export <- function(viewer) {
+cellucid_figure_export <- function(viewer, ..., format, save_to = NULL) {
+  .only_by_name("cellucid_figure_export", ...)
   params <- list()
-  .act(viewer, "figure.export", params, "cellucid_figure_export()")
+  if (!missing(format)) params["format"] <- list(format)
+  .act(viewer, "figure.export", params, "cellucid_figure_export()", save_to)
+}
+
+# figure.page.export: Save the figure page
+cellucid_figure_page_export <- function(viewer, ..., dpi = 300, format, save_to = NULL) {
+  .only_by_name("cellucid_figure_page_export", ...)
+  params <- list()
+  if (!missing(dpi)) params["dpi"] <- list(dpi)
+  if (!missing(format)) params["format"] <- list(format)
+  .act(viewer, "figure.page.export", params, "cellucid_figure_page_export()", save_to)
+}
+
+# figure.page.get: Read the figure page
+cellucid_figure_page_get <- function(viewer, ...) {
+  .only_by_name("cellucid_figure_page_get", ...)
+  params <- list()
+  .act(viewer, "figure.page.get", params, "cellucid_figure_page_get()")
+}
+
+# figure.page.set: Lay out the figure page
+cellucid_figure_page_set <- function(viewer, ..., draw, heights, letters, rows, shares, width) {
+  .only_by_name("cellucid_figure_page_set", ...)
+  params <- list()
+  if (!missing(draw)) params["draw"] <- list(draw)
+  if (!missing(heights)) params["heights"] <- list(heights)
+  if (!missing(letters)) params["letters"] <- list(letters)
+  if (!missing(rows)) params["rows"] <- list(rows)
+  if (!missing(shares)) params["shares"] <- list(shares)
+  if (!missing(width)) params["width"] <- list(width)
+  .act(viewer, "figure.page.set", params, "cellucid_figure_page_set()")
+}
+
+# figure.panel.add: Add a panel to the figure page
+cellucid_figure_panel_add <- function(viewer, ..., analysis, diagnostic, height, in_, panel, pick, result, row, share, text, view) {
+  .only_by_name("cellucid_figure_panel_add", ...)
+  params <- list()
+  if (!missing(analysis)) params["analysis"] <- list(analysis)
+  if (!missing(diagnostic)) params["diagnostic"] <- list(diagnostic)
+  if (!missing(height)) params["height"] <- list(height)
+  if (!missing(in_)) params["in"] <- list(in_)
+  if (!missing(panel)) params["panel"] <- list(panel)
+  if (!missing(pick)) params["pick"] <- list(pick)
+  if (!missing(result)) params["result"] <- list(result)
+  if (!missing(row)) params["row"] <- list(row)
+  if (!missing(share)) params["share"] <- list(share)
+  if (!missing(text)) params["text"] <- list(text)
+  if (!missing(view)) params["view"] <- list(view)
+  .act(viewer, "figure.panel.add", params, "cellucid_figure_panel_add()")
+}
+
+# figure.panel.remove: Take a panel off the figure page
+cellucid_figure_panel_remove <- function(viewer, panel, ...) {
+  .only_by_name("cellucid_figure_panel_remove", ...)
+  if (missing(panel)) .missing_action_param("cellucid_figure_panel_remove", "panel")
+  params <- list(panel = panel)
+  .act(viewer, "figure.panel.remove", params, "cellucid_figure_panel_remove()")
+}
+
+# figure.panel.set: Change a panel of the figure page
+cellucid_figure_panel_set <- function(viewer, panel, ..., draw, share, text, view) {
+  .only_by_name("cellucid_figure_panel_set", ...)
+  if (missing(panel)) .missing_action_param("cellucid_figure_panel_set", "panel")
+  params <- list(panel = panel)
+  if (!missing(draw)) params["draw"] <- list(draw)
+  if (!missing(share)) params["share"] <- list(share)
+  if (!missing(text)) params["text"] <- list(text)
+  if (!missing(view)) params["view"] <- list(view)
+  .act(viewer, "figure.panel.set", params, "cellucid_figure_panel_set()")
 }
 
 # filter.category.all: Show or hide every category
-cellucid_filter_category_all <- function(viewer, field, visible) {
+cellucid_filter_category_all <- function(viewer, field, visible, ...) {
+  .only_by_name("cellucid_filter_category_all", ...)
   if (missing(field)) .missing_action_param("cellucid_filter_category_all", "field")
   if (missing(visible)) .missing_action_param("cellucid_filter_category_all", "visible")
   params <- list(field = field, visible = visible)
@@ -1280,7 +2106,8 @@ cellucid_filter_category_all <- function(viewer, field, visible) {
 }
 
 # filter.category.cell-count: Keep N cells of a category
-cellucid_filter_category_cell_count <- function(viewer, field, category, count, seed = 0) {
+cellucid_filter_category_cell_count <- function(viewer, field, category, count, ..., seed = 0) {
+  .only_by_name("cellucid_filter_category_cell_count", ...)
   if (missing(field)) .missing_action_param("cellucid_filter_category_cell_count", "field")
   if (missing(category)) .missing_action_param("cellucid_filter_category_cell_count", "category")
   if (missing(count)) .missing_action_param("cellucid_filter_category_cell_count", "count")
@@ -1290,7 +2117,8 @@ cellucid_filter_category_cell_count <- function(viewer, field, category, count, 
 }
 
 # filter.category.missing: Show or hide cells without a category
-cellucid_filter_category_missing <- function(viewer, field, visible) {
+cellucid_filter_category_missing <- function(viewer, field, visible, ...) {
+  .only_by_name("cellucid_filter_category_missing", ...)
   if (missing(field)) .missing_action_param("cellucid_filter_category_missing", "field")
   if (missing(visible)) .missing_action_param("cellucid_filter_category_missing", "visible")
   params <- list(field = field, visible = visible)
@@ -1298,7 +2126,8 @@ cellucid_filter_category_missing <- function(viewer, field, visible) {
 }
 
 # filter.category.visibility: Show or hide categories
-cellucid_filter_category_visibility <- function(viewer, field, categories, visible) {
+cellucid_filter_category_visibility <- function(viewer, field, categories, visible, ...) {
+  .only_by_name("cellucid_filter_category_visibility", ...)
   if (missing(field)) .missing_action_param("cellucid_filter_category_visibility", "field")
   if (missing(categories)) .missing_action_param("cellucid_filter_category_visibility", "categories")
   if (missing(visible)) .missing_action_param("cellucid_filter_category_visibility", "visible")
@@ -1307,7 +2136,8 @@ cellucid_filter_category_visibility <- function(viewer, field, categories, visib
 }
 
 # filter.continuous.range: Set a visible range
-cellucid_filter_continuous_range <- function(viewer, field, min, max) {
+cellucid_filter_continuous_range <- function(viewer, field, min, max, ...) {
+  .only_by_name("cellucid_filter_continuous_range", ...)
   if (missing(field)) .missing_action_param("cellucid_filter_continuous_range", "field")
   if (missing(min)) .missing_action_param("cellucid_filter_continuous_range", "min")
   if (missing(max)) .missing_action_param("cellucid_filter_continuous_range", "max")
@@ -1316,14 +2146,16 @@ cellucid_filter_continuous_range <- function(viewer, field, min, max) {
 }
 
 # filter.continuous.reset: Reset a visible range
-cellucid_filter_continuous_reset <- function(viewer, field) {
+cellucid_filter_continuous_reset <- function(viewer, field, ...) {
+  .only_by_name("cellucid_filter_continuous_reset", ...)
   if (missing(field)) .missing_action_param("cellucid_filter_continuous_reset", "field")
   params <- list(field = field)
   .act(viewer, "filter.continuous.reset", params, "cellucid_filter_continuous_reset()")
 }
 
 # filter.enable: Turn a filter on or off
-cellucid_filter_enable <- function(viewer, field, kind, enabled) {
+cellucid_filter_enable <- function(viewer, field, kind, enabled, ...) {
+  .only_by_name("cellucid_filter_enable", ...)
   if (missing(field)) .missing_action_param("cellucid_filter_enable", "field")
   if (missing(kind)) .missing_action_param("cellucid_filter_enable", "kind")
   if (missing(enabled)) .missing_action_param("cellucid_filter_enable", "enabled")
@@ -1332,7 +2164,8 @@ cellucid_filter_enable <- function(viewer, field, kind, enabled) {
 }
 
 # filter.outlier: Filter outliers
-cellucid_filter_outlier <- function(viewer, field, threshold) {
+cellucid_filter_outlier <- function(viewer, field, threshold, ...) {
+  .only_by_name("cellucid_filter_outlier", ...)
   if (missing(field)) .missing_action_param("cellucid_filter_outlier", "field")
   if (missing(threshold)) .missing_action_param("cellucid_filter_outlier", "threshold")
   params <- list(field = field, threshold = threshold)
@@ -1340,7 +2173,8 @@ cellucid_filter_outlier <- function(viewer, field, threshold) {
 }
 
 # filter.remove: Remove a filter
-cellucid_filter_remove <- function(viewer, field, kind) {
+cellucid_filter_remove <- function(viewer, field, kind, ...) {
+  .only_by_name("cellucid_filter_remove", ...)
   if (missing(field)) .missing_action_param("cellucid_filter_remove", "field")
   if (missing(kind)) .missing_action_param("cellucid_filter_remove", "kind")
   params <- list(field = field, kind = kind)
@@ -1348,7 +2182,8 @@ cellucid_filter_remove <- function(viewer, field, kind) {
 }
 
 # gene-set.save: Keep a gene set
-cellucid_gene_set_save <- function(viewer, name, genes, description = "") {
+cellucid_gene_set_save <- function(viewer, name, genes, ..., description = "") {
+  .only_by_name("cellucid_gene_set_save", ...)
   if (missing(name)) .missing_action_param("cellucid_gene_set_save", "name")
   if (missing(genes)) .missing_action_param("cellucid_gene_set_save", "genes")
   params <- list(name = name, genes = genes)
@@ -1357,7 +2192,8 @@ cellucid_gene_set_save <- function(viewer, name, genes, description = "") {
 }
 
 # genes.search: Search the genes
-cellucid_genes_search <- function(viewer, limit = 20, names, query) {
+cellucid_genes_search <- function(viewer, ..., limit = 20, names, query) {
+  .only_by_name("cellucid_genes_search", ...)
   params <- list()
   if (!missing(limit)) params["limit"] <- list(limit)
   if (!missing(names)) params["names"] <- list(names)
@@ -1366,7 +2202,8 @@ cellucid_genes_search <- function(viewer, limit = 20, names, query) {
 }
 
 # graph.push: Add a neighbor graph
-cellucid_graph_push <- function(viewer, key, n_obs, cells, indptr, indices, data, show = FALSE) {
+cellucid_graph_push <- function(viewer, key, n_obs, cells, indptr, indices, data, ..., show = FALSE) {
+  .only_by_name("cellucid_graph_push", ...)
   if (missing(key)) .missing_action_param("cellucid_graph_push", "key")
   if (missing(n_obs)) .missing_action_param("cellucid_graph_push", "n_obs")
   if (missing(cells)) .missing_action_param("cellucid_graph_push", "cells")
@@ -1378,8 +2215,23 @@ cellucid_graph_push <- function(viewer, key, n_obs, cells, indptr, indices, data
   .act(viewer, "graph.push", params, "cellucid_graph_push()")
 }
 
+# highlight.box: Highlight a box on a picture
+cellucid_highlight_box <- function(viewer, picture, left, top, right, bottom, ..., color, page) {
+  .only_by_name("cellucid_highlight_box", ...)
+  if (missing(picture)) .missing_action_param("cellucid_highlight_box", "picture")
+  if (missing(left)) .missing_action_param("cellucid_highlight_box", "left")
+  if (missing(top)) .missing_action_param("cellucid_highlight_box", "top")
+  if (missing(right)) .missing_action_param("cellucid_highlight_box", "right")
+  if (missing(bottom)) .missing_action_param("cellucid_highlight_box", "bottom")
+  params <- list(picture = picture, left = left, top = top, right = right, bottom = bottom)
+  if (!missing(color)) params["color"] <- list(color)
+  if (!missing(page)) params["page"] <- list(page)
+  .act(viewer, "highlight.box", params, "cellucid_highlight_box()")
+}
+
 # highlight.category: Highlight categories
-cellucid_highlight_category <- function(viewer, field, categories, color, page) {
+cellucid_highlight_category <- function(viewer, field, categories, ..., color, page) {
+  .only_by_name("cellucid_highlight_category", ...)
   if (missing(field)) .missing_action_param("cellucid_highlight_category", "field")
   if (missing(categories)) .missing_action_param("cellucid_highlight_category", "categories")
   params <- list(field = field, categories = categories)
@@ -1389,7 +2241,8 @@ cellucid_highlight_category <- function(viewer, field, categories, color, page) 
 }
 
 # highlight.cells: Highlight cells
-cellucid_highlight_cells <- function(viewer, cells, color, label, page, tool = "annotation") {
+cellucid_highlight_cells <- function(viewer, cells, ..., color, label, page, tool = "annotation") {
+  .only_by_name("cellucid_highlight_cells", ...)
   if (missing(cells)) .missing_action_param("cellucid_highlight_cells", "cells")
   params <- list(cells = cells)
   if (!missing(color)) params["color"] <- list(color)
@@ -1400,13 +2253,15 @@ cellucid_highlight_cells <- function(viewer, cells, color, label, page, tool = "
 }
 
 # highlight.clear-all: Clear every highlight
-cellucid_highlight_clear_all <- function(viewer) {
+cellucid_highlight_clear_all <- function(viewer, ...) {
+  .only_by_name("cellucid_highlight_clear_all", ...)
   params <- list()
   .act(viewer, "highlight.clear-all", params, "cellucid_highlight_clear_all()")
 }
 
 # highlight.group.remove: Remove a highlight group
-cellucid_highlight_group_remove <- function(viewer, group, page) {
+cellucid_highlight_group_remove <- function(viewer, group, ..., page) {
+  .only_by_name("cellucid_highlight_group_remove", ...)
   if (missing(group)) .missing_action_param("cellucid_highlight_group_remove", "group")
   params <- list(group = group)
   if (!missing(page)) params["page"] <- list(page)
@@ -1414,7 +2269,8 @@ cellucid_highlight_group_remove <- function(viewer, group, page) {
 }
 
 # highlight.group.toggle: Show or hide a highlight group
-cellucid_highlight_group_toggle <- function(viewer, group, enabled, page) {
+cellucid_highlight_group_toggle <- function(viewer, group, enabled, ..., page) {
+  .only_by_name("cellucid_highlight_group_toggle", ...)
   if (missing(group)) .missing_action_param("cellucid_highlight_group_toggle", "group")
   if (missing(enabled)) .missing_action_param("cellucid_highlight_group_toggle", "enabled")
   params <- list(group = group, enabled = enabled)
@@ -1423,14 +2279,16 @@ cellucid_highlight_group_toggle <- function(viewer, group, enabled, page) {
 }
 
 # highlight.page.clear: Clear a highlight page
-cellucid_highlight_page_clear <- function(viewer, page) {
+cellucid_highlight_page_clear <- function(viewer, ..., page) {
+  .only_by_name("cellucid_highlight_page_clear", ...)
   params <- list()
   if (!missing(page)) params["page"] <- list(page)
   .act(viewer, "highlight.page.clear", params, "cellucid_highlight_page_clear()")
 }
 
 # highlight.page.combine: Combine two highlight pages
-cellucid_highlight_page_combine <- function(viewer, pages, operation, name) {
+cellucid_highlight_page_combine <- function(viewer, pages, operation, ..., name) {
+  .only_by_name("cellucid_highlight_page_combine", ...)
   if (missing(pages)) .missing_action_param("cellucid_highlight_page_combine", "pages")
   if (missing(operation)) .missing_action_param("cellucid_highlight_page_combine", "operation")
   params <- list(pages = pages, operation = operation)
@@ -1439,7 +2297,8 @@ cellucid_highlight_page_combine <- function(viewer, pages, operation, name) {
 }
 
 # highlight.page.create: Make a highlight page
-cellucid_highlight_page_create <- function(viewer, color, name) {
+cellucid_highlight_page_create <- function(viewer, ..., color, name) {
+  .only_by_name("cellucid_highlight_page_create", ...)
   params <- list()
   if (!missing(color)) params["color"] <- list(color)
   if (!missing(name)) params["name"] <- list(name)
@@ -1447,14 +2306,16 @@ cellucid_highlight_page_create <- function(viewer, color, name) {
 }
 
 # highlight.page.delete: Delete highlight pages
-cellucid_highlight_page_delete <- function(viewer, pages) {
+cellucid_highlight_page_delete <- function(viewer, pages, ...) {
+  .only_by_name("cellucid_highlight_page_delete", ...)
   if (missing(pages)) .missing_action_param("cellucid_highlight_page_delete", "pages")
   params <- list(pages = pages)
   .act(viewer, "highlight.page.delete", params, "cellucid_highlight_page_delete()")
 }
 
 # highlight.page.recolor: Recolor a highlight page
-cellucid_highlight_page_recolor <- function(viewer, page, color) {
+cellucid_highlight_page_recolor <- function(viewer, page, color, ...) {
+  .only_by_name("cellucid_highlight_page_recolor", ...)
   if (missing(page)) .missing_action_param("cellucid_highlight_page_recolor", "page")
   if (missing(color)) .missing_action_param("cellucid_highlight_page_recolor", "color")
   params <- list(page = page, color = color)
@@ -1462,7 +2323,8 @@ cellucid_highlight_page_recolor <- function(viewer, page, color) {
 }
 
 # highlight.page.rename: Rename a highlight page
-cellucid_highlight_page_rename <- function(viewer, page, name) {
+cellucid_highlight_page_rename <- function(viewer, page, name, ...) {
+  .only_by_name("cellucid_highlight_page_rename", ...)
   if (missing(page)) .missing_action_param("cellucid_highlight_page_rename", "page")
   if (missing(name)) .missing_action_param("cellucid_highlight_page_rename", "name")
   params <- list(page = page, name = name)
@@ -1470,14 +2332,16 @@ cellucid_highlight_page_rename <- function(viewer, page, name) {
 }
 
 # highlight.page.switch: Show a highlight page
-cellucid_highlight_page_switch <- function(viewer, page) {
+cellucid_highlight_page_switch <- function(viewer, page, ...) {
+  .only_by_name("cellucid_highlight_page_switch", ...)
   if (missing(page)) .missing_action_param("cellucid_highlight_page_switch", "page")
   params <- list(page = page)
   .act(viewer, "highlight.page.switch", params, "cellucid_highlight_page_switch()")
 }
 
 # highlight.range: Highlight a range of values
-cellucid_highlight_range <- function(viewer, field, min, max, color, page) {
+cellucid_highlight_range <- function(viewer, field, min, max, ..., color, page) {
+  .only_by_name("cellucid_highlight_range", ...)
   if (missing(field)) .missing_action_param("cellucid_highlight_range", "field")
   if (missing(min)) .missing_action_param("cellucid_highlight_range", "min")
   if (missing(max)) .missing_action_param("cellucid_highlight_range", "max")
@@ -1488,16 +2352,18 @@ cellucid_highlight_range <- function(viewer, field, min, max, color, page) {
 }
 
 # history.anndata.save: Save AnnData with this state
-cellucid_history_anndata_save <- function(viewer, file, in_place, overwrite) {
+cellucid_history_anndata_save <- function(viewer, ..., file, in_place, overwrite, save_to = NULL) {
+  .only_by_name("cellucid_history_anndata_save", ...)
   params <- list()
   if (!missing(file)) params["file"] <- list(file)
   if (!missing(in_place)) params["in_place"] <- list(in_place)
   if (!missing(overwrite)) params["overwrite"] <- list(overwrite)
-  .act(viewer, "history.anndata.save", params, "cellucid_history_anndata_save()")
+  .act(viewer, "history.anndata.save", params, "cellucid_history_anndata_save()", save_to)
 }
 
 # history.bookmark.set: Bookmark a step
-cellucid_history_bookmark_set <- function(viewer, step, name) {
+cellucid_history_bookmark_set <- function(viewer, step, name, ...) {
+  .only_by_name("cellucid_history_bookmark_set", ...)
   if (missing(step)) .missing_action_param("cellucid_history_bookmark_set", "step")
   if (missing(name)) .missing_action_param("cellucid_history_bookmark_set", "name")
   params <- list(step = step, name = name)
@@ -1505,31 +2371,35 @@ cellucid_history_bookmark_set <- function(viewer, step, name) {
 }
 
 # history.branch.apply: Apply a branch's steps here
-cellucid_history_branch_apply <- function(viewer, branch, name, tracker) {
+cellucid_history_branch_apply <- function(viewer, branch, ..., history, name) {
+  .only_by_name("cellucid_history_branch_apply", ...)
   if (missing(branch)) .missing_action_param("cellucid_history_branch_apply", "branch")
   params <- list(branch = branch)
+  if (!missing(history)) params["history"] <- list(history)
   if (!missing(name)) params["name"] <- list(name)
-  if (!missing(tracker)) params["tracker"] <- list(tracker)
   .act(viewer, "history.branch.apply", params, "cellucid_history_branch_apply()")
 }
 
 # history.branch.archive: Archive a branch
-cellucid_history_branch_archive <- function(viewer, branch, archived, tracker) {
+cellucid_history_branch_archive <- function(viewer, branch, archived, ..., history) {
+  .only_by_name("cellucid_history_branch_archive", ...)
   if (missing(branch)) .missing_action_param("cellucid_history_branch_archive", "branch")
   if (missing(archived)) .missing_action_param("cellucid_history_branch_archive", "archived")
   params <- list(branch = branch, archived = archived)
-  if (!missing(tracker)) params["tracker"] <- list(tracker)
+  if (!missing(history)) params["history"] <- list(history)
   .act(viewer, "history.branch.archive", params, "cellucid_history_branch_archive()")
 }
 
 # history.branch.cancel: Cancel a new branch
-cellucid_history_branch_cancel <- function(viewer) {
+cellucid_history_branch_cancel <- function(viewer, ...) {
+  .only_by_name("cellucid_history_branch_cancel", ...)
   params <- list()
   .act(viewer, "history.branch.cancel", params, "cellucid_history_branch_cancel()")
 }
 
 # history.branch.create: Branch here
-cellucid_history_branch_create <- function(viewer, step, name) {
+cellucid_history_branch_create <- function(viewer, step, ..., name) {
+  .only_by_name("cellucid_history_branch_create", ...)
   if (missing(step)) .missing_action_param("cellucid_history_branch_create", "step")
   params <- list(step = step)
   if (!missing(name)) params["name"] <- list(name)
@@ -1537,50 +2407,56 @@ cellucid_history_branch_create <- function(viewer, step, name) {
 }
 
 # history.branch.delete: Delete a branch
-cellucid_history_branch_delete <- function(viewer, branch, tracker, with_sub_branches = FALSE) {
+cellucid_history_branch_delete <- function(viewer, branch, ..., history, with_sub_branches = FALSE) {
+  .only_by_name("cellucid_history_branch_delete", ...)
   if (missing(branch)) .missing_action_param("cellucid_history_branch_delete", "branch")
   params <- list(branch = branch)
-  if (!missing(tracker)) params["tracker"] <- list(tracker)
+  if (!missing(history)) params["history"] <- list(history)
   if (!missing(with_sub_branches)) params["with_sub_branches"] <- list(with_sub_branches)
   .act(viewer, "history.branch.delete", params, "cellucid_history_branch_delete()")
 }
 
 # history.branch.lock: Lock a branch
-cellucid_history_branch_lock <- function(viewer, branch, locked, tracker) {
+cellucid_history_branch_lock <- function(viewer, branch, locked, ..., history) {
+  .only_by_name("cellucid_history_branch_lock", ...)
   if (missing(branch)) .missing_action_param("cellucid_history_branch_lock", "branch")
   if (missing(locked)) .missing_action_param("cellucid_history_branch_lock", "locked")
   params <- list(branch = branch, locked = locked)
-  if (!missing(tracker)) params["tracker"] <- list(tracker)
+  if (!missing(history)) params["history"] <- list(history)
   .act(viewer, "history.branch.lock", params, "cellucid_history_branch_lock()")
 }
 
 # history.branch.rename: Rename a branch
-cellucid_history_branch_rename <- function(viewer, branch, name, tracker) {
+cellucid_history_branch_rename <- function(viewer, branch, name, ..., history) {
+  .only_by_name("cellucid_history_branch_rename", ...)
   if (missing(branch)) .missing_action_param("cellucid_history_branch_rename", "branch")
   if (missing(name)) .missing_action_param("cellucid_history_branch_rename", "name")
   params <- list(branch = branch, name = name)
-  if (!missing(tracker)) params["tracker"] <- list(tracker)
+  if (!missing(history)) params["history"] <- list(history)
   .act(viewer, "history.branch.rename", params, "cellucid_history_branch_rename()")
 }
 
 # history.branch.set-main: Make a branch main
-cellucid_history_branch_set_main <- function(viewer, branch, tracker) {
+cellucid_history_branch_set_main <- function(viewer, branch, ..., history) {
+  .only_by_name("cellucid_history_branch_set_main", ...)
   if (missing(branch)) .missing_action_param("cellucid_history_branch_set_main", "branch")
   params <- list(branch = branch)
-  if (!missing(tracker)) params["tracker"] <- list(tracker)
+  if (!missing(history)) params["history"] <- list(history)
   .act(viewer, "history.branch.set-main", params, "cellucid_history_branch_set_main()")
 }
 
 # history.branch.switch: Switch branch
-cellucid_history_branch_switch <- function(viewer, branch, tracker) {
+cellucid_history_branch_switch <- function(viewer, branch, ..., history) {
+  .only_by_name("cellucid_history_branch_switch", ...)
   if (missing(branch)) .missing_action_param("cellucid_history_branch_switch", "branch")
   params <- list(branch = branch)
-  if (!missing(tracker)) params["tracker"] <- list(tracker)
+  if (!missing(history)) params["history"] <- list(history)
   .act(viewer, "history.branch.switch", params, "cellucid_history_branch_switch()")
 }
 
 # history.branch.without: Branch without a step
-cellucid_history_branch_without <- function(viewer, step, name) {
+cellucid_history_branch_without <- function(viewer, step, ..., name) {
+  .only_by_name("cellucid_history_branch_without", ...)
   if (missing(step)) .missing_action_param("cellucid_history_branch_without", "step")
   params <- list(step = step)
   if (!missing(name)) params["name"] <- list(name)
@@ -1588,14 +2464,16 @@ cellucid_history_branch_without <- function(viewer, step, name) {
 }
 
 # history.clear: Clear the history
-cellucid_history_clear <- function(viewer, keep_state) {
+cellucid_history_clear <- function(viewer, keep_state, ...) {
+  .only_by_name("cellucid_history_clear", ...)
   if (missing(keep_state)) .missing_action_param("cellucid_history_clear", "keep_state")
   params <- list(keep_state = keep_state)
   .act(viewer, "history.clear", params, "cellucid_history_clear()")
 }
 
 # history.diff: Compare two steps
-cellucid_history_diff <- function(viewer, a, b) {
+cellucid_history_diff <- function(viewer, a, b, ...) {
+  .only_by_name("cellucid_history_diff", ...)
   if (missing(a)) .missing_action_param("cellucid_history_diff", "a")
   if (missing(b)) .missing_action_param("cellucid_history_diff", "b")
   params <- list(a = a, b = b)
@@ -1603,71 +2481,80 @@ cellucid_history_diff <- function(viewer, a, b) {
 }
 
 # history.get: Read the history
-cellucid_history_get <- function(viewer, all_branches = FALSE, branch, cursor, fields, limit = 150, since, tracker) {
+cellucid_history_get <- function(viewer, ..., all_branches = FALSE, branch, cursor, fields, history, limit = 150, since) {
+  .only_by_name("cellucid_history_get", ...)
   params <- list()
   if (!missing(all_branches)) params["all_branches"] <- list(all_branches)
   if (!missing(branch)) params["branch"] <- list(branch)
   if (!missing(cursor)) params["cursor"] <- list(cursor)
   if (!missing(fields)) params["fields"] <- list(fields)
+  if (!missing(history)) params["history"] <- list(history)
   if (!missing(limit)) params["limit"] <- list(limit)
   if (!missing(since)) params["since"] <- list(since)
-  if (!missing(tracker)) params["tracker"] <- list(tracker)
   .act(viewer, "history.get", params, "cellucid_history_get()")
 }
 
 # history.group.create: Group steps
-cellucid_history_group_create <- function(viewer, from, to, name) {
+cellucid_history_group_create <- function(viewer, from, to, name, ..., as_one = FALSE) {
+  .only_by_name("cellucid_history_group_create", ...)
   if (missing(from)) .missing_action_param("cellucid_history_group_create", "from")
   if (missing(to)) .missing_action_param("cellucid_history_group_create", "to")
   if (missing(name)) .missing_action_param("cellucid_history_group_create", "name")
   params <- list(from = from, to = to, name = name)
+  if (!missing(as_one)) params["as_one"] <- list(as_one)
   .act(viewer, "history.group.create", params, "cellucid_history_group_create()")
 }
 
 # history.group.extend: Add steps to a group
-cellucid_history_group_extend <- function(viewer, group, to, tracker) {
+cellucid_history_group_extend <- function(viewer, group, to, ..., history) {
+  .only_by_name("cellucid_history_group_extend", ...)
   if (missing(group)) .missing_action_param("cellucid_history_group_extend", "group")
   if (missing(to)) .missing_action_param("cellucid_history_group_extend", "to")
   params <- list(group = group, to = to)
-  if (!missing(tracker)) params["tracker"] <- list(tracker)
+  if (!missing(history)) params["history"] <- list(history)
   .act(viewer, "history.group.extend", params, "cellucid_history_group_extend()")
 }
 
 # history.group.remove: Ungroup
-cellucid_history_group_remove <- function(viewer, group, tracker) {
+cellucid_history_group_remove <- function(viewer, group, ..., history) {
+  .only_by_name("cellucid_history_group_remove", ...)
   if (missing(group)) .missing_action_param("cellucid_history_group_remove", "group")
   params <- list(group = group)
-  if (!missing(tracker)) params["tracker"] <- list(tracker)
+  if (!missing(history)) params["history"] <- list(history)
   .act(viewer, "history.group.remove", params, "cellucid_history_group_remove()")
 }
 
 # history.group.rename: Rename a group
-cellucid_history_group_rename <- function(viewer, group, name, tracker) {
+cellucid_history_group_rename <- function(viewer, group, name, ..., history) {
+  .only_by_name("cellucid_history_group_rename", ...)
   if (missing(group)) .missing_action_param("cellucid_history_group_rename", "group")
   if (missing(name)) .missing_action_param("cellucid_history_group_rename", "name")
   params <- list(group = group, name = name)
-  if (!missing(tracker)) params["tracker"] <- list(tracker)
+  if (!missing(history)) params["history"] <- list(history)
   .act(viewer, "history.group.rename", params, "cellucid_history_group_rename()")
 }
 
 # history.journal.empty: Empty Recently deleted
-cellucid_history_journal_empty <- function(viewer, entry, tracker) {
+cellucid_history_journal_empty <- function(viewer, ..., entry, history) {
+  .only_by_name("cellucid_history_journal_empty", ...)
   params <- list()
   if (!missing(entry)) params["entry"] <- list(entry)
-  if (!missing(tracker)) params["tracker"] <- list(tracker)
+  if (!missing(history)) params["history"] <- list(history)
   .act(viewer, "history.journal.empty", params, "cellucid_history_journal_empty()")
 }
 
 # history.journal.undo: Restore from Recently deleted
-cellucid_history_journal_undo <- function(viewer, entry, tracker) {
+cellucid_history_journal_undo <- function(viewer, entry, ..., history) {
+  .only_by_name("cellucid_history_journal_undo", ...)
   if (missing(entry)) .missing_action_param("cellucid_history_journal_undo", "entry")
   params <- list(entry = entry)
-  if (!missing(tracker)) params["tracker"] <- list(tracker)
+  if (!missing(history)) params["history"] <- list(history)
   .act(viewer, "history.journal.undo", params, "cellucid_history_journal_undo()")
 }
 
 # history.jump: Show a step
-cellucid_history_jump <- function(viewer, at, bookmark, step) {
+cellucid_history_jump <- function(viewer, ..., at, bookmark, step) {
+  .only_by_name("cellucid_history_jump", ...)
   params <- list()
   if (!missing(at)) params["at"] <- list(at)
   if (!missing(bookmark)) params["bookmark"] <- list(bookmark)
@@ -1676,15 +2563,17 @@ cellucid_history_jump <- function(viewer, at, bookmark, step) {
 }
 
 # history.methods: Write the methods paragraph
-cellucid_history_methods <- function(viewer, branch, tracker) {
+cellucid_history_methods <- function(viewer, ..., branch, history) {
+  .only_by_name("cellucid_history_methods", ...)
   params <- list()
   if (!missing(branch)) params["branch"] <- list(branch)
-  if (!missing(tracker)) params["tracker"] <- list(tracker)
+  if (!missing(history)) params["history"] <- list(history)
   .act(viewer, "history.methods", params, "cellucid_history_methods()")
 }
 
 # history.note.add: Add a note
-cellucid_history_note_add <- function(viewer, target, text, from_reply = FALSE) {
+cellucid_history_note_add <- function(viewer, target, text, ..., from_reply = FALSE) {
+  .only_by_name("cellucid_history_note_add", ...)
   if (missing(target)) .missing_action_param("cellucid_history_note_add", "target")
   if (missing(text)) .missing_action_param("cellucid_history_note_add", "text")
   params <- list(target = target, text = text)
@@ -1693,72 +2582,98 @@ cellucid_history_note_add <- function(viewer, target, text, from_reply = FALSE) 
 }
 
 # history.note.edit: Edit a note
-cellucid_history_note_edit <- function(viewer, note, text, tracker) {
+cellucid_history_note_edit <- function(viewer, note, text, ..., history) {
+  .only_by_name("cellucid_history_note_edit", ...)
   if (missing(note)) .missing_action_param("cellucid_history_note_edit", "note")
   if (missing(text)) .missing_action_param("cellucid_history_note_edit", "text")
   params <- list(note = note, text = text)
-  if (!missing(tracker)) params["tracker"] <- list(tracker)
+  if (!missing(history)) params["history"] <- list(history)
   .act(viewer, "history.note.edit", params, "cellucid_history_note_edit()")
 }
 
 # history.note.remove: Remove a note
-cellucid_history_note_remove <- function(viewer, note, tracker) {
+cellucid_history_note_remove <- function(viewer, note, ..., history) {
+  .only_by_name("cellucid_history_note_remove", ...)
   if (missing(note)) .missing_action_param("cellucid_history_note_remove", "note")
   params <- list(note = note)
-  if (!missing(tracker)) params["tracker"] <- list(tracker)
+  if (!missing(history)) params["history"] <- list(history)
   .act(viewer, "history.note.remove", params, "cellucid_history_note_remove()")
 }
 
 # history.pseudocode: Write the pseudocode
-cellucid_history_pseudocode <- function(viewer, branch, tracker) {
+cellucid_history_pseudocode <- function(viewer, ..., branch, history) {
+  .only_by_name("cellucid_history_pseudocode", ...)
   params <- list()
   if (!missing(branch)) params["branch"] <- list(branch)
-  if (!missing(tracker)) params["tracker"] <- list(tracker)
+  if (!missing(history)) params["history"] <- list(history)
   .act(viewer, "history.pseudocode", params, "cellucid_history_pseudocode()")
 }
 
 # history.recording.pause: Pause recording
-cellucid_history_recording_pause <- function(viewer, tracker) {
+cellucid_history_recording_pause <- function(viewer, ..., history) {
+  .only_by_name("cellucid_history_recording_pause", ...)
   params <- list()
-  if (!missing(tracker)) params["tracker"] <- list(tracker)
+  if (!missing(history)) params["history"] <- list(history)
   .act(viewer, "history.recording.pause", params, "cellucid_history_recording_pause()")
 }
 
 # history.recording.resume: Resume recording
-cellucid_history_recording_resume <- function(viewer, tracker) {
+cellucid_history_recording_resume <- function(viewer, ..., history) {
+  .only_by_name("cellucid_history_recording_resume", ...)
   params <- list()
-  if (!missing(tracker)) params["tracker"] <- list(tracker)
+  if (!missing(history)) params["history"] <- list(history)
   .act(viewer, "history.recording.resume", params, "cellucid_history_recording_resume()")
 }
 
 # history.redo: Redo
-cellucid_history_redo <- function(viewer) {
+cellucid_history_redo <- function(viewer, ...) {
+  .only_by_name("cellucid_history_redo", ...)
   params <- list()
   .act(viewer, "history.redo", params, "cellucid_history_redo()")
 }
 
+# history.remove: Remove a history
+cellucid_history_remove <- function(viewer, history, ...) {
+  .only_by_name("cellucid_history_remove", ...)
+  if (missing(history)) .missing_action_param("cellucid_history_remove", "history")
+  params <- list(history = history)
+  .act(viewer, "history.remove", params, "cellucid_history_remove()")
+}
+
+# history.rename: Rename a history
+cellucid_history_rename <- function(viewer, history, name, ...) {
+  .only_by_name("cellucid_history_rename", ...)
+  if (missing(history)) .missing_action_param("cellucid_history_rename", "history")
+  if (missing(name)) .missing_action_param("cellucid_history_rename", "name")
+  params <- list(history = history, name = name)
+  .act(viewer, "history.rename", params, "cellucid_history_rename()")
+}
+
 # history.replay: Replay a saved history
-cellucid_history_replay <- function(viewer, saved, branch, mapping, name, tracker) {
+cellucid_history_replay <- function(viewer, saved, ..., branch, history, mapping, name) {
+  .only_by_name("cellucid_history_replay", ...)
   if (missing(saved)) .missing_action_param("cellucid_history_replay", "saved")
   params <- list(saved = saved)
   if (!missing(branch)) params["branch"] <- list(branch)
+  if (!missing(history)) params["history"] <- list(history)
   if (!missing(mapping)) params["mapping"] <- list(mapping)
   if (!missing(name)) params["name"] <- list(name)
-  if (!missing(tracker)) params["tracker"] <- list(tracker)
   .act(viewer, "history.replay", params, "cellucid_history_replay()")
 }
 
 # history.report: Make the printable report
-cellucid_history_report <- function(viewer, as = "file", file, pictures = "none") {
+cellucid_history_report <- function(viewer, ..., as = "file", file, pictures = "none", save_to = NULL) {
+  .only_by_name("cellucid_history_report", ...)
   params <- list()
   if (!missing(as)) params["as"] <- list(as)
   if (!missing(file)) params["file"] <- list(file)
   if (!missing(pictures)) params["pictures"] <- list(pictures)
-  .act(viewer, "history.report", params, "cellucid_history_report()")
+  .act(viewer, "history.report", params, "cellucid_history_report()", save_to)
 }
 
 # history.save: Save the history in this browser
-cellucid_history_save <- function(viewer, content = "history", name, results = "include") {
+cellucid_history_save <- function(viewer, ..., content = "history", name, results = "include") {
+  .only_by_name("cellucid_history_save", ...)
   params <- list()
   if (!missing(content)) params["content"] <- list(content)
   if (!missing(name)) params["name"] <- list(name)
@@ -1767,58 +2682,76 @@ cellucid_history_save <- function(viewer, content = "history", name, results = "
 }
 
 # history.saved.delete: Delete a saved state
-cellucid_history_saved_delete <- function(viewer, saved) {
+cellucid_history_saved_delete <- function(viewer, saved, ...) {
+  .only_by_name("cellucid_history_saved_delete", ...)
   if (missing(saved)) .missing_action_param("cellucid_history_saved_delete", "saved")
   params <- list(saved = saved)
   .act(viewer, "history.saved.delete", params, "cellucid_history_saved_delete()")
 }
 
 # history.saved.list: List saved states
-cellucid_history_saved_list <- function(viewer) {
+cellucid_history_saved_list <- function(viewer, ...) {
+  .only_by_name("cellucid_history_saved_list", ...)
   params <- list()
   .act(viewer, "history.saved.list", params, "cellucid_history_saved_list()")
 }
 
 # history.saved.open: Open a saved state
-cellucid_history_saved_open <- function(viewer, saved) {
+cellucid_history_saved_open <- function(viewer, saved, ...) {
+  .only_by_name("cellucid_history_saved_open", ...)
   if (missing(saved)) .missing_action_param("cellucid_history_saved_open", "saved")
   params <- list(saved = saved)
   .act(viewer, "history.saved.open", params, "cellucid_history_saved_open()")
 }
 
+# history.script: Write the history as a script
+cellucid_history_script <- function(viewer, ..., branch, file, history) {
+  .only_by_name("cellucid_history_script", ...)
+  params <- list()
+  if (!missing(branch)) params["branch"] <- list(branch)
+  if (!missing(file)) params["file"] <- list(file)
+  if (!missing(history)) params["history"] <- list(history)
+  .act(viewer, "history.script", params, "cellucid_history_script()")
+}
+
 # history.search: Search the history
-cellucid_history_search <- function(viewer, bookmarked, by, domain, flagged, has_note, kind, step_kind, text, tracker) {
+cellucid_history_search <- function(viewer, ..., bookmarked, by, domain, flagged, has_note, history, kind, step_kind, text) {
+  .only_by_name("cellucid_history_search", ...)
   params <- list()
   if (!missing(bookmarked)) params["bookmarked"] <- list(bookmarked)
   if (!missing(by)) params["by"] <- list(by)
   if (!missing(domain)) params["domain"] <- list(domain)
   if (!missing(flagged)) params["flagged"] <- list(flagged)
   if (!missing(has_note)) params["has_note"] <- list(has_note)
+  if (!missing(history)) params["history"] <- list(history)
   if (!missing(kind)) params["kind"] <- list(kind)
   if (!missing(step_kind)) params["step_kind"] <- list(step_kind)
   if (!missing(text)) params["text"] <- list(text)
-  if (!missing(tracker)) params["tracker"] <- list(tracker)
   .act(viewer, "history.search", params, "cellucid_history_search()")
 }
 
 # history.share: Share the history as a file
-cellucid_history_share <- function(viewer, chats = FALSE, content = "history", file, include, intermediates = "recompute", journal = FALSE, notes = TRUE, results = "include", source = "full", times) {
+cellucid_history_share <- function(viewer, ..., chats = FALSE, content = "history", dataset_id, file, include, intermediates = "recompute", journal = FALSE, library = "include", notes = TRUE, results = "include", source = "full", times, save_to = NULL) {
+  .only_by_name("cellucid_history_share", ...)
   params <- list()
   if (!missing(chats)) params["chats"] <- list(chats)
   if (!missing(content)) params["content"] <- list(content)
+  if (!missing(dataset_id)) params["dataset_id"] <- list(dataset_id)
   if (!missing(file)) params["file"] <- list(file)
   if (!missing(include)) params["include"] <- list(include)
   if (!missing(intermediates)) params["intermediates"] <- list(intermediates)
   if (!missing(journal)) params["journal"] <- list(journal)
+  if (!missing(library)) params["library"] <- list(library)
   if (!missing(notes)) params["notes"] <- list(notes)
   if (!missing(results)) params["results"] <- list(results)
   if (!missing(source)) params["source"] <- list(source)
   if (!missing(times)) params["times"] <- list(times)
-  .act(viewer, "history.share", params, "cellucid_history_share()")
+  .act(viewer, "history.share", params, "cellucid_history_share()", save_to)
 }
 
 # history.squash: Merge steps into one
-cellucid_history_squash <- function(viewer, from, to) {
+cellucid_history_squash <- function(viewer, from, to, ...) {
+  .only_by_name("cellucid_history_squash", ...)
   if (missing(from)) .missing_action_param("cellucid_history_squash", "from")
   if (missing(to)) .missing_action_param("cellucid_history_squash", "to")
   params <- list(from = from, to = to)
@@ -1826,85 +2759,73 @@ cellucid_history_squash <- function(viewer, from, to) {
 }
 
 # history.stale: List stale results
-cellucid_history_stale <- function(viewer, tracker) {
+cellucid_history_stale <- function(viewer, ..., history) {
+  .only_by_name("cellucid_history_stale", ...)
   params <- list()
-  if (!missing(tracker)) params["tracker"] <- list(tracker)
+  if (!missing(history)) params["history"] <- list(history)
   .act(viewer, "history.stale", params, "cellucid_history_stale()")
 }
 
+# history.start: Start another history
+cellucid_history_start <- function(viewer, ..., name, start = "opened") {
+  .only_by_name("cellucid_history_start", ...)
+  params <- list()
+  if (!missing(name)) params["name"] <- list(name)
+  if (!missing(start)) params["start"] <- list(start)
+  .act(viewer, "history.start", params, "cellucid_history_start()")
+}
+
 # history.step: Read a step
-cellucid_history_step <- function(viewer, step, tracker) {
+cellucid_history_step <- function(viewer, step, ..., history) {
+  .only_by_name("cellucid_history_step", ...)
   if (missing(step)) .missing_action_param("cellucid_history_step", "step")
   params <- list(step = step)
-  if (!missing(tracker)) params["tracker"] <- list(tracker)
+  if (!missing(history)) params["history"] <- list(history)
   .act(viewer, "history.step", params, "cellucid_history_step()")
 }
 
 # history.step.delete: Delete a step
-cellucid_history_step_delete <- function(viewer, step) {
+cellucid_history_step_delete <- function(viewer, step, ...) {
+  .only_by_name("cellucid_history_step_delete", ...)
   if (missing(step)) .missing_action_param("cellucid_history_step_delete", "step")
   params <- list(step = step)
   .act(viewer, "history.step.delete", params, "cellucid_history_step_delete()")
 }
 
 # history.step.revert: Revert a step
-cellucid_history_step_revert <- function(viewer, step) {
+cellucid_history_step_revert <- function(viewer, step, ...) {
+  .only_by_name("cellucid_history_step_revert", ...)
   if (missing(step)) .missing_action_param("cellucid_history_step_revert", "step")
   params <- list(step = step)
   .act(viewer, "history.step.revert", params, "cellucid_history_step_revert()")
 }
 
 # history.summary: Summarize the history
-cellucid_history_summary <- function(viewer, tracker) {
+cellucid_history_summary <- function(viewer, ..., deleted = 20, history) {
+  .only_by_name("cellucid_history_summary", ...)
   params <- list()
-  if (!missing(tracker)) params["tracker"] <- list(tracker)
+  if (!missing(deleted)) params["deleted"] <- list(deleted)
+  if (!missing(history)) params["history"] <- list(history)
   .act(viewer, "history.summary", params, "cellucid_history_summary()")
 }
 
 # history.tour.start: Start the guided tour
-cellucid_history_tour_start <- function(viewer) {
+cellucid_history_tour_start <- function(viewer, ...) {
+  .only_by_name("cellucid_history_tour_start", ...)
   params <- list()
   .act(viewer, "history.tour.start", params, "cellucid_history_tour_start()")
 }
 
 # history.tour.stop: Stop the guided tour
-cellucid_history_tour_stop <- function(viewer) {
+cellucid_history_tour_stop <- function(viewer, ...) {
+  .only_by_name("cellucid_history_tour_stop", ...)
   params <- list()
   .act(viewer, "history.tour.stop", params, "cellucid_history_tour_stop()")
 }
 
-# history.tracker.remove: Remove a tracker
-cellucid_history_tracker_remove <- function(viewer, tracker) {
-  if (missing(tracker)) .missing_action_param("cellucid_history_tracker_remove", "tracker")
-  params <- list(tracker = tracker)
-  .act(viewer, "history.tracker.remove", params, "cellucid_history_tracker_remove()")
-}
-
-# history.tracker.rename: Rename a tracker
-cellucid_history_tracker_rename <- function(viewer, tracker, name) {
-  if (missing(tracker)) .missing_action_param("cellucid_history_tracker_rename", "tracker")
-  if (missing(name)) .missing_action_param("cellucid_history_tracker_rename", "name")
-  params <- list(tracker = tracker, name = name)
-  .act(viewer, "history.tracker.rename", params, "cellucid_history_tracker_rename()")
-}
-
-# history.tracker.start: Start another tracker
-cellucid_history_tracker_start <- function(viewer, name, start = "opened") {
-  params <- list()
-  if (!missing(name)) params["name"] <- list(name)
-  if (!missing(start)) params["start"] <- list(start)
-  .act(viewer, "history.tracker.start", params, "cellucid_history_tracker_start()")
-}
-
-# history.tracker.use: Use another tracker
-cellucid_history_tracker_use <- function(viewer, tracker) {
-  if (missing(tracker)) .missing_action_param("cellucid_history_tracker_use", "tracker")
-  params <- list(tracker = tracker)
-  .act(viewer, "history.tracker.use", params, "cellucid_history_tracker_use()")
-}
-
 # history.turn.undo: Undo a turn
-cellucid_history_turn_undo <- function(viewer, turn, only_own = FALSE) {
+cellucid_history_turn_undo <- function(viewer, turn, ..., only_own = FALSE) {
+  .only_by_name("cellucid_history_turn_undo", ...)
   if (missing(turn)) .missing_action_param("cellucid_history_turn_undo", "turn")
   params <- list(turn = turn)
   if (!missing(only_own)) params["only_own"] <- list(only_own)
@@ -1912,41 +2833,55 @@ cellucid_history_turn_undo <- function(viewer, turn, only_own = FALSE) {
 }
 
 # history.undo: Undo
-cellucid_history_undo <- function(viewer) {
+cellucid_history_undo <- function(viewer, ...) {
+  .only_by_name("cellucid_history_undo", ...)
   params <- list()
   .act(viewer, "history.undo", params, "cellucid_history_undo()")
 }
 
+# history.use: Use another history
+cellucid_history_use <- function(viewer, history, ...) {
+  .only_by_name("cellucid_history_use", ...)
+  if (missing(history)) .missing_action_param("cellucid_history_use", "history")
+  params <- list(history = history)
+  .act(viewer, "history.use", params, "cellucid_history_use()")
+}
+
 # history.verify: Verify a branch
-cellucid_history_verify <- function(viewer, branch, keep = FALSE, tracker) {
+cellucid_history_verify <- function(viewer, branch, ..., history, keep = FALSE) {
+  .only_by_name("cellucid_history_verify", ...)
   if (missing(branch)) .missing_action_param("cellucid_history_verify", "branch")
   params <- list(branch = branch)
+  if (!missing(history)) params["history"] <- list(history)
   if (!missing(keep)) params["keep"] <- list(keep)
-  if (!missing(tracker)) params["tracker"] <- list(tracker)
   .act(viewer, "history.verify", params, "cellucid_history_verify()")
 }
 
 # layout.get: Read the layout
-cellucid_layout_get <- function(viewer) {
+cellucid_layout_get <- function(viewer, ...) {
+  .only_by_name("cellucid_layout_get", ...)
   params <- list()
   .act(viewer, "layout.get", params, "cellucid_layout_get()")
 }
 
 # layout.panel.dock: Dock a section
-cellucid_layout_panel_dock <- function(viewer, panel) {
+cellucid_layout_panel_dock <- function(viewer, panel, ...) {
+  .only_by_name("cellucid_layout_panel_dock", ...)
   if (missing(panel)) .missing_action_param("cellucid_layout_panel_dock", "panel")
   params <- list(panel = panel)
   .act(viewer, "layout.panel.dock", params, "cellucid_layout_panel_dock()")
 }
 
 # layout.panel.dock-all: Dock every section
-cellucid_layout_panel_dock_all <- function(viewer) {
+cellucid_layout_panel_dock_all <- function(viewer, ...) {
+  .only_by_name("cellucid_layout_panel_dock_all", ...)
   params <- list()
   .act(viewer, "layout.panel.dock-all", params, "cellucid_layout_panel_dock_all()")
 }
 
 # layout.panel.float: Undock a section
-cellucid_layout_panel_float <- function(viewer, panel, height, left, top, width) {
+cellucid_layout_panel_float <- function(viewer, panel, ..., height, left, top, width) {
+  .only_by_name("cellucid_layout_panel_float", ...)
   if (missing(panel)) .missing_action_param("cellucid_layout_panel_float", "panel")
   params <- list(panel = panel)
   if (!missing(height)) params["height"] <- list(height)
@@ -1957,7 +2892,8 @@ cellucid_layout_panel_float <- function(viewer, panel, height, left, top, width)
 }
 
 # layout.panel.place: Move or resize a floating section
-cellucid_layout_panel_place <- function(viewer, panel, left, top, width, height) {
+cellucid_layout_panel_place <- function(viewer, panel, left, top, width, height, ...) {
+  .only_by_name("cellucid_layout_panel_place", ...)
   if (missing(panel)) .missing_action_param("cellucid_layout_panel_place", "panel")
   if (missing(left)) .missing_action_param("cellucid_layout_panel_place", "left")
   if (missing(top)) .missing_action_param("cellucid_layout_panel_place", "top")
@@ -1968,7 +2904,8 @@ cellucid_layout_panel_place <- function(viewer, panel, left, top, width, height)
 }
 
 # layout.section.open: Open or close a section
-cellucid_layout_section_open <- function(viewer, section, open) {
+cellucid_layout_section_open <- function(viewer, section, open, ...) {
+  .only_by_name("cellucid_layout_section_open", ...)
   if (missing(section)) .missing_action_param("cellucid_layout_section_open", "section")
   if (missing(open)) .missing_action_param("cellucid_layout_section_open", "open")
   params <- list(section = section, open = open)
@@ -1976,28 +2913,42 @@ cellucid_layout_section_open <- function(viewer, section, open) {
 }
 
 # layout.sidebar.show: Show or hide the sidebar
-cellucid_layout_sidebar_show <- function(viewer, shown) {
+cellucid_layout_sidebar_show <- function(viewer, shown, ...) {
+  .only_by_name("cellucid_layout_sidebar_show", ...)
   if (missing(shown)) .missing_action_param("cellucid_layout_sidebar_show", "shown")
   params <- list(shown = shown)
   .act(viewer, "layout.sidebar.show", params, "cellucid_layout_sidebar_show()")
 }
 
 # layout.sidebar.width: Resize the sidebar
-cellucid_layout_sidebar_width <- function(viewer, width) {
+cellucid_layout_sidebar_width <- function(viewer, width, ...) {
+  .only_by_name("cellucid_layout_sidebar_width", ...)
   if (missing(width)) .missing_action_param("cellucid_layout_sidebar_width", "width")
   params <- list(width = width)
   .act(viewer, "layout.sidebar.width", params, "cellucid_layout_sidebar_width()")
 }
 
 # layout.theme.set: Choose the theme
-cellucid_layout_theme_set <- function(viewer, theme) {
+cellucid_layout_theme_set <- function(viewer, theme, ...) {
+  .only_by_name("cellucid_layout_theme_set", ...)
   if (missing(theme)) .missing_action_param("cellucid_layout_theme_set", "theme")
   params <- list(theme = theme)
   .act(viewer, "layout.theme.set", params, "cellucid_layout_theme_set()")
 }
 
+# library.list: List the library
+cellucid_library_list <- function(viewer, ..., ids, kind, organism) {
+  .only_by_name("cellucid_library_list", ...)
+  params <- list()
+  if (!missing(ids)) params["ids"] <- list(ids)
+  if (!missing(kind)) params["kind"] <- list(kind)
+  if (!missing(organism)) params["organism"] <- list(organism)
+  .act(viewer, "library.list", params, "cellucid_library_list()")
+}
+
 # mapping.set: Change the data mapping
-cellucid_mapping_set <- function(viewer, embeddings, expression, gene_names, highly_variable, knn, latent, log1p, modality, vector_fields) {
+cellucid_mapping_set <- function(viewer, ..., embeddings, expression, gene_names, highly_variable, knn, latent, log1p, modality, vector_fields) {
+  .only_by_name("cellucid_mapping_set", ...)
   params <- list()
   if (!missing(embeddings)) params["embeddings"] <- list(embeddings)
   if (!missing(expression)) params["expression"] <- list(expression)
@@ -2012,15 +2963,25 @@ cellucid_mapping_set <- function(viewer, embeddings, expression, gene_names, hig
 }
 
 # my-datasets.forget: Forget a dataset of My datasets
-cellucid_my_datasets_forget <- function(viewer, name, saved_states = FALSE) {
+cellucid_my_datasets_forget <- function(viewer, name, ..., saved_states = FALSE) {
+  .only_by_name("cellucid_my_datasets_forget", ...)
   if (missing(name)) .missing_action_param("cellucid_my_datasets_forget", "name")
   params <- list(name = name)
   if (!missing(saved_states)) params["saved_states"] <- list(saved_states)
   .act(viewer, "my-datasets.forget", params, "cellucid_my_datasets_forget()")
 }
 
+# session.open: Open a session by its address
+cellucid_session_open <- function(viewer, session, ...) {
+  .only_by_name("cellucid_session_open", ...)
+  if (missing(session)) .missing_action_param("cellucid_session_open", "session")
+  params <- list(session = session)
+  .act(viewer, "session.open", params, "cellucid_session_open()")
+}
+
 # setting.set: Change a setting
-cellucid_setting_set <- function(viewer, setting, value) {
+cellucid_setting_set <- function(viewer, setting, value, ...) {
+  .only_by_name("cellucid_setting_set", ...)
   if (missing(setting)) .missing_action_param("cellucid_setting_set", "setting")
   if (missing(value)) .missing_action_param("cellucid_setting_set", "value")
   params <- list(setting = setting, value = value)
@@ -2028,25 +2989,29 @@ cellucid_setting_set <- function(viewer, setting, value) {
 }
 
 # settings.list: List the settings
-cellucid_settings_list <- function(viewer, section) {
+cellucid_settings_list <- function(viewer, ..., section) {
+  .only_by_name("cellucid_settings_list", ...)
   params <- list()
   if (!missing(section)) params["section"] <- list(section)
   .act(viewer, "settings.list", params, "cellucid_settings_list()")
 }
 
 # stored.list: List what this browser keeps
-cellucid_stored_list <- function(viewer) {
+cellucid_stored_list <- function(viewer, ...) {
+  .only_by_name("cellucid_stored_list", ...)
   params <- list()
   .act(viewer, "stored.list", params, "cellucid_stored_list()")
 }
 
 # stored.remove: Remove what this browser keeps
-cellucid_stored_remove <- function(viewer, connection_speeds = FALSE, dataset, decoder_choices = FALSE, everything = FALSE, items, my_datasets = FALSE, request_spacing, saved_states = FALSE) {
+cellucid_stored_remove <- function(viewer, ..., connection_speeds = FALSE, dataset, decoder_choices = FALSE, everything = FALSE, host, items, my_datasets = FALSE, request_spacing, saved_states = FALSE) {
+  .only_by_name("cellucid_stored_remove", ...)
   params <- list()
   if (!missing(connection_speeds)) params["connection_speeds"] <- list(connection_speeds)
   if (!missing(dataset)) params["dataset"] <- list(dataset)
   if (!missing(decoder_choices)) params["decoder_choices"] <- list(decoder_choices)
   if (!missing(everything)) params["everything"] <- list(everything)
+  if (!missing(host)) params["host"] <- list(host)
   if (!missing(items)) params["items"] <- list(items)
   if (!missing(my_datasets)) params["my_datasets"] <- list(my_datasets)
   if (!missing(request_spacing)) params["request_spacing"] <- list(request_spacing)
@@ -2055,7 +3020,8 @@ cellucid_stored_remove <- function(viewer, connection_speeds = FALSE, dataset, d
 }
 
 # vector-field.summary: Summarize where cells are heading
-cellucid_vector_field_summary <- function(viewer, by, categories, neighbors = 30, vector_field, view, visible_only = FALSE) {
+cellucid_vector_field_summary <- function(viewer, by, ..., categories, neighbors = 30, vector_field, view, visible_only = TRUE) {
+  .only_by_name("cellucid_vector_field_summary", ...)
   if (missing(by)) .missing_action_param("cellucid_vector_field_summary", "by")
   params <- list(by = by)
   if (!missing(categories)) params["categories"] <- list(categories)
@@ -2067,20 +3033,23 @@ cellucid_vector_field_summary <- function(viewer, by, categories, neighbors = 30
 }
 
 # view.cameras.link: Link cameras
-cellucid_view_cameras_link <- function(viewer, linked) {
+cellucid_view_cameras_link <- function(viewer, linked, ...) {
+  .only_by_name("cellucid_view_cameras_link", ...)
   if (missing(linked)) .missing_action_param("cellucid_view_cameras_link", "linked")
   params <- list(linked = linked)
   .act(viewer, "view.cameras.link", params, "cellucid_view_cameras_link()")
 }
 
 # view.clear: Remove every kept view
-cellucid_view_clear <- function(viewer) {
+cellucid_view_clear <- function(viewer, ...) {
+  .only_by_name("cellucid_view_clear", ...)
   params <- list()
   .act(viewer, "view.clear", params, "cellucid_view_clear()")
 }
 
 # view.embedding.cycle: Next embedding of a dimension
-cellucid_view_embedding_cycle <- function(viewer, view, dimension) {
+cellucid_view_embedding_cycle <- function(viewer, view, dimension, ...) {
+  .only_by_name("cellucid_view_embedding_cycle", ...)
   if (missing(view)) .missing_action_param("cellucid_view_embedding_cycle", "view")
   if (missing(dimension)) .missing_action_param("cellucid_view_embedding_cycle", "dimension")
   params <- list(view = view, dimension = dimension)
@@ -2088,7 +3057,8 @@ cellucid_view_embedding_cycle <- function(viewer, view, dimension) {
 }
 
 # view.embedding.default: Show the default embedding
-cellucid_view_embedding_default <- function(viewer, view, dimension) {
+cellucid_view_embedding_default <- function(viewer, view, dimension, ...) {
+  .only_by_name("cellucid_view_embedding_default", ...)
   if (missing(view)) .missing_action_param("cellucid_view_embedding_default", "view")
   if (missing(dimension)) .missing_action_param("cellucid_view_embedding_default", "dimension")
   params <- list(view = view, dimension = dimension)
@@ -2096,7 +3066,8 @@ cellucid_view_embedding_default <- function(viewer, view, dimension) {
 }
 
 # view.embedding.set: Show an embedding
-cellucid_view_embedding_set <- function(viewer, view, embedding) {
+cellucid_view_embedding_set <- function(viewer, view, embedding, ...) {
+  .only_by_name("cellucid_view_embedding_set", ...)
   if (missing(view)) .missing_action_param("cellucid_view_embedding_set", "view")
   if (missing(embedding)) .missing_action_param("cellucid_view_embedding_set", "embedding")
   params <- list(view = view, embedding = embedding)
@@ -2104,55 +3075,85 @@ cellucid_view_embedding_set <- function(viewer, view, embedding) {
 }
 
 # view.focus: Select a view
-cellucid_view_focus <- function(viewer, view) {
+cellucid_view_focus <- function(viewer, view, ...) {
+  .only_by_name("cellucid_view_focus", ...)
   if (missing(view)) .missing_action_param("cellucid_view_focus", "view")
   params <- list(view = view)
   .act(viewer, "view.focus", params, "cellucid_view_focus()")
 }
 
 # view.keep: Keep the view
-cellucid_view_keep <- function(viewer, branch, name) {
+cellucid_view_keep <- function(viewer, ..., branch, name, view) {
+  .only_by_name("cellucid_view_keep", ...)
   params <- list()
   if (!missing(branch)) params["branch"] <- list(branch)
   if (!missing(name)) params["name"] <- list(name)
+  if (!missing(view)) params["view"] <- list(view)
   .act(viewer, "view.keep", params, "cellucid_view_keep()")
 }
 
 # view.layout.set: Set the view layout
-cellucid_view_layout_set <- function(viewer, layout) {
+cellucid_view_layout_set <- function(viewer, layout, ...) {
+  .only_by_name("cellucid_view_layout_set", ...)
   if (missing(layout)) .missing_action_param("cellucid_view_layout_set", "layout")
   params <- list(layout = layout)
   .act(viewer, "view.layout.set", params, "cellucid_view_layout_set()")
 }
 
 # view.picture: Take a picture of a view
-cellucid_view_picture <- function(viewer, height = 480, legend = TRUE, source = "figure", view, width = 640) {
+cellucid_view_picture <- function(viewer, ..., height = 480, legend = TRUE, source = "figure", view, width = 640, save_to = NULL) {
+  .only_by_name("cellucid_view_picture", ...)
   params <- list()
   if (!missing(height)) params["height"] <- list(height)
   if (!missing(legend)) params["legend"] <- list(legend)
   if (!missing(source)) params["source"] <- list(source)
   if (!missing(view)) params["view"] <- list(view)
   if (!missing(width)) params["width"] <- list(width)
-  .act(viewer, "view.picture", params, "cellucid_view_picture()")
+  .act(viewer, "view.picture", params, "cellucid_view_picture()", save_to)
 }
 
 # view.remove: Remove a view
-cellucid_view_remove <- function(viewer, view) {
+cellucid_view_remove <- function(viewer, view, ...) {
+  .only_by_name("cellucid_view_remove", ...)
   if (missing(view)) .missing_action_param("cellucid_view_remove", "view")
   params <- list(view = view)
   .act(viewer, "view.remove", params, "cellucid_view_remove()")
 }
 
 # view.rename: Name a view
-cellucid_view_rename <- function(viewer, view, name) {
+cellucid_view_rename <- function(viewer, view, name, ...) {
+  .only_by_name("cellucid_view_rename", ...)
   if (missing(view)) .missing_action_param("cellucid_view_rename", "view")
   if (missing(name)) .missing_action_param("cellucid_view_rename", "name")
   params <- list(view = view, name = name)
   .act(viewer, "view.rename", params, "cellucid_view_rename()")
 }
 
+# view.split: Split the view by a field
+cellucid_view_split <- function(viewer, field, ..., categories) {
+  .only_by_name("cellucid_view_split", ...)
+  if (missing(field)) .missing_action_param("cellucid_view_split", "field")
+  params <- list(field = field)
+  if (!missing(categories)) params["categories"] <- list(categories)
+  .act(viewer, "view.split", params, "cellucid_view_split()")
+}
+
+# view.tissue.set: Set how a tissue is shown
+cellucid_view_tissue_set <- function(viewer, ..., image_strength, key, micrometers, scale_bar, tissue, y) {
+  .only_by_name("cellucid_view_tissue_set", ...)
+  params <- list()
+  if (!missing(image_strength)) params["image_strength"] <- list(image_strength)
+  if (!missing(key)) params["key"] <- list(key)
+  if (!missing(micrometers)) params["micrometers"] <- list(micrometers)
+  if (!missing(scale_bar)) params["scale_bar"] <- list(scale_bar)
+  if (!missing(tissue)) params["tissue"] <- list(tissue)
+  if (!missing(y)) params["y"] <- list(y)
+  .act(viewer, "view.tissue.set", params, "cellucid_view_tissue_set()")
+}
+
 # views.state: Read the views
-cellucid_views_state <- function(viewer) {
+cellucid_views_state <- function(viewer, ...) {
+  .only_by_name("cellucid_views_state", ...)
   params <- list()
   .act(viewer, "views.state", params, "cellucid_views_state()")
 }

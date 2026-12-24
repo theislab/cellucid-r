@@ -13,7 +13,8 @@
       grepl("\\.$", name) ||
       nchar(name, type = "bytes") > 180L
   ) {
-    .abort(
+    .argument_refused(
+      "argument-identifier",
       what, " '", name, "' is not a portable identifier. Use ",
       "1-180 ASCII letters, numbers, '.', '_', or '-', beginning with a ",
       "letter or number and not ending with '.'."
@@ -24,7 +25,8 @@
     device_base %in% c("CON", "PRN", "AUX", "NUL") ||
       grepl("^(COM|LPT)[1-9]$", device_base)
   ) {
-    .abort(
+    .argument_refused(
+      "argument-identifier",
       what, " '", name, "' is reserved on Windows."
     )
   }

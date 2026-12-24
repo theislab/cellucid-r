@@ -133,6 +133,24 @@ test_that("DESCRIPTION is the one in-repo source of the release identity", {
   expect_identical(citation_environment$package_version, version)
 })
 
+test_that("a check with a warning, an error, no end or tests past their bound is not CRAN's to see", {
+  skip_if_not(cellucid_is_source_checkout(), "tools/ is in the checkout only")
+  tool <- new.env()
+  sys.source(file.path(cellucid_repository_root(), "tools", "check-cran.R"), envir = tool)
+  log <- function(tests, status = "Status: 1 NOTE") c(paste("* checking tests ...", tests, "OK"), "  Running \u2018testthat.R\u2019", status)
+  # Linux and macOS write the CPU time and the elapsed time, Windows the elapsed one; minutes from ten on. A busy
+  # server's elapsed time holds the wait for its other jobs, so the CPU time has the tighter bound.
+  for (within in c("[60s/180s]", "[30s/62s]", "[180s]", "[1m/3m]")) {
+    expect_identical(tool$refusal(log(within)), "", info = within)
+  }
+  for (late in c("[61s/62s]", "[1s/181s]", "[181s]", "[14m]", "[10m/14m]", "[1h]")) {
+    expect_match(tool$refusal(log(late)), "they may take", fixed = TRUE, info = late)
+  }
+  expect_match(tool$refusal(log("[1s]", "Status: 1 WARNING, 1 NOTE")), "1 WARNING", fixed = TRUE)
+  expect_match(tool$refusal(log("[1s]", "Status: 1 ERROR")), "1 ERROR", fixed = TRUE)
+  expect_match(tool$refusal(log("[1s]", character())), "did not end", fixed = TRUE)
+})
+
 # The release workflow, parsed, and its steps by what they do.
 release_workflow <- function() {
   workflow <- yaml::read_yaml(file.path(cellucid_repository_root(), ".github", "workflows", "release.yaml"))
@@ -159,11 +177,10 @@ test_that("the release workflow runs on a published release only, and refuses a 
   }
   verify <- position(grepl("GITHUB_REF_TYPE", release$runs, fixed = TRUE))
   build <- position(grepl("R CMD build", release$runs, fixed = TRUE))
-  check <- position(grepl("(^|\n)\\s*R CMD check --as-cran", release$runs))
+  check <- position(grepl("tools/check-cran.R", release$runs, fixed = TRUE))
   attach <- position(startsWith(release$uses, "softprops/action-gh-release@"))
-  refuse <- position(grepl("00check.log", release$runs, fixed = TRUE))
   submit <- position(grepl("upload_cran", release$runs, fixed = TRUE))
-  expect_true(all(diff(c(verify, build, check, refuse, attach, submit)) > 0L))
+  expect_true(all(diff(c(verify, build, check, attach, submit)) > 0L))
 
   # Every step output a step reads is written by the step it names.
   text <- paste(unlist(release$steps), collapse = "\n")
@@ -242,54 +259,6 @@ test_that("the release verification passes a final version on its tag, from main
   expect_false(passes(commit = side))
 })
 
-# Every path of a sibling repository the tests name, as list(repository, path,
-# whole): the calls of expect_shared_file() (its `theirs`),
-# cellucid_sibling_file() and cellucid_rendered_by_web(), read from the parsed
-# test files. `whole` is FALSE where only the leading folders are literal
-# (file.path("tests", "fixtures", name)), and `path` is then those folders.
-sibling_paths_the_tests_name <- function(test_dir) {
-  found <- list()
-  add <- function(repository, parts) {
-    if (!is.character(repository) || length(repository) != 1L) return(invisible(NULL))
-    literal <- vapply(parts, function(part) is.character(part) && length(part) == 1L, logical(1L))
-    whole <- all(literal)
-    text <- paste(unlist(parts[cumprod(literal) == 1L]), collapse = "/")
-    if (!nzchar(text)) return(invisible(NULL))
-    found[[length(found) + 1L]] <<- list(repository = repository, path = if (whole) text else paste0(text, "/"), whole = whole)
-  }
-  parts_of <- function(expression) {
-    if (is.call(expression) && identical(expression[[1L]], quote(file.path))) as.list(expression)[-1L] else list(expression)
-  }
-  visit <- function(x) {
-    if (is.call(x)) {
-      name <- if (is.name(x[[1L]])) as.character(x[[1L]]) else ""
-      if (identical(name, "expect_shared_file")) {
-        matched <- match.call(function(ours, theirs, repository = "cellucid", then = "") NULL, x)
-        add(if (is.null(matched$repository)) "cellucid" else matched$repository, parts_of(matched$theirs))
-      } else if (identical(name, "cellucid_sibling_file") && length(x) > 2L) {
-        add(x[[2L]], as.list(x)[-(1:2)])
-      } else if (identical(name, "cellucid_rendered_by_web") && length(x) > 1L) {
-        add("cellucid", list(x[[2L]]))
-      }
-      for (part in as.list(x)) if (!missing(part)) visit(part)
-    } else if (is.pairlist(x) || is.expression(x)) {
-      for (part in as.list(x)) if (!missing(part)) visit(part)
-    }
-  }
-  for (file in list.files(test_dir, "^test-.*\\.R$", full.names = TRUE)) {
-    for (expression in parse(file, keep.source = FALSE)) visit(expression)
-  }
-  found
-}
-
-# What the sparse checkout holds: its patterns hold `path` (or, where only the
-# leading folders `path` are known, something under them).
-sparse_pattern_holds <- function(pattern, path, whole) {
-  pattern <- sub("^/", "", pattern)
-  if (endsWith(pattern, "/")) return(startsWith(path, pattern) || (!whole && startsWith(pattern, path)))
-  identical(pattern, path) || (!whole && startsWith(pattern, path))
-}
-
 test_that("CI fetches every sibling the cross-repository tests compare with, at main, and requires them", {
   # Without them those tests skip (helper-repository.R); CI fetches both at
   # main and sets CELLUCID_REQUIRE_SIBLINGS=1, so there they always run.
@@ -304,16 +273,9 @@ test_that("CI fetches every sibling the cross-repository tests compare with, at 
   expect_true(any(startsWith(uses, "actions/setup-node@")))
   expect_match(script, "CELLUCID_REQUIRE_SIBLINGS=1", fixed = TRUE)
 
-  # The `fetch <repository> <ref> <directory> <patterns...>` calls of the step
-  # that checks the siblings out, each with its continuation lines joined.
-  calls <- grep("^\\s*fetch (cellucid|cellucid-python) ", strsplit(gsub("\\\\\n", " ", script), "\n")[[1L]], value = TRUE)
-  fetched <- lapply(strsplit(trimws(calls), "[[:space:]]+"), function(tokens) {
-    list(repository = tokens[[2L]], ref = tokens[[3L]], directory = gsub('"', "", tokens[[4L]]), patterns = tokens[-(1:4)])
-  })
-  names(fetched) <- vapply(fetched, function(call) call$repository, character(1L))
+  fetched <- cellucid_fetched_by_ci()
   expect_setequal(names(fetched), c("cellucid", "cellucid-python"))
 
-  named <- sibling_paths_the_tests_name(test_path())
   for (repository in names(fetched)) {
     checkout <- fetched[[repository]]
     # At main (the Python one through the job's variable), named for the tests by its root variable.
@@ -321,14 +283,10 @@ test_that("CI fetches every sibling the cross-repository tests compare with, at 
     expect_identical(ref, "main", info = repository)
     variable <- cellucid_sibling_variable(repository)
     expect_true(grepl(paste0(variable, "=", checkout$directory), script, fixed = TRUE), info = variable)
-    # Its sparse checkout holds every path the tests name of it.
-    wanted <- Filter(function(path) identical(path$repository, repository), named)
-    expect_gt(length(wanted), 0L)
-    left_out <- vapply(wanted, function(path) {
-      !any(vapply(checkout$patterns, sparse_pattern_holds, logical(1L), path = path$path, whole = path$whole))
-    }, logical(1L))
-    expect_identical(vapply(wanted[left_out], function(path) path$path, character(1L)), character(0L), info = repository)
   }
+  # Only a part of each is fetched: a test that reads a path outside it fails here, beside whole checkouts, too.
+  expect_failure(cellucid_sibling_file("cellucid", "index.html"), "R-CMD-check.yaml does not fetch cellucid's index.html", fixed = TRUE)
+  expect_failure(cellucid_sibling_file("cellucid-python", "tests"), "R-CMD-check.yaml does not fetch cellucid-python's tests/", fixed = TRUE)
 })
 
 test_that("the pkgdown site contract holds: every vignette and help page indexed once", {
@@ -371,10 +329,10 @@ test_that("man/ and NAMESPACE are hand-written and match the code exactly", {
     "cellucid_stop", "cellucid_stop_all", "cellucid_viewers", "cellucid_act", "cellucid_action_result",
     "cellucid_on", "cellucid_off", "cellucid_selection", "cellucid_wait_event", "cellucid_wait_ready",
     "cellucid_clear_web_cache", "cellucid_debug_connection", "cellucid_apply_session", "cellucid_read_session",
-    "cellucid_apply_plan", "cellucid_history_applied", "cellucid_computed_applied", "cellucid_trackers", "cellucid_tracker", "cellucid_branches",
+    "cellucid_apply_plan", "cellucid_history_applied", "cellucid_computed_applied", "cellucid_analyses_applied", "cellucid_histories", "cellucid_history", "cellucid_branches",
     "cellucid_branch", "cellucid_groups", "cellucid_group", "cellucid_steps", "cellucid_step", "cellucid_step_state", "cellucid_step_diff",
     "cellucid_stale", "cellucid_notes", "cellucid_turns", "cellucid_journal", "cellucid_methods", "cellucid_pseudocode",
-    "cellucid_conversations", "cellucid_turn", "cellucid_load_session", "cellucid_load_session_result",
+    "cellucid_conversations", "cellucid_turn", "cellucid_load_session", "cellucid_load_session_result", "cellucid_replay_session", "cellucid_library_file",
     "cellucid_last_history_change", "cellucid_mcp",
     "cellucid_subsample_cells", "cellucid_restore_original_order", "cellucid_pull", "cellucid_results", "cellucid_subset",
     "cellucid_gene_sets", "cellucid_push", "cellucid_push_embedding", "cellucid_push_graph", "cellucid_write_gmt",

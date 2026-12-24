@@ -5,12 +5,14 @@
 \alias{cellucid_expression_transform_set}
 \title{Set the expression values}
 \usage{
-cellucid_expression_transform_set(viewer, log1p, normalize, target)
+cellucid_expression_transform_set(viewer, ..., log1p, normalize, proteins, target)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
+\item{...}{Nothing: the arguments after it are given by name.}
 \item{log1p}{ln(1 + x), after the normalization when both are on. \code{TRUE} or \code{FALSE}. Left out unless given (the viewer then chooses as its own control does).}
-\item{normalize}{Each cell's values scaled to the target total: x \ifelse{latex}{<U+00B7>}{·} target / the cell's total. \code{TRUE} or \code{FALSE}. Left out unless given (the viewer then chooses as its own control does).}
+\item{normalize}{Each cell's values scaled to the target total: x \ifelse{latex}{\eqn{\cdot}}{·} target / the cell's total. \code{TRUE} or \code{FALSE}. Left out unless given (the viewer then chooses as its own control does).}
+\item{proteins}{The values of the proteins (a modality of antibody capture): raw, their counts; clr, the centered log ratio within each cell, ln(1 + x / g), g the exponential of the mean of ln(1 + x) over the cell's proteins (Seurat NormalizeData CLR with margin 2); dsb, the values compute.dsb made, or a layer named dsb holds: standard deviations above each protein's background in the empty droplets. One of \code{"raw"}, \code{"clr"}, \code{"dsb"}. Left out unless given (the viewer then chooses as its own control does).}
 \item{target}{The total each cell is scaled to: fixed, 10,000 (scanpy's usual target_sum=1e4); median, the median of the cells' totals, taken now and kept as that number (Single-cell Best Practices' target_sum=None). Kept while normalize is off. One of \code{"fixed"}, \code{"median"}. Left out unless given (the viewer then chooses as its own control does).}
 }
 \value{
@@ -18,10 +20,10 @@ A \code{cellucid_action_request}, at once and invisibly: the action is sent now,
 \code{\link{cellucid_action_result}(request)} returns its outcome (what it did, as names, counts and ids), or \code{NULL} when it had nothing to report; \code{request$step} is the history step it made.
 }
 \description{
-Show and analyze the genes normalized to a common total per cell and/or log1p (Data mapping \ifelse{latex}{<U+203A>}{›} Expression values; scanpy normalize_total then log1p), the total being 10,000 or the median of the cells' totals (\code{target}). One setting for coloring, legends, filters, the cell card, reads, every analysis and the computations that normalize (pseudobulk differential expression always sums raw counts). The person's setting: an agent changes it only when the person asks. Offered when the mapped matrix holds counts; normalizing, or taking the median, reads each cell's total from an obs column, else sums every gene once (heavy on a large matrix: asked first). The median is taken when asked, over the cells whose totals are known (every cell of the file when it stores them), and kept as that number: the step records it, and a state put back keeps it.
+Show the genes normalized to a common total per cell and/or log1p (Data mapping \ifelse{latex}{\eqn{>}}{›} Expression values; scanpy normalize_total then log1p), the total being 10,000 or the median of the cells' totals (\code{target}). One setting for coloring, legends, filters, the cell card, reads and the Detailed and Correlation analyses. Its target is also what the computations that normalize take, and what marker genes, differential expression of cells, the dot plot and gene signatures normalize counts to, which they test in log1p whatever is shown (pseudobulk sums raw counts). The surface proteins and hashtags of a CITE-seq dataset have values of their own (\code{proteins}), and are never divided by a library size: computations and tests read their counts as CLR whatever is shown. Asked for, a mapped modality of proteins is read from the matrix that holds them. The person's setting: an agent changes it only when the person asks. The genes' values are offered when the mapped matrix holds counts of genes, the proteins' when a modality of proteins does; normalizing, or taking the median, reads each cell's total from an obs column, else sums every gene once (heavy on a large matrix: asked first). The median is taken when asked, over the cells whose totals are known (every cell of the file when it stores them), and kept as that number: the step records it, and a state put back keeps it.
 }
 \details{
-The viewer's action \code{expression.transform.set} (Data). It changes the viewer's state: one step of the viewer's history, labeled as R's, undone like any other. The state it can change: \code{expression}, \code{filters}, \code{colors}.
+The viewer's action \code{expression.transform.set} (Data). It changes the viewer's state: one step of the viewer's history, labeled as R's, undone like any other. The state it can change: \code{expression}, \code{mapping}, \code{filters}, \code{colors}, \code{analysis}.
 }
 \seealso{
 \code{\link{cellucid_act}()} sends any action by its type, and \code{\link{cellucid_action_result}()}

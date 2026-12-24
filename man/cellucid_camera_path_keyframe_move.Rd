@@ -5,12 +5,13 @@
 \alias{cellucid_camera_path_keyframe_move}
 \title{Move a camera path keyframe}
 \usage{
-cellucid_camera_path_keyframe_move(viewer, keyframe, direction)
+cellucid_camera_path_keyframe_move(viewer, keyframe, direction, ...)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
 \item{keyframe}{A keyframe, by its label as the Camera path list shows it. Text (at least 1 character). Required.}
 \item{direction}{"up" one place earlier, "down" one place later. One of \code{"up"}, \code{"down"}. Required.}
+\item{...}{Nothing: the action takes no other argument.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.

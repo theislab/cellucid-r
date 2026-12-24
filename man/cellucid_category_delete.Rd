@@ -5,12 +5,13 @@
 \alias{cellucid_category_delete}
 \title{Delete a category}
 \usage{
-cellucid_category_delete(viewer, field, category, unassigned_label = "Unassigned")
+cellucid_category_delete(viewer, field, category, ..., unassigned_label = "Unassigned")
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
-\item{field}{A categorical column of the cells by name (source "obs"). A named list. Required. \describe{\item{\code{key}}{The column name as the app shows it. Text (at least 1 character). Required.}\item{\code{source}}{Exactly \code{"obs"}. Required.}}}
+\item{field}{A categorical column of the cells by name (source "obs"). The name of a column of the cells or a named list. Required. \describe{\item{\code{key}}{The column name as the app shows it. Text (at least 1 character). Required.}\item{\code{source}}{Exactly \code{"obs"}. Required.}}}
 \item{category}{A category label as the legend shows it. Text (at least 1 character). Required.}
+\item{...}{Nothing: the arguments after it are given by name.}
 \item{unassigned_label}{The category the cells move into, made when missing. Text (at least 1 character). Default \code{"Unassigned"}, the viewer's own.}
 }
 \value{

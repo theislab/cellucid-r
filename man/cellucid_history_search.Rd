@@ -7,32 +7,34 @@
 \usage{
 cellucid_history_search(
   viewer,
+  ...,
   bookmarked,
   by,
   domain,
   flagged,
   has_note,
+  history,
   kind,
   step_kind,
-  text,
-  tracker
+  text
 )
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
+\item{...}{Nothing: the arguments after it are given by name.}
 \item{bookmarked}{\code{TRUE} or \code{FALSE}. Left out unless given (the viewer then chooses as its own control does).}
 \item{by}{Who took them. One of \code{"person"}, \code{"agent"}, \code{"python"}, \code{"r"}, \code{"replay"}, \code{"outside"}. Left out unless given (the viewer then chooses as its own control does).}
-\item{domain}{The part of the state they changed. One of \code{"cells"}, \code{"computed"}, \code{"mapping"}, \code{"expression"}, \code{"field-overlays"}, \code{"gene-sets"}, \code{"views"}, \code{"active-field"}, \code{"filters"}, \code{"colors"}, \code{"visibility"}, \code{"highlights"}, \code{"camera"}, \code{"camera-path"}, \code{"settings"}, \code{"analysis"}, \code{"layout"}. Left out unless given (the viewer then chooses as its own control does).}
+\item{domain}{The part of the state they changed. One of \code{"cells"}, \code{"computed"}, \code{"mapping"}, \code{"expression"}, \code{"field-overlays"}, \code{"gene-sets"}, \code{"views"}, \code{"active-field"}, \code{"filters"}, \code{"colors"}, \code{"visibility"}, \code{"highlights"}, \code{"camera"}, \code{"camera-path"}, \code{"settings"}, \code{"analysis"}, \code{"figure"}, \code{"layout"}. Left out unless given (the viewer then chooses as its own control does).}
 \item{flagged}{Stale, or no longer applying. \code{TRUE} or \code{FALSE}. Left out unless given (the viewer then chooses as its own control does).}
 \item{has_note}{\code{TRUE} or \code{FALSE}. Left out unless given (the viewer then chooses as its own control does).}
+\item{history}{A history by its name or its id (history_summary lists them); the history in use when left out. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
 \item{kind}{What their action changes. One of \code{"state"}, \code{"view"}, \code{"layout"}. Left out unless given (the viewer then chooses as its own control does).}
 \item{step_kind}{What they are: root, action, outside (changed outside an action) or squashed. One of \code{"root"}, \code{"action"}, \code{"outside"}, \code{"squashed"}. Left out unless given (the viewer then chooses as its own control does).}
 \item{text}{Words to find (any case). Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
-\item{tracker}{A tracker by its name or its id (history_summary lists them); the tracker in use when left out. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
-\code{\link{cellucid_action_result}(request)} returns what it read: a list of \code{steps} (The matching steps, in step order), \code{total} (Steps in the tracker), \code{tracker}. Cells in it are original positions (0-based rows of the dataset's obs).
+\code{\link{cellucid_action_result}(request)} returns what it read: a list of \code{history}, \code{steps} (The matching steps, in step order), \code{total} (Steps in the history). Cells in it are original positions (0-based rows of the dataset's obs).
 }
 \description{
 The steps whose label, sentence, parameters, notes or bookmark match, filtered by who took them, their kind, the part of the state they changed, notes, bookmarks and flags.

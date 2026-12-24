@@ -5,19 +5,20 @@
 \alias{cellucid_setting_set}
 \title{Change a setting}
 \usage{
-cellucid_setting_set(viewer, setting, value)
+cellucid_setting_set(viewer, setting, value, ...)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
 \item{setting}{The setting's id, as settings.list gives it. Text (at least 1 character). Required.}
-\item{value}{A number for a slider, true or false for a switch, an option value for a choice, #rrggbb for a color. Text or a number or \code{TRUE} or \code{FALSE}. Required.}
+\item{value}{A number for a slider, true or false for a switch, a value of its options where it has them, #rrggbb for a color. Text or a number or \code{TRUE} or \code{FALSE}. Required.}
+\item{...}{Nothing: the action takes no other argument.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
 \code{\link{cellucid_action_result}(request)} returns its outcome (what it did, as names, counts and ids), or \code{NULL} when it had nothing to report; \code{request$step} is the history step it made.
 }
 \description{
-Set one render, navigation, overlay or tool setting of the sidebar; settings.list names each, with its kind, range and choices.
+Set one render, navigation, overlay or tool setting of the sidebar; settings.list names each, with its kind, range and choices. Show labels (the categories' names on the map) and Show centroids are each view's own: they are set in the selected view.
 }
 \details{
 The viewer's action \code{setting.set} (Settings). It changes what the viewer shows: one step of the viewer's history, labeled as R's, undone like any other. The state it can change: \code{settings}, \code{views}.

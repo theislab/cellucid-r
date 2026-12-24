@@ -19,14 +19,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-static uint32_t fmix32(uint32_t h) {
-  h ^= h >> 16;
-  h *= 0x85ebca6bu;
-  h ^= h >> 13;
-  h *= 0xc2b2ae35u;
-  h ^= h >> 16;
-  return h;
-}
+#include "murmur.h"
+#include "refuse.h"
 
 static uint32_t seed_key(uint32_t seed) { return fmix32(seed ^ 0x9e3779b9u); }
 
@@ -212,8 +206,9 @@ SEXP cellucid_subsample_split(SEXP strata, SEXP n_strata, SEXP k, SEXP seed, SEX
     }
   }
   if (floor_total > kk) {
-    error("a subsample of %.0f cells cannot hold %.0f cells of each of %.0f categories",
-          (double)kk, (double)floor_count, (double)occupied);
+    cellucid_refuse("cellucid_subsample_error", "subsample-minimum-per-category",
+                    "a subsample of %.0f cells cannot hold %.0f cells of each of %.0f categories",
+                    (double)kk, (double)floor_count, (double)occupied);
   }
   uint64_t *extra = (uint64_t *)R_alloc(positive > 0 ? positive : 1, sizeof(uint64_t));
   allocate(capacity, positive, kk - floor_total, balanced, extra);
@@ -324,7 +319,9 @@ SEXP cellucid_subsample_encode(SEXP kept) {
   double previous = -1;
   for (R_xlen_t i = 0; i < k; i++) {
     double p = REAL(kept)[i];
-    if (!(p > previous) || p != floor(p) || p > 4294967295.0) error("a cell set lists positions strictly ascending");
+    if (!(p > previous) || p != floor(p) || p > 4294967295.0) {
+      cellucid_refuse("cellucid_subsample_error", "cells-ascending", "a cell set lists positions strictly ascending");
+    }
     uint64_t gap = (uint64_t)(p - previous - 1);
     previous = p;
     while (gap >= 0x80) {
@@ -352,16 +349,19 @@ SEXP cellucid_subsample_decode(SEXP payload, SEXP n_obs) {
     gap |= (uint64_t)(bytes[i] & 0x7f) << shift;
     if (bytes[i] & 0x80) {
       shift += 7;
-      if (shift > 35) error("a stored cell set is malformed");
+      if (shift > 35) cellucid_refuse("cellucid_codec_error", "stored-cell-set-malformed",
+                                      "a stored cell set is malformed");
       continue;
     }
     previous = previous + (double)gap + 1;
-    if (previous >= n) error("a stored cell set names a cell beyond the dataset's %u cells", n);
+    if (previous >= n) cellucid_refuse("cellucid_codec_error", "stored-cell-set-outside",
+                                       "a stored cell set names a cell beyond the dataset's %u cells", n);
     positions[count++] = previous;
     gap = 0;
     shift = 0;
   }
-  if (shift != 0) error("a stored cell set is truncated");
+  if (shift != 0) cellucid_refuse("cellucid_codec_error", "stored-cell-set-malformed",
+                                  "a stored cell set is truncated");
   SEXP out = PROTECT(allocVector(REALSXP, count));
   if (count > 0) memcpy(REAL(out), positions, (size_t)count * sizeof(double));
   UNPROTECT(1);

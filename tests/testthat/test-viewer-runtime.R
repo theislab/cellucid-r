@@ -14,7 +14,7 @@ published_runtime <- function(viewer) {
 
 test_that("the protocol declares both runtimes this package names, as R's", {
   runtimes <- cellucid_read_fixture("viewer_protocol.json")$runtimes
-  expect_setequal(names(runtimes), c("jupyter", "python", "cellucid-serve", "cellucid-mcp", "r", "r-mcp"))
+  expect_setequal(names(runtimes), c("jupyter", "python", "cellucid-serve", "cellucid-replay", "cellucid-mcp", "r", "r-mcp"))
   for (runtime in c("r", "r-mcp")) expect_identical(runtimes[[runtime]]$language, "r")
 })
 

@@ -35,26 +35,40 @@
 # larger magnitude would be stored as an infinity.
 .float32_max_magnitude <- (2 - 2^-23) * 2^127
 
-.require_finite_float32 <- function(values, name, positions = TRUE) {
+# Every value finite and within the float32 range; `missing`: or a missing
+# value (NA, NaN), which an expression matrix stores and the viewer draws
+# neutral gray. Returns the extent measured.
+.require_finite_float32 <- function(values, name, positions = TRUE, missing = FALSE) {
   # One pass over the values with no copy (src/extent.c). The values are
   # inspected one by one only to describe a problem.
   if (length(values) == 0L) {
-    return(invisible(c(Inf, -Inf, 0, 0, 1)))
+    return(invisible(c(Inf, -Inf, 0, 0, 1, 0)))
   }
   extent <- .native_extent(values)
-  if (extent[[3L]] > 0) {
-    .abort(
-      name, " must contain only finite values. ",
-      .describe_non_finite(values, name, positions = positions)
+  if (extent[[3L]] > if (missing) extent[[6L]] else 0) {
+    .argument_refused(
+      "argument-not-finite",
+      if (missing) .finite_or_missing(name) else paste0(name, " must contain only finite values. "),
+      .describe_non_finite(values, name, positions = positions, missing = missing)
     )
   }
-  if (max(abs(extent[1:2])) > .float32_max_magnitude) {
-    .abort(
+  .require_float32_range(extent, name)
+  invisible(extent)
+}
+
+.finite_or_missing <- function(name) {
+  paste0(name, " must hold numbers within the float32 range, or NA where a value is missing. ")
+}
+
+# `extent` (.native_extent()) within the float32 range; one of no finite value is.
+.require_float32_range <- function(extent, name) {
+  if (is.finite(extent[[1L]]) && max(abs(extent[1:2])) > .float32_max_magnitude) {
+    .argument_refused(
+      "argument-not-finite",
       name, " holds values beyond the float32 range (magnitude above ",
       "3.4e38), which would be stored as infinities."
     )
   }
-  invisible(extent)
 }
 
 # Each cell (row) of a per-cell matrix placed -- finite in every column and
@@ -73,13 +87,16 @@
   }
   placed <- rowSums(!is.finite(x)) == 0L
   if (!any(placed)) {
-    .abort(
-      name, ": every cell's values are missing (NaN or infinite). A cell whose row ",
-      "holds NaN is a cell the array has no value for; at least one cell needs finite values."
+    .argument_refused(
+      "argument-no-cell-placed",
+      name, ": no cell has a value in every column (NaN or infinite). A cell whose row ",
+      "holds NaN is a cell the array has no value for; at least one cell needs finite values. ",
+      "Leave the array out, or fill its missing values."
     )
   }
   if (max(abs(range(x[placed, , drop = FALSE]))) > .float32_max_magnitude) {
-    .abort(
+    .argument_refused(
+      "argument-not-finite",
       name, " holds values beyond the float32 range (magnitude above ",
       "3.4e38), which would be stored as infinities."
     )
@@ -96,7 +113,7 @@
   } else if (.is_numeric_data_frame(x) || inherits(x, "Matrix")) {
     x <- as.matrix(x)
   } else if (!is.matrix(x) || !is.numeric(x) || is.object(x)) {
-    .abort(name, " must be a real numeric matrix or vector.")
+    .argument_refused("argument-not-numbers", name, " must be a real numeric matrix or vector.")
   }
   storage.mode(x) <- "double"
   .require_placed_float32(x, name)
@@ -121,27 +138,43 @@
     return("<f4")
   }
   if (is.null(extent)) extent <- .native_extent(values)
-  if (max(abs(extent[1:2])) <= .float32_exact_integer_limit) {
+  if (!is.finite(extent[[1L]]) || max(abs(extent[1:2])) <= .float32_exact_integer_limit) {
     return("<f4")
   }
   if (.native_extent(values, whole = TRUE)[[5L]] == 1) "<f8" else "<f4"
 }
 
+# Whether `x` is a base matrix of numbers or of TRUE and FALSE.
+.is_base_numeric_matrix <- function(x) is.matrix(x) && (is.numeric(x) || is.logical(x)) && !is.object(x)
+
+# A Matrix object or a base numeric matrix as a dgCMatrix of the values it
+# holds, its names kept: a pattern's as 1, a dense one's all but 0 (NA and NaN
+# among them). The one way here to that class. Matrix is loaded first, since R
+# knows its classes only then, and a base matrix becomes a sparse one before it
+# is anything else: the Matrix that R 4.1 comes with turns none into a "dMatrix".
+.as_dgcmatrix <- function(x) {
+  if (!requireNamespace("Matrix", quietly = TRUE)) {
+    .argument_refused("argument-package-missing", "A sparse matrix or a neighbor graph needs the Matrix package: install.packages(\"Matrix\").")
+  }
+  if (is.matrix(x)) x <- methods::as(x, "CsparseMatrix")
+  methods::as(methods::as(methods::as(x, "dMatrix"), "generalMatrix"), "CsparseMatrix")
+}
+
 # The expression matrix, cells x genes, as either a column-compressed sparse
 # matrix (dgCMatrix: its columns are genes, which is exactly AnnData's
 # gene-major csc_matrix) or a dense base matrix of doubles. A stored zero of a
-# sparse matrix is no value and is dropped. Returns list(matrix, extent):
+# sparse matrix is no value and is dropped; NA and NaN are a missing value and
+# are kept. Returns list(matrix, extent):
 # the one-pass extent of its stored values (src/extent.c), which also decides
 # its dtype (.expression_dtype()).
 .as_expression_matrix <- function(x, name) {
   if (inherits(x, "sparseMatrix")) {
     if (inherits(x, "nMatrix")) {
-      .abort(name, " must hold numbers, not a pattern of non-zeros.")
+      .argument_refused("argument-not-numbers", name, " must hold numbers, not a pattern of non-zeros (", class(x)[[1L]],
+                        "). Multiply it by 1 for a matrix of 0 and 1.")
     }
-    if (!methods::is(x, "dgCMatrix")) {
-      x <- methods::as(methods::as(methods::as(x, "dMatrix"), "generalMatrix"), "CsparseMatrix")
-    }
-    extent <- .require_finite_float32(x@x, name, positions = FALSE)
+    if (!methods::is(x, "dgCMatrix")) x <- .as_dgcmatrix(x)
+    extent <- .require_finite_float32(x@x, name, positions = FALSE, missing = TRUE)
     # A stored zero is dropped; a matrix with none is kept as it is, uncopied.
     if (length(x@x) > 0L && extent[[4L]] == 1) {
       x <- Matrix::drop0(x)
@@ -150,9 +183,9 @@
   }
   if (inherits(x, "Matrix") || .is_numeric_data_frame(x)) {
     x <- as.matrix(x)
-  } else if (!is.matrix(x) || !(is.numeric(x) || is.logical(x)) || is.object(x)) {
-    .abort(name, " must be a real numeric matrix, a Matrix::Matrix, or a matrix held outside R's memory (BPCells, DelayedArray).")
+  } else if (!.is_base_numeric_matrix(x)) {
+    .argument_refused("argument-expression-type", name, " must be a real numeric matrix, a Matrix::Matrix, or a matrix held outside R's memory (BPCells, DelayedArray).")
   }
   storage.mode(x) <- "double"
-  list(matrix = x, extent = .require_finite_float32(x, name))
+  list(matrix = x, extent = .require_finite_float32(x, name, missing = TRUE))
 }

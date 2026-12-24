@@ -36,20 +36,53 @@ test_that("the data routes describe the dataset as cellucid-python's server does
   expect_identical(http_request(paste0(viewer$url, "/_cellucid/health"), method = "POST")$status, 405L)
 })
 
-test_that("the web build is served from the verified cache, and nothing else of it", {
+test_that("a file of the web app goes to the browser as it came, under the tag of its content", {
   skip_without_sce()
   viewer <- test_viewer(small_sce(alt = FALSE), dataset_id = "sce", dataset_name = "SCE")
   index <- http_request(paste0(viewer$url, "/"))
   expect_identical(index$status, 200L)
   expect_identical(index$headers[["content-type"]], "text/html; charset=utf-8")
   expect_match(rawToChar(index$body), "fixture-build-1", fixed = TRUE)
-  script <- http_request(paste0(viewer$url, "/assets/app.js"))
-  expect_identical(script$headers[["content-type"]], "text/javascript; charset=utf-8")
+  expect_identical(index$headers[["content-encoding"]], "identity")
+  script <- paste0(viewer$url, "/assets/app.js")
+  source <- testthat::test_path("fixtures", "web", "assets", "app.js")
+  content <- readBin(source, "raw", file.size(source))
+  # It is kept compressed, and sent so to a client that takes gzip; to another as it reads, under another tag.
+  zipped <- http_request(script, list(`Accept-Encoding` = "gzip, deflate, br"))
+  expect_identical(zipped$headers[c("content-type", "content-encoding")],
+                   list(`content-type` = "text/javascript; charset=utf-8", `content-encoding` = "gzip"))
+  expect_identical(zipped$body, content)
+  plain <- http_request(script, list(`Accept-Encoding` = "identity"))
+  expect_identical(plain$headers[["content-encoding"]], "identity")
+  expect_identical(plain$body, content)
+  expect_false(identical(plain$headers[["etag"]], zipped$headers[["etag"]]))
+  head <- http_request(script, list(`Accept-Encoding` = "gzip"), method = "HEAD")
+  expect_identical(head$headers[["content-length"]], zipped$headers[["content-length"]])
+  # A page loaded again is sent nothing it holds.
+  for (answer in list(list("gzip", zipped), list("identity", plain))) {
+    held <- http_request(script, list(`Accept-Encoding` = answer[[1L]], `If-None-Match` = answer[[2L]]$headers[["etag"]]))
+    expect_identical(held$status, 304L)
+    expect_length(held$body, 0L)
+    expect_match(held$headers[["vary"]], "Accept-Encoding", fixed = TRUE)
+  }
+  takes <- function(encodings) {
+    identical(http_request(script, list(`Accept-Encoding` = encodings))$headers[["content-encoding"]], "gzip")
+  }
+  expect_identical(
+    vapply(c("br, gzip;q=0.5", "gzip;q=0, identity", "gzip; q=0.00", "GZIP"), takes, logical(1L), USE.NAMES = FALSE),
+    c(TRUE, FALSE, FALSE, TRUE)
+  )
   expect_identical(http_request(paste0(viewer$url, "/assets/other.js"))$status, 404L)
   expect_identical(http_request(paste0(viewer$url, "/cellucid-web-assets.json"))$status, 404L)
-  # A file changed on disk after the check is refused, not served.
-  writeLines("tampered", file.path(viewer$web$dir, "assets", "app.js"))
-  expect_identical(http_request(paste0(viewer$url, "/assets/app.js"))$status, 500L)
+  # A viewer serves the build it started with, whatever becomes of the folder.
+  cellucid_clear_web_cache(viewer$web$dir)
+  expect_identical(http_request(script)$body, content)
+  # A file that can no longer be had is an answer that says so.
+  viewer$web$unreachable <- "no network"
+  rm(list = ls(viewer$web$held), envir = viewer$web$held)
+  gone <- http_request(script)
+  expect_identical(gone$status, 503L)
+  expect_match(rawToChar(gone$body), "Start the viewer again", fixed = TRUE)
 })
 
 # Which answers carry the cross-origin isolation headers: the table this
@@ -61,25 +94,11 @@ test_that("the isolation headers conformance is cellucid-python's, byte for byte
                      "tests/fixtures/isolation_headers_conformance.json", repository = "cellucid-python")
 })
 
-# A web cache holding the build the conformance describes: its files (any
-# bytes; index.html the fixture build's, for its build id), and an inventory
-# listing its pages served without the isolation headers.
+# The build the conformance describes, kept on this computer: its files (any
+# bytes), and its pages served without the isolation headers.
 conformance_web_cache <- function(build) {
-  cache <- tempfile("cellucid_web_")
-  index <- testthat::test_path("fixtures", "web", "index.html")
-  assets <- lapply(names(build$files), function(path) {
-    bytes <- if (identical(path, "index.html")) readBin(index, "raw", file.size(index)) else charToRaw(paste0(path, "\n"))
-    dir.create(dirname(file.path(cache, path)), recursive = TRUE, showWarnings = FALSE)
-    writeBin(bytes, file.path(cache, path))
-    list(path = path, sha256 = cellucid:::.native_sha256(bytes), bytes = length(bytes), content_type = build$files[[path]])
-  })
-  inventory <- list(
-    version = 1L, build_id = "fixture-build-1",
-    pages_without_isolation_headers = build$pagesWithoutIsolationHeaders, assets = assets
-  )
-  writeLines(jsonlite::toJSON(inventory, auto_unbox = TRUE), file.path(cache, "cellucid-web-assets.json"))
-  writeLines("{\"version\":1,\"source_url\":\"https://www.cellucid.com\"}", file.path(cache, ".cellucid-web-source.json"), sep = "")
-  cache
+  files <- stats::setNames(as.list(paste0(names(build$files), "\n")), names(build$files))
+  kept_web_app(files, pages = build$pagesWithoutIsolationHeaders)
 }
 
 test_that("every answer of the web app carries the isolation headers, and no other does", {
@@ -184,8 +203,13 @@ test_that("without the web build the data routes still answer", {
 test_that("every key of the served store answers with the prepared store's arrays, with exact ranges", {
   skip_without_sce()
   object <- small_sce()
-  # Served in priority order under the served seed, as cellucid_prepare() writes it by default.
-  folder <- suppressMessages(cellucid_prepare(file.path(tempfile(), "s.zarr"), "zarr", data = object, dataset_id = "s", dataset_name = "S"))
+  adt <- SingleCellExperiment::altExp(object, "ADT")
+  SummarizedExperiment::assay(adt, "logcounts") <- log1p(SummarizedExperiment::assay(adt, "counts"))
+  SingleCellExperiment::altExp(object, "ADT") <- adt
+  # Served in priority order under the served seed, as cellucid_prepare() writes it by default, with the counts
+  # of each modality beside it.
+  folder <- suppressMessages(cellucid_prepare(file.path(tempfile(), "s.zarr"), "zarr", data = object, dataset_id = "s", dataset_name = "S",
+                                              layers = list(main = "counts", ADT = "counts")))
   viewer <- test_viewer(object, dataset_id = "s", dataset_name = "S")
   served <- tempfile("cellucid_answered_")
   for (key in list.files(folder, recursive = TRUE, all.files = TRUE)) {
@@ -233,7 +257,7 @@ test_that("chunks made by a transform are kept within the cache budget", {
   # slice of it, never is, nor X's gene-major arrays (laid out once, outside
   # the cache: .laid_out_arrays()).
   transformed <- vapply(keys, function(key) {
-    meta <- jsonlite::fromJSON(rawToChar(cellucid:::.store_get(viewer$store, sub("/[^/]+$", "/.zarray", key))))
+    meta <- jsonlite::fromJSON(text_of(cellucid:::.store_get(viewer$store, sub("/[^/]+$", "/.zarray", key))))
     identical(meta$dtype, "|O") || length(meta$shape) == 2L
   }, logical(1L))
   expect_true(any(!transformed))
@@ -274,22 +298,40 @@ test_that("stopping a viewer stops its layouts and lets their files go", {
   before <- layout_scratch()
   viewer <- test_viewer(small_sce(alt = FALSE), dataset_id = "s", dataset_name = "S")
   layouts <- viewer$store$layouts
+  # The counts beside X, laid out once asked for.
+  expect_identical(http_request(served_url(viewer, "layers/counts/data/0"))$status, 200L)
+  later <- viewer$store$later_layouts[[1L]]$layouts
   # Its scratch files (two a matrix laid out): named only on Windows, while
   # they are open.
   named <- setdiff(layout_scratch(), before)
-  expect_gt(length(viewer$store$layout_labels), 0L)
-  expect_length(named, if (.Platform$OS.type == "windows") 2L * length(viewer$store$layout_labels) else 0L)
+  laid_out <- unlist(lapply(c(list(viewer$store), viewer$store$later_layouts), `[[`, "layout_labels"))
+  expect_identical(laid_out, c("X", "layers/counts"))
+  expect_length(named, if (.Platform$OS.type == "windows") 2L * length(laid_out) else 0L)
   cellucid_stop(viewer)
-  expect_error(cellucid:::.native_layout_state(layouts, 0L), "stopped")
+  for (stopped in list(layouts, later)) expect_viewer_refusal(cellucid:::.native_layout_state(stopped, 0L), "viewer-store-closed")
   expect_identical(intersect(layout_scratch(), named), character())
 })
 
 test_that("a Host that does not name the server is refused, and so is a foreign WebSocket", {
   skip_without_sce()
   viewer <- test_viewer(small_sce(alt = FALSE), dataset_id = "s", dataset_name = "S")
-  expect_identical(http_request(paste0(viewer$url, "/_cellucid/health"), list(Host = "attacker.example"))$status, 421L)
-  expect_identical(http_request(paste0(viewer$url, "/_cellucid/health"), list(Host = "127.0.0.1:1"))$status, 421L)
-  expect_identical(http_request(paste0(viewer$url, "/_cellucid/health"), list(Host = paste0("localhost:", viewer$port)))$status, 200L)
+  health <- function(host) http_request(paste0(viewer$url, "/_cellucid/health"), list(Host = host))
+  # The attacker of a rebound name chooses its port as freely, so no port
+  # makes a foreign name this server's. The answer never says the name back,
+  # and tells a person behind a proxy the way in.
+  for (host in c("attacker.example", "127.0.0.1.nip.example", "localhost.attacker.example", "x.localhost")) {
+    for (port in c("", paste0(":", viewer$port), ":80", ":9000")) {
+      refused <- health(paste0(host, port))
+      expect_identical(refused$status, 421L, info = paste0(host, port))
+      expect_false(grepl(host, rawToChar(refused$body), fixed = TRUE))
+    }
+  }
+  expect_match(rawToChar(refused$body), "allowed_hosts", fixed = TRUE)
+  for (host in c("127.0.0.1:0", "127.0.0.1:65536", "me@127.0.0.1")) expect_identical(health(host)$status, 421L, info = host)
+  # A loopback name is served on any port: `ssh -L 9000:127.0.0.1:<port>`.
+  for (host in c(paste0("localhost:", viewer$port), "localhost", "localhost:9000", "127.0.0.1:9000", "[::1]:9000")) {
+    expect_identical(health(host)$status, 200L, info = host)
+  }
   # Each refused socket is closed by the server as httpuv opens it, never
   # left to say hello (ws_refused_close(), helper-viewer.R).
   foreign <- ws_open(viewer, origin = "https://attacker.example")
@@ -327,14 +369,14 @@ test_that("allowed_hosts lets a proxy's name through", {
   skip_without_sce()
   viewer <- test_viewer(small_sce(alt = FALSE), dataset_id = "s", dataset_name = "S", allowed_hosts = "rstudio.example.org")
   expect_identical(http_request(paste0(viewer$url, "/_cellucid/health"), list(Host = "rstudio.example.org:443"))$status, 200L)
-  expect_error(cellucid_serve(small_sce(), port = 0L, allowed_hosts = "https://x.org", quiet = TRUE), "bare host names")
+  expect_argument_refusal(cellucid_serve(small_sce(), port = 0L, allowed_hosts = "https://x.org", quiet = TRUE), "argument-allowed-hosts-name")
 })
 
 test_that("the channel welcomes the viewer's credentials and refuses others", {
   skip_without_sce()
   viewer <- test_viewer(small_sce(alt = FALSE), dataset_id = "s", dataset_name = "S")
   wrong <- ws_open(viewer)
-  ws_send_json(wrong, list(type = "hello", viewerId = viewer$viewer_id, viewerToken = strrep("0", 32)))
+  ws_send_json(wrong, utils::modifyList(page_hello(viewer), list(viewerToken = strrep("0", 32))))
   expect_identical(ws_receive(wrong)$code, 4401L)
   ws_close(wrong)
   rude <- ws_open(viewer)
@@ -353,6 +395,32 @@ test_that("the channel welcomes the viewer's credentials and refuses others", {
   ws_send_text(second, "{\"type\":\"ready\"}")
   expect_identical(ws_receive(second)$code, 1008L)
   ws_close(second)
+})
+
+test_that("a page of another release ends every wait with what to update", {
+  skip_without_sce()
+  viewer <- test_viewer(small_sce(alt = FALSE), dataset_id = "s", dataset_name = "S")
+  schema <- cellucid:::.viewer_protocol_schema
+  for (other in list(NULL, schema - 1L, schema + 1L, "6")) {
+    page <- ws_open(viewer)
+    # Another release may say more in its hello than this one knows. The
+    # person is told where they are: at once outside a notebook.
+    expect_warning({
+      ws_send_json(page, c(page_hello(viewer, other), more = 1))
+      expect_identical(ws_receive(page)$code, 1008L)
+    })
+    ws_close(page)
+    expect_viewer_refusal(cellucid_wait_ready(viewer, timeout = 5), "host-other-release")
+  }
+  # A page that fits opens the viewer: nothing is left of the refusal, and a
+  # stray page of another release does not end its waits.
+  fits <- ws_welcomed(viewer)
+  stray <- ws_open(viewer)
+  ws_send_json(stray, page_hello(viewer, schema + 1L))
+  expect_identical(ws_receive(stray)$code, 1008L)
+  ws_close(stray)
+  expect_viewer_refusal(cellucid_wait_event(viewer, "click", timeout = 0.05), "viewer-timeout")
+  ws_close(fits)
 })
 
 test_that("actions wait for the channel and go out in order, each answered or refused by its request", {
@@ -383,39 +451,39 @@ test_that("actions wait for the channel and go out in order, each answered or re
   expect_identical(ws_receive(client)$json$params, list(cells = NULL, visible = TRUE))
   single <- cellucid_highlight_cells(viewer, 12)
   expect_identical(ws_receive(client)$json$params$cells, 11)
-  expect_error(cellucid_highlight_cells(viewer, 13), "1-based positions from 1 to 12")
-  expect_error(cellucid_highlight_cells(viewer, "nope"), "names cells the dataset does not have")
-  expect_error(cellucid_highlight_cells(viewer, c(2, 2)), "names the cell 2 twice")
+  expect_action_argument_refusal(cellucid_highlight_cells(viewer, 13), "cells-not-in-dataset")
+  expect_action_argument_refusal(cellucid_highlight_cells(viewer, "nope"), "cells-not-in-dataset")
+  expect_action_argument_refusal(cellucid_highlight_cells(viewer, c(2, 2)), "action-cells-twice")
 
   # The viewer answers each: an outcome and the step it made, or a refusal
   # naming its request.
   answer <- function(id, outcome, step) {
-    header <- charToRaw(as.character(jsonlite::toJSON(list(type = "action_result", requestId = id, step = step, unrecorded = NULL), auto_unbox = TRUE, null = "null")))
+    header <- charToRaw(as.character(jsonlite::toJSON(list(type = "action_result", requestId = id, step = step, unrecorded = NULL, said = list()), auto_unbox = TRUE, null = "null")))
     body <- charToRaw(as.character(jsonlite::toJSON(outcome, auto_unbox = TRUE, null = "null")))
     ws_send_binary(client, c(cellucid:::.encode_uint32(length(header)), header, body))
   }
   answer(highlight$id, list(group = "highlight_1", page = "Page 1", cells = 2L), list(id = "s1", label = "Highlighted 2 cells"))
   answer(color$id, NULL, list(id = "s2", label = "Colored by cluster"))
   ws_send_json(client, list(type = "command_error", command = "action", requestId = hide$id,
-                            reason = "There is no field \"nope\"."))
+                            reason = "There is no field \"nope\".", code = "no-such-field", kind = "no-target"))
   seen <- list()
   cellucid_on(viewer, "action_result", function(event) seen[[length(seen) + 1L]] <<- event)
-  expect_warning(
-    run_loop_until(function() hide$done),
-    "The viewer did not take cellucid_cells_visibility_set\\(\\): There is no field"
-  )
+  said <- expect_warning(run_loop_until(function() hide$done))
+  expect_identical(conditionMessage(said), "The viewer did not take cellucid_cells_visibility_set(): There is no field \"nope\".")
   expect_identical(cellucid_action_result(highlight, timeout = 5), list(group = "highlight_1", page = "Page 1", cells = 2L))
   expect_identical(highlight$step, list(id = "s1", label = "Highlighted 2 cells"))
   expect_null(cellucid_action_result(color, timeout = 5))
   expect_identical(color$state, "answered")
-  expect_error(cellucid_action_result(hide, timeout = 5), "The viewer did not take cellucid_cells_visibility_set\\(\\): There is no field")
+  expect_identical(expect_error(cellucid_action_result(hide, timeout = 5), class = "cellucid_action_refused")$code, "no-such-field")
   expect_identical(hide$state, "refused")
   expect_output(print(highlight), "highlight.cells .*answered, step s1: Highlighted 2 cells")
   # A refusal the call that asked waits for is said by that call alone.
   later::later(function() {
-    ws_send_json(client, list(type = "command_error", command = "action", requestId = reset$id, reason = "No view."))
+    ws_send_json(client, list(type = "command_error", command = "action", requestId = reset$id, reason = "No view.",
+                              code = NULL, kind = NULL))
   }, 0.1)
-  expect_no_warning(expect_error(cellucid_action_result(reset, timeout = 10), "did not take cellucid_camera_reset\\(\\): No view"))
+  refused <- expect_no_warning(expect_error(cellucid_action_result(reset, timeout = 10), class = "cellucid_action_refused"))
+  expect_identical(refused$reason, "No view.")
   expect_length(seen, 2L)
   # The answer is kept while the request is; an answer to a request nobody
   # holds any more is let go as it arrives.
@@ -452,8 +520,18 @@ test_that("events reach the hooks, a selection by index and by name", {
   expect_identical(seen$hover$cell, 4L)
   expect_identical(seen$hover$cell_name, colnames(object)[[4L]])
   expect_identical(cellucid_wait_ready(viewer, timeout = 5), list(n_cells = 12L, n_obs = 12L, dimensions = 2L))
+  # A "ready" handler registered once the viewer is ready (a later notebook
+  # cell) runs at once with that event, and once: not again until the viewer
+  # loads again.
+  readies <- list()
+  cellucid_on(viewer, "ready", function(event) readies[[length(readies) + 1L]] <<- event)
+  expect_identical(readies, list(list(n_cells = 12L, n_obs = 12L, dimensions = 2L)))
+  ws_send_json(client, list(type = "ready", n_cells = 12, n_obs = 12, dimensions = 3))
+  run_loop_until(function() length(readies) == 2L)
+  expect_identical(readies[[2L]]$dimensions, 3L)
   ws_send_json(client, list(type = "click", cell = 1, button = 0, shift = FALSE, ctrl = FALSE))
-  expect_warning(run_loop_until(function() !is.null(viewer$last$click)), "a broken hook")
+  said <- expect_warning(run_loop_until(function() !is.null(viewer$last$click)))
+  expect_identical(conditionMessage(said), "A cellucid_on(\"click\") hook failed: a broken hook")
   cellucid_off(viewer, "selection")
   expect_null(viewer$hooks$selection)
   ws_close(client)
@@ -499,23 +577,22 @@ test_that("a session bundle arrives as the session file it asked for, read and c
   expect_s3_class(session, "cellucid_session")
   expect_identical(session$path, normalizePath(target, winslash = "/"))
   expect_identical(cellucid_file_sha256(target), cellucid_file_sha256(fixture))
-  expect_identical(cellucid_trackers(session)$name, c("Annotation", "Annotation (replay)", "Annotation"))
+  expect_identical(cellucid_histories(session)$name, c("Annotation", "Annotation (replay)", "Annotation"))
   expect_length(viewer$session_requests, 0L)
   # A file of another session format is reported to the one waiting for it,
   # in the viewer's own words.
-  later::later(send(charToRaw("CELLUCID_SESSION/3\nbody")), 0.2)
-  expect_no_warning(expect_error(
-    cellucid_session_result(cellucid_request_session(viewer), timeout = 10),
-    "invalid session file: This session was saved by an earlier version of Cellucid \\(session format 3\\).*Ask again with cellucid_request_session\\(\\)"
-  ))
+  later::later(send(charToRaw("CELLUCID_SESSION/4\nbody")), 0.2)
+  refused <- expect_no_warning(expect_viewer_refusal(cellucid_session_result(cellucid_request_session(viewer), timeout = 10), "bundle-other-format"))
+  expect_match(conditionMessage(refused), viewer$last$command_error$reason, fixed = TRUE)
+  # By the code every reader refuses such a file by, the error's too.
+  expect_identical(viewer$last$command_error$code, "bundle-other-format")
   # One nobody waits for is said as it arrives (as every refused command is).
   request <- cellucid_request_session(viewer)
   send(charToRaw("not a session"))()
-  expect_warning(
-    run_loop_until(function() !is.null(viewer$session_requests[[request$id]]$failed)),
-    "The viewer did not take cellucid_request_session\\(\\): The viewer sent an invalid session file: This file is not a Cellucid session file of format 4"
-  )
-  expect_error(cellucid_session_result(request, timeout = 1), "not a Cellucid session file of format 4")
+  said <- expect_warning(run_loop_until(function() !is.null(viewer$session_requests[[request$id]]$failed)))
+  expect_identical(viewer$last$command_error$code, "bundle-signature")
+  expect_identical(conditionMessage(said), paste0("The viewer did not take cellucid_request_session(): ", viewer$last$command_error$reason))
+  expect_viewer_refusal(cellucid_session_result(request, timeout = 1), "bundle-signature")
   ws_close(client)
 })
 
@@ -523,7 +600,7 @@ test_that("waiting on a viewer that never answers stops with what to do", {
   skip_without_sce()
   viewer <- test_viewer(small_sce(alt = FALSE), dataset_id = "s", dataset_name = "S")
   request <- cellucid_request_session(viewer)
-  error <- expect_error(cellucid_session_result(request, timeout = 0.3), "did not answer within 0.3 seconds.*No viewer is connected: open the viewer's address \\(viewer\\$viewer_url\\)\\.$")
+  error <- expect_viewer_refusal(cellucid_session_result(request, timeout = 0.3), "viewer-timeout")
   # An error is logged and pasted: it never carries the viewer's token.
   expect_false(grepl(viewer$viewer_token, conditionMessage(error), fixed = TRUE))
   # The request stays open: collected later, once a viewer answers it.
@@ -543,7 +620,7 @@ test_that("stopping freezes the page, closes the channel and frees the port for 
   expect_identical(ws_receive(client)$code, 1001L)
   ws_close(client)
   expect_false(viewer$running)
-  expect_error(cellucid_highlight_cells(viewer, 1), "This viewer is stopped")
+  expect_viewer_refusal(cellucid_highlight_cells(viewer, 1), "viewer-stopped")
   cellucid_stop(viewer)
   again <- cellucid_serve(object, dataset_id = "s", dataset_name = "S", port = port, web_cache_dir = viewer_fixture_web_cache(), web_source_url = NULL, quiet = TRUE)
   on.exit(cellucid_stop(again))
@@ -559,28 +636,51 @@ test_that("several viewers run at once, a taken port is refused or passed over",
   expect_false(identical(first$port, second$port))
   expect_identical(http_json(paste0(first$url, "/_cellucid/datasets"))$datasets[[1L]]$id, "one")
   expect_identical(http_json(paste0(second$url, "/_cellucid/datasets"))$datasets[[1L]]$id, "two")
-  expect_error(
+  taken <- expect_viewer_refusal(
     cellucid_serve(object, port = first$port, web_cache_dir = viewer_fixture_web_cache(), web_source_url = NULL, quiet = TRUE),
-    paste0(
-      "^Port ", first$port, " is already in use on 127.0.0.1, so Cellucid could not start its server there\\. ",
-      ".*Serve on a different port with port = 9000, or let the operating system pick a free one with port = 0"
-    )
+    "viewer-port-taken"
   )
-  # The default port, taken, is passed over for the next free one.
-  blocker <- tryCatch(httpuv::startServer("127.0.0.1", 8765L, list(call = function(req) list(status = 200L, headers = list(), body = ""))),
-                      error = function(error) NULL)
-  if (!is.null(blocker)) on.exit(blocker$stop(), add = TRUE)
+  # cellucid-python's bind_refusal() sentence, with R's spelling.
+  expect_identical(conditionMessage(taken), paste0(
+    "Port ", first$port, " is already in use on 127.0.0.1, so Cellucid could not start its server there. Another ",
+    "program is listening on that port, often an earlier Cellucid that was never stopped. Serve on a ",
+    "different port with port = 9000, or let the operating system pick a free one with port = 0 and use the ",
+    "Viewer URL it prints."
+  ))
+  # The default port, taken, is passed over for the next free one. The port
+  # `first` holds stands in for 8765, which any other program on the machine
+  # may take or let go while this test runs.
+  expect_identical(formals(cellucid_serve)$port, cellucid:::.default_port)
+  taken <- first$port
+  bind_viewer <- cellucid:::.bind_viewer
+  local_mocked_bindings(
+    .default_port = taken,
+    .bind_viewer = function(viewer, port, port_given, quiet) bind_viewer(viewer, if (port_given) port else taken, port_given, quiet),
+    .package = "cellucid"
+  )
   # Every message captured: the address it says carries the viewer's token,
   # which test output (a CI log) never shows.
   said <- capture_messages(
     third <- cellucid_serve(object, dataset_id = "three", dataset_name = "Three", web_cache_dir = viewer_fixture_web_cache(), web_source_url = NULL)
   )
   on.exit(cellucid_stop(third), add = TRUE)
-  expect_match(said, "Port 8765 is in use; serving on [0-9]+", all = FALSE)
+  expect_match(said, paste0("Port ", taken, " is in use; serving on [0-9]+"), all = FALSE)
   # The person is told the address to open, once, token and all.
   expect_identical(sum(grepl(third$viewer_token, said, fixed = TRUE)), 1L)
-  expect_gt(third$port, 8765L)
-  expect_identical(cellucid_stop_all() >= 3L, TRUE)
+  expect_gt(third$port, taken)
+  # The first started first.
+  listed <- function() vapply(cellucid_viewers(), function(viewer) viewer$viewer_id, "")
+  ids <- c(first$viewer_id, second$viewer_id, third$viewer_id)
+  expect_identical(intersect(listed(), ids), ids)
+  # One that does not stop leaves the others stopped, and can be tried again.
+  server <- second$server
+  second$server <- list(stop = function() stop("the port is held"))
+  expect_viewer_refusal(cellucid_stop_all(), "viewer-shutdown")
+  expect_identical(listed(), second$viewer_id)
+  second$server <- server
+  expect_identical(http_request(paste0(second$url, "/_cellucid/health"))$status, 200L)
+  expect_identical(cellucid_stop_all(), 1L)
+  expect_false(server$isRunning())
   expect_length(cellucid_viewers(), 0L)
 })
 
@@ -629,7 +729,10 @@ test_that("a file rewritten while it is served is a new version, in place or rep
   gone <- http_request(paste0(viewer$url, "/_cellucid/datasets"))
   expect_identical(gone$status, 404L)
   expect_identical(rawToChar(gone$body), paste0(basename(zip), " is no longer readable"))
-  expect_identical(http_request(url)$status, 404L)
+  expect_identical(gone$headers[["cellucid-refusal"]], "viewer-file-unreadable")
+  gone <- http_request(url)
+  expect_identical(gone$status, 404L)
+  expect_identical(gone$headers[["cellucid-refusal"]], "viewer-file-unreadable")
 })
 
 test_that("a served file's validator is read from the file opened, never from its path", {
@@ -711,10 +814,10 @@ test_that("a prepared store or file given by path is served from disk", {
     expect_identical(cellucid:::.served_defaults(list(expression_source = case[[1L]]))$expression, case[[2L]])
   }
   for (bad in list("raw.X", "layer:", "layer:a/b", "layers/counts", NA_character_, 1)) {
-    expect_error(cellucid:::.served_defaults(list(expression_source = bad)), "^expression_source must be \"X\", \"raw\" or \"layer:<name>\" \\(a layer's name, without \"/\"\\); got ")
+    expect_argument_refusal(cellucid:::.served_defaults(list(expression_source = bad)), "argument-expression-source")
   }
-  expect_error(cellucid:::.served_defaults(list(knn_key = "")), "^knn_key must name a key")
-  expect_error(cellucid:::.served_defaults(list(knn_key = c("a", "b"))), "^knn_key must be exactly one string")
+  expect_argument_refusal(cellucid:::.served_defaults(list(knn_key = "")), "argument-text")
+  expect_argument_refusal(cellucid:::.served_defaults(list(knn_key = c("a", "b"))), "argument-text")
   key <- http_request(served_url(viewer, "X/indptr/0"))
   expect_identical(key$body, readBin(file.path(folder, "X/indptr/0"), "raw", file.size(file.path(folder, "X/indptr/0"))))
   expect_identical(http_request(served_url(viewer, "../f.zarr.zip"))$status, 404L)
@@ -722,20 +825,51 @@ test_that("a prepared store or file given by path is served from disk", {
   # A folder without consolidated metadata gets it built in memory.
   unlink(file.path(folder, ".zmetadata"))
   viewer <- test_viewer(folder)
-  consolidated <- jsonlite::fromJSON(rawToChar(http_request(served_url(viewer, ".zmetadata"))$body), simplifyVector = FALSE)
+  consolidated <- jsonlite::fromJSON(text_of(http_request(served_url(viewer, ".zmetadata"))$body), simplifyVector = FALSE)
   expect_identical(consolidated$zarr_consolidated_format, 1L)
   expect_true(all(c(".zgroup", "obs/.zattrs", "X/data/.zarray") %in% names(consolidated$metadata)))
-  expect_error(cellucid_serve(folder, latent = "x", quiet = TRUE), "For a path, cellucid_view\\(\\) takes")
+  expect_argument_refusal(cellucid_serve(folder, latent = "x", quiet = TRUE), "argument-path-argument")
+
+  # A Zarr reader takes a 404 as an unwritten chunk, its fill value: only a
+  # key of a folder that is there is answered so, never a file that cannot be
+  # read, nor any key of a folder that was moved.
+  absent <- http_request(served_url(viewer, "X/indptr/99"))
+  expect_identical(absent$status, 404L)
+  expect_null(absent$headers[["cellucid-refusal"]])
+  unreadable <- function() {
+    answer <- http_request(served_url(viewer, "X/indptr/0"))
+    expect_identical(answer$status, 500L)
+    expect_identical(answer$headers[["cellucid-refusal"]], "viewer-file-unreadable")
+  }
+  chunk <- file.path(folder, "X/indptr/0")
+  Sys.chmod(chunk, "000")
+  if (file.access(chunk, 4L) != 0L) unreadable()
+  Sys.chmod(chunk, "644")
+  Sys.chmod(dirname(chunk), "000")
+  if (file.access(dirname(chunk), 1L) != 0L) unreadable()
+  Sys.chmod(dirname(chunk), "755")
+  expect_identical(http_request(served_url(viewer, "X/indptr/0"))$status, 200L)
+  moved <- paste0(folder, ".moved")
+  expect_true(file.rename(folder, moved))
+  for (key in c("X/indptr/0", "X/indptr/99")) {
+    gone <- http_request(served_url(viewer, key))
+    expect_identical(gone$status, 409L)
+    expect_identical(gone$headers[["cellucid-refusal"]], "viewer-file-changed")
+    expect_match(rawToChar(gone$body), paste(basename(folder), "is gone from disk"), fixed = TRUE)
+  }
 })
 
 test_that("arguments that do not choose what is shown are refused by name", {
   skip_without_sce()
-  expect_error(cellucid_serve(small_sce(), zarr_format = 3, quiet = TRUE), "has no argument c\\(\"zarr_format\"\\)")
-  expect_error(cellucid_serve(small_sce(), "positional", quiet = TRUE), "must be named")
-  expect_error(cellucid_view(), "needs data")
-  expect_error(cellucid_serve(small_sce(), port = 70000, quiet = TRUE), "port must be one whole number")
+  expect_argument_refusal(cellucid_serve(small_sce(), zarr_format = 3, quiet = TRUE), "argument-unknown")
+  # How it opens is no argument of the data's: those that say it are named too.
+  said <- expect_argument_refusal(cellucid_serve(small_sce(), open = FALSE, quiet = TRUE), "argument-unknown")
+  expect_match(conditionMessage(said), "\"pane\"", fixed = TRUE)
+  expect_argument_refusal(cellucid_serve(small_sce(), "positional", quiet = TRUE), "argument-unnamed")
+  expect_argument_refusal(cellucid_view(), "argument-required")
+  expect_argument_refusal(cellucid_serve(small_sce(), port = 70000, quiet = TRUE), "argument-port")
   # The seed of a served object's priority order is fixed (0, a prefix for the default subsample).
-  expect_error(cellucid_serve(small_sce(), priority_seed = 3, quiet = TRUE), "has no argument c\\(\"priority_seed\"\\)")
+  expect_argument_refusal(cellucid_serve(small_sce(), priority_seed = 3, quiet = TRUE), "argument-unknown")
 })
 
 test_that("a served object takes total_counts, the column of its cells' totals, as cellucid_prepare() does", {
@@ -745,7 +879,35 @@ test_that("a served object takes total_counts, the column of its cells' totals, 
   SummarizedExperiment::colData(sce)$adt_total <- as.numeric(Matrix::colSums(adt)) + 1
   viewer <- test_viewer(sce, total_counts = c(ADT = "adt_total"))
   expect_true("total_counts" %in% cellucid:::.view_plan_arguments)
-  expect_error(cellucid_serve(sce, total_counts = c(ADT = "nowhere"), quiet = TRUE), "which obs does not hold")
+  expect_argument_refusal(cellucid_serve(sce, total_counts = c(ADT = "nowhere"), quiet = TRUE), "argument-total-counts-column")
+})
+
+test_that("a folder of files is listed to the viewer, each file with its size and version, and served file by file", {
+  contents <- list(
+    "GSM1_matrix.mtx" = "%%MatrixMarket matrix coordinate integer general\n2 3 2\n1 1 4\n2 3 1\n",
+    "GSM1_barcodes.tsv" = "AAAC-1\nAAAG-1\nAAAT-1\n", "GSM1_genes.tsv" = "ENSG1\tA\nENSG2\tB\n",
+    "more/caf\u00e9 1.txt" = "x"
+  )
+  folder <- file.path(folder_of(contents))
+  viewer <- test_viewer(folder, dataset_id = "geo", dataset_name = "GEO")
+  file <- http_json(paste0(viewer$url, "/_cellucid/datasets"))$datasets[[1L]]$anndata$file
+  # A browser cannot list a folder: exactly what the web app's served-anndata.js requires.
+  expect_identical(file[c("url", "kind", "layout")], list(url = "_cellucid/anndata/geo/", kind = "mtx", layout = "folder"))
+  expect_identical(vapply(file$files, `[[`, "", "path"), sort(enc2utf8(names(contents)), method = "radix"))
+  for (listed in file$files) {
+    expect_setequal(names(listed), c("path", "size", "etag"))
+    answer <- http_request(paste0(viewer$url, "/", file$url, utils::URLencode(listed$path)))
+    expect_identical(rawToChar(answer$body), contents[[which(enc2utf8(names(contents)) == listed$path)]])
+    expect_identical(answer$headers[["etag"]], listed$etag)
+    expect_identical(length(answer$body), listed$size)
+  }
+  matrix <- paste0(viewer$url, "/", file$url, "GSM1_matrix.mtx")
+  expect_identical(rawToChar(http_request(matrix, list(Range = "bytes=2-14"))$body), "MatrixMarket ")
+  expect_identical(http_request(paste0(viewer$url, "/", file$url, "absent.tsv"))$status, 404L)
+  # A MatrixMarket folder is read whole once by the browser; an outs/ folder's cells are in their own order.
+  expect_null(.path_order_note(.classify_path(folder)))
+  expect_match(.path_order_note(.classify_path(folder_of(list("filtered_feature_bc_matrix.h5" = "")))),
+               "Its cells are in their own order", fixed = TRUE)
 })
 
 test_that("a file served as it is says what a subsample of it reads, unless it is in priority order", {
@@ -772,6 +934,17 @@ test_that("a file served as it is says what a subsample of it reads, unless it i
   # One in its own order (no uns['cellucid']['priority']) is told.
   unlink(file.path(folder, "uns", "cellucid", "priority"), recursive = TRUE)
   expect_match(.path_order_note(.classify_path(folder)), "no reader of Zarr chunks", fixed = TRUE)
+  # A SpatialData store is read in place from either package, so no other way to serve it is named.
+  slide <- file.path(tempfile(), "slide.zarr")
+  dir.create(file.path(slide, "shapes", "cells"), recursive = TRUE)
+  writeLines('{"zarr_format": 3, "node_type": "group", "attributes": {"spatialdata_attrs": {"version": "0.2"}}}', file.path(slide, "zarr.json"))
+  shapes <- file.path(slide, "shapes", "cells", "shapes.parquet")
+  writeBin(as.raw(0:99), shapes)
+  note <- .path_order_note(.classify_path(slide))
+  expect_match(note, "the browser reads it in place", fixed = TRUE)
+  expect_no_match(note, "cellucid serve", fixed = TRUE)
+  # Its shapes, a file beside the arrays, are served as its arrays are.
+  expect_identical(http_request(served_url(test_viewer(slide), "shapes/cells/shapes.parquet"))$body, as.raw(0:99))
   # Said when it is served (not when quiet).
   messages <- character()
   viewer <- withCallingHandlers(
@@ -789,12 +962,15 @@ test_that("a host this machine cannot serve from is refused saying so, not as a 
   skip_without_sce()
   # cellucid-python's bind_refusal() sentence, with R's spelling.
   for (host in c("no-such-host.invalid", "192.0.2.1")) {
-    expect_error(
+    refusal <- expect_viewer_refusal(
       cellucid_serve(small_sce(alt = FALSE), dataset_id = "h", dataset_name = "H", host = host,
                      port = 0L, web_cache_dir = viewer_fixture_web_cache(), web_source_url = NULL, quiet = TRUE),
+      "viewer-host"
+    )
+    expect_identical(
+      conditionMessage(refusal),
       paste0("Host '", host, "' is not an address this machine can serve from. Use host = \"127.0.0.1\" to serve ",
-             "only this computer, which is the default, or host = \"0.0.0.0\" to accept connections from other machines."),
-      fixed = TRUE
+             "only this computer, which is the default, or host = \"0.0.0.0\" to accept connections from other machines.")
     )
   }
 })

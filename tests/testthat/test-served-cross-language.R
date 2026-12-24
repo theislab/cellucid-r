@@ -13,11 +13,11 @@
 # cellucid.prepare_data._store) compared, so a drift of either fails here.
 # Both store a matrix's values the one way each language's prepare does:
 # float64 values as float32, stored zeros dropped, duplicate coordinates
-# summed, a value that is not finite refused.
+# summed, a missing value kept, a number float32 has no value for refused.
 #
 # The Python side runs in the interpreter named by CELLUCID_PYTHON (else
 # python3) with cellucid and anndata importable (require_python(),
-# helper-objects.R): skipped on CRAN and where there is none, an error where
+# helper-objects.R): skipped where there is none, an error where
 # CELLUCID_PYTHON names one without them. The check imports what
 # python/served_store.py imports, so a cellucid-python that lacks them (CI
 # installs cellucid-python's main, R-CMD-check.yaml's CELLUCID_PYTHON_BRANCH)
@@ -55,7 +55,7 @@ expect_same_served <- function(store, python_keys, arrays = served_arrays) {
   }
   for (key in names(python_keys)) {
     if (endsWith(key, ".zarray")) {
-      ours <- jsonlite::fromJSON(rawToChar(cellucid:::.store_get(store, key)), simplifyVector = FALSE)
+      ours <- jsonlite::fromJSON(text_of(cellucid:::.store_get(store, key)), simplifyVector = FALSE)
       theirs <- python_keys[[key]]
       for (field in c("shape", "chunks", "dtype", "compressor", "filters", "order")) {
         expect_identical(ours[[field]], theirs[[field]], info = paste(key, field))
@@ -156,15 +156,22 @@ test_that("float64 values, stored zeros and duplicate coordinates are stored ali
   python_keys[["__chunk_elements__"]] <- NULL
   # A dgTMatrix keeps duplicates and zeros as given; R's prepare sums and drops them.
   x <- methods::new("dgTMatrix", i = rows - 1L, j = cols - 1L, x = values, Dim = c(n, m), Dimnames = list(cells, genes))
-  expect_identical(jsonlite::fromJSON(rawToChar(cellucid:::.store_get(r_served(x, umap), "X/data/.zarray")))$dtype, "<f4")
+  expect_identical(jsonlite::fromJSON(text_of(cellucid:::.store_get(r_served(x, umap), "X/data/.zarray")))$dtype, "<f4")
   expect_same_served(r_served(x, umap), python_keys)
 
-  # A value that is not finite is refused by both.
+  # A missing value is stored by both, and a number float32 would make an infinity refused by both.
   values[[5]] <- NaN
+  x@x[[5]] <- NaN
+  python_keys <- python_served(python, list(
+    cells = cells, genes = genes, rows = rows - 1L, cols = cols - 1L, values = values, umap = as.vector(t(umap))
+  ))
+  python_keys[["__chunk_elements__"]] <- NULL
+  expect_same_served(r_served(x, umap), python_keys)
+  values[[5]] <- 1e300
   refused <- python_served(python, list(
     cells = cells, genes = genes, rows = rows - 1L, cols = cols - 1L, values = values, umap = as.vector(t(umap))
   ))
-  expect_match(refused[["__refused__"]], "finite")
-  x@x[[5]] <- NaN
-  expect_error(r_served(x, umap), "finite|NaN|missing")
+  expect_match(refused[["__refused__"]], "float32 range")
+  x@x[[5]] <- 1e300
+  expect_argument_refusal(r_served(x, umap), "argument-not-finite")
 })

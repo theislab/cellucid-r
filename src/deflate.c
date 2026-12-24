@@ -1,5 +1,6 @@
 /*
- * DEFLATE of many chunks at once, on every core (R/zarr-store.R): the chunks
+ * DEFLATE of many chunks at once, on every core the process may use
+ * (R/zarr-store.R; R/native.R, .usable_cores()): the chunks
  * of a written store, compressed a batch at a time. Each chunk is one zlib
  * stream (RFC 1950) at the store's level, made by zlib's compress2() exactly
  * as base R's memCompress(type = "gzip") makes one; the bytes are each

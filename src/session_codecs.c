@@ -1,5 +1,5 @@
 /*
- * The codecs of a .cellucid-session file (session format 4) that reading one
+ * The codecs of a .cellucid-session file that reading one
  * needs (R/session-file.R), exactly as the web app writes them
  * (app/session/history-file.js, codecs/cell-set.js) and cellucid-python
  * reads them:
@@ -13,18 +13,59 @@
  *
  * Every unsigned LEB128 varint must be canonical (no redundant byte), and
  * every count is checked against the bytes that remain before anything is
- * allocated from it.
+ * allocated from it. Bytes a codec refuses raise a condition of class
+ * cellucid_codec_error whose `code` is the web app's for the same rule
+ * (cellucid_refuse() below), as cellucid-python's CodecError carries it.
  */
 
 #include <R.h>
 #include <Rinternals.h>
 #include <limits.h>
 #include <math.h>
+#include <stdarg.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 #include <zlib.h>
 
+#include "refuse.h"
+
 #define MAX_SAFE_INTEGER 9007199254740991.0
+/* The longest gap between two cells of a sorted-delta set: a uint32 needs
+ * five bytes (codecs/cell-set.js reads no longer one). */
+#define MAX_DELTA_BYTES 5
+
+/*
+ * refuse.h: a codec's refusals are cellucid_codec_error ("cell-set-order"),
+ * a subsample's cellucid_subsample_error (src/subsample.c), a size no R
+ * vector holds cellucid_native_error. stop() never returns; the error() after
+ * it only tells the compiler so.
+ */
+NORET void cellucid_refuse(const char *class_name, const char *code, const char *format, ...) {
+  char message[512];
+  va_list arguments;
+  va_start(arguments, format);
+  vsnprintf(message, sizeof message, format, arguments);
+  va_end(arguments);
+  SEXP condition = PROTECT(allocVector(VECSXP, 3));
+  SEXP names = PROTECT(allocVector(STRSXP, 3));
+  SET_VECTOR_ELT(condition, 0, mkString(message));
+  SET_STRING_ELT(names, 0, mkChar("message"));
+  SET_VECTOR_ELT(condition, 1, R_NilValue);
+  SET_STRING_ELT(names, 1, mkChar("call"));
+  SET_VECTOR_ELT(condition, 2, mkString(code));
+  SET_STRING_ELT(names, 2, mkChar("code"));
+  setAttrib(condition, R_NamesSymbol, names);
+  SEXP classes = PROTECT(allocVector(STRSXP, 3));
+  SET_STRING_ELT(classes, 0, mkChar(class_name));
+  SET_STRING_ELT(classes, 1, mkChar("error"));
+  SET_STRING_ELT(classes, 2, mkChar("condition"));
+  setAttrib(condition, R_ClassSymbol, classes);
+  SEXP call = PROTECT(lang2(install("stop"), condition));
+  eval(call, R_BaseEnv);
+  UNPROTECT(4);
+  error("%s", message);
+}
 
 /* --- Inflate ---------------------------------------------------------------- */
 
@@ -46,9 +87,11 @@ SEXP cellucid_inflate(SEXP bytes, SEXP gzip, SEXP expected) {
   const char *kind = is_gzip ? "gzip" : "zlib";
   const size_t most = (size_t)R_XLEN_T_MAX;
   int known = wanted >= 0;
-  if (known && wanted != floor(wanted)) error("inflate: the declared size must be a whole number of bytes");
+  if (known && wanted != floor(wanted)) {
+    cellucid_refuse("cellucid_native_error", "value-whole-number", "inflate: the declared size must be a whole number of bytes");
+  }
   if (known && wanted > (double)R_XLEN_T_MAX) {
-    error("inflate: %.0f bytes are more than one R raw vector holds", wanted);
+    cellucid_refuse("cellucid_native_error", "value-raw-vector-long", "inflate: %.0f bytes are more than one R raw vector holds", wanted);
   }
   const unsigned char *input = RAW(bytes);
   const size_t input_length = (size_t)XLENGTH(bytes);
@@ -99,20 +142,25 @@ SEXP cellucid_inflate(SEXP bytes, SEXP gzip, SEXP expected) {
     if (status != Z_OK && status != Z_BUF_ERROR) {
       const char *reason = stream.msg != NULL ? stream.msg : "corrupt data";
       inflateEnd(&stream);
-      error("Invalid %s stream (%s)", kind, reason);
+      cellucid_refuse("cellucid_codec_error", "gzip-member", "Invalid %s stream (%s)", kind, reason);
     }
   }
   int ended = status == Z_STREAM_END;
   size_t left = (size_t)stream.avail_in + (input_length - fed);
   inflateEnd(&stream);
   if (known && produced > (size_t)wanted) {
-    error("Session chunk uncompressedBytes is smaller than the gzip payload");
+    cellucid_refuse("cellucid_codec_error", "gzip-output-over",
+                    "Session chunk uncompressedBytes is smaller than the gzip payload");
   }
-  if (!known && produced > most) error("inflate: the %s stream holds more bytes than one R raw vector holds", kind);
-  if (!ended) error("Invalid %s stream (truncated stream)", kind);
-  if (left != 0) error("Invalid %s stream (trailing or concatenated stream)", kind);
+  if (!known && produced > most) {
+    cellucid_refuse("cellucid_native_error", "value-raw-vector-long", "inflate: the %s stream holds more bytes than one R raw vector holds", kind);
+  }
+  if (!ended) cellucid_refuse("cellucid_codec_error", "gzip-member", "Invalid %s stream (truncated stream)", kind);
+  if (left != 0) cellucid_refuse("cellucid_codec_error", "gzip-member",
+                                 "Invalid %s stream (trailing or concatenated stream)", kind);
   if (known && produced != (size_t)wanted) {
-    error("Session chunk uncompressedBytes does not match the decoded payload (%.0f declared, %.0f decoded)",
+    cellucid_refuse("cellucid_codec_error", "gzip-output-short",
+                    "Session chunk uncompressedBytes does not match the decoded payload (%.0f declared, %.0f decoded)",
           wanted, (double)produced);
   }
   SEXP result = PROTECT(allocVector(RAWSXP, (R_xlen_t)produced));
@@ -125,28 +173,31 @@ SEXP cellucid_inflate(SEXP bytes, SEXP gzip, SEXP expected) {
 
 /* One canonical varint at *offset (advanced past it), up to 8 bytes. */
 static double read_uvarint(const unsigned char *data, R_xlen_t length, R_xlen_t *offset, const char *label) {
-  if (*offset < 0 || *offset >= length) error("%s: offset is outside the payload", label);
+  if (*offset < 0 || *offset >= length) cellucid_refuse("cellucid_codec_error", "varint-truncated",
+                                                        "%s: offset is outside the payload", label);
   double value = 0;
   double scale = 1;
   int count = 0;
   for (;;) {
-    if (*offset >= length) error("%s: truncated", label);
+    if (*offset >= length) cellucid_refuse("cellucid_codec_error", "varint-truncated", "%s: truncated", label);
     unsigned char byte = data[(*offset)++];
     count++;
     value += (double)(byte & 0x7F) * scale;
     if ((byte & 0x80) == 0) {
-      if (value > MAX_SAFE_INTEGER) error("%s: value exceeds the exact integer range", label);
+      if (value > MAX_SAFE_INTEGER) cellucid_refuse("cellucid_codec_error", "varint-unsafe",
+                                                    "%s: value exceeds the exact integer range", label);
       int minimum = 1;
       double reach = 128;
       while (value >= reach) {
         minimum++;
         reach *= 128;
       }
-      if (count != minimum) error("%s: noncanonical encoding", label);
+      if (count != minimum) cellucid_refuse("cellucid_codec_error", "varint-non-canonical",
+                                            "%s: noncanonical encoding", label);
       return value;
     }
     scale *= 128;
-    if (count >= 8) error("%s: varint too long", label);
+    if (count >= 8) cellucid_refuse("cellucid_codec_error", "varint-too-long", "%s: varint too long", label);
   }
 }
 
@@ -156,25 +207,36 @@ static double read_uvarint(const unsigned char *data, R_xlen_t length, R_xlen_t 
  * its order: trailing bytes or too few varints first, then a varint too long,
  * then a redundant byte. Nothing is allocated, so a count read from the
  * payload is checked against the bytes before any array is made from it.
+ * `deltas`: the gaps of a sorted-delta set, which codecs/cell-set.js reads
+ * itself (cell-set- codes, at most five bytes each); else a run's numbers,
+ * which it reads as varints (varint- codes).
  */
 static void check_uvarint_array(const unsigned char *data, R_xlen_t start, R_xlen_t length, double count,
-                                const char *label) {
+                                const char *label, int deltas) {
   R_xlen_t size = length - start;
   if (count == 0) {
-    if (size != 0) error("%s: trailing bytes", label);
+    if (size != 0) cellucid_refuse("cellucid_codec_error", "cell-set-trailing-bytes", "%s: trailing bytes", label);
     return;
   }
   double ends = 0;
   for (R_xlen_t position = start; position < length; position++) {
     if ((data[position] & 0x80) == 0) ends++;
   }
-  if (ends > count || (ends == count && (data[length - 1] & 0x80) != 0)) error("%s: trailing bytes", label);
-  if (ends < count) error("%s: truncated (expected %.0f varints, found %.0f)", label, count, ends);
+  if (ends > count || (ends == count && (data[length - 1] & 0x80) != 0)) {
+    cellucid_refuse("cellucid_codec_error", "cell-set-trailing-bytes", "%s: trailing bytes", label);
+  }
+  if (ends < count) {
+    cellucid_refuse("cellucid_codec_error", deltas ? "cell-set-truncated" : "varint-truncated",
+                    "%s: truncated (expected %.0f varints, found %.0f)", label, count, ends);
+  }
   int bytes = 0;
   for (R_xlen_t position = start; position < length; position++) {
     bytes++;
     if ((data[position] & 0x80) == 0) {
-      if (bytes > 7) error("%s: varint too long", label);
+      if (bytes > (deltas ? MAX_DELTA_BYTES : 7)) {
+        cellucid_refuse("cellucid_codec_error", deltas ? "cell-set-delta-long" : "varint-too-long",
+                        "%s: varint too long", label);
+      }
       bytes = 0;
     }
   }
@@ -182,7 +244,10 @@ static void check_uvarint_array(const unsigned char *data, R_xlen_t start, R_xle
   for (R_xlen_t position = start; position < length; position++) {
     bytes++;
     if ((data[position] & 0x80) == 0) {
-      if (bytes > 1 && data[position] == 0) error("%s: noncanonical varint encoding", label);
+      if (bytes > 1 && data[position] == 0) {
+        cellucid_refuse("cellucid_codec_error", deltas ? "cell-set-delta-non-canonical" : "varint-non-canonical",
+                        "%s: noncanonical varint encoding", label);
+      }
       bytes = 0;
     }
   }
@@ -220,7 +285,7 @@ static SEXP bitset_members(const unsigned char *bits, double count, const char *
   }
   R_xlen_t tail = (R_xlen_t)fmod(count, 8);
   if (tail != 0 && bytes > 0 && (bits[bytes - 1] >> tail) != 0) {
-    error("%s: bits are set past its length", label);
+    cellucid_refuse("cellucid_codec_error", "cell-set-bitset-past-end", "%s: bits are set past its length", label);
   }
   SEXP out = PROTECT(allocVector(REALSXP, members));
   double *values = REAL(out);
@@ -248,12 +313,14 @@ SEXP cellucid_decode_cell_set(SEXP payload, SEXP cell_count) {
   }
   const unsigned char *data = RAW(payload);
   R_xlen_t length = XLENGTH(payload);
-  if (length == 0) error("Cell set must be a non-empty Uint8Array.");
+  if (length == 0) cellucid_refuse("cellucid_codec_error", "cell-set-empty",
+                                   "Cell set must be a non-empty Uint8Array.");
   int encoding = data[0];
 
   if (encoding == 1) {
     if ((double)length != 1 + ceil(cells / 8)) {
-      error("decode_cell_set: bitset has the wrong length for the dataset cell count");
+      cellucid_refuse("cellucid_codec_error", "cell-set-bitset-length",
+                      "decode_cell_set: bitset has the wrong length for the dataset cell count");
     }
     return bitset_members(data + 1, cells, "decode_cell_set bitset");
   }
@@ -262,19 +329,22 @@ SEXP cellucid_decode_cell_set(SEXP payload, SEXP cell_count) {
     R_xlen_t offset = 1;
     double count_double = read_uvarint(data, length, &offset, "decode_uvarint");
     if (count_double > cells) {
-      error("decode_cell_set: %.0f cells exceed the dataset's %.0f", count_double, cells);
+      cellucid_refuse("cellucid_codec_error", "cell-set-count",
+                      "decode_cell_set: %.0f cells exceed the dataset's %.0f", count_double, cells);
     }
     if (count_double > (double)R_XLEN_T_MAX) error("decode_cell_set: %.0f cells are more than one R vector holds", count_double);
     R_xlen_t count = (R_xlen_t)count_double;
-    check_uvarint_array(data, offset, length, count_double, "decode_cell_set");
+    check_uvarint_array(data, offset, length, count_double, "decode_cell_set", 1);
     SEXP out = PROTECT(allocVector(REALSXP, count));
     double *values = REAL(out);
     read_uvarint_array(data, offset, count, values);
     double running = 0;
     for (R_xlen_t index = 0; index < count; index++) {
-      if (index > 0 && values[index] == 0) error("decode_cell_set: indices must be strictly increasing");
+      if (index > 0 && values[index] == 0) cellucid_refuse("cellucid_codec_error", "cell-set-order",
+                                                           "decode_cell_set: indices must be strictly increasing");
       running += values[index];
-      if (running >= cells) error("decode_cell_set: index exceeds the dataset cell count");
+      if (running >= cells) cellucid_refuse("cellucid_codec_error", "cell-set-index-range",
+                                            "decode_cell_set: index exceeds the dataset cell count");
       values[index] = running;
     }
     UNPROTECT(1);
@@ -284,8 +354,9 @@ SEXP cellucid_decode_cell_set(SEXP payload, SEXP cell_count) {
   if (encoding == 2) {
     R_xlen_t offset = 1;
     double runs_double = read_uvarint(data, length, &offset, "decode_uvarint");
-    if (2 * runs_double > (double)(length - offset)) error("decode_cell_set runs: truncated");
-    check_uvarint_array(data, offset, length, 2 * runs_double, "decode_cell_set runs");
+    if (2 * runs_double > (double)(length - offset)) cellucid_refuse("cellucid_codec_error", "varint-truncated",
+                                                                     "decode_cell_set runs: truncated");
+    check_uvarint_array(data, offset, length, 2 * runs_double, "decode_cell_set runs", 0);
     R_xlen_t runs = (R_xlen_t)runs_double;
     double *pairs = (double *)R_alloc(runs > 0 ? 2 * runs : 1, sizeof(double));
     read_uvarint_array(data, offset, 2 * runs, pairs);
@@ -294,9 +365,11 @@ SEXP cellucid_decode_cell_set(SEXP payload, SEXP cell_count) {
     for (R_xlen_t run = 0; run < runs; run++) {
       double gap = pairs[2 * run];
       double size = pairs[2 * run + 1];
-      if (size < 1 || (run > 0 && gap < 1)) error("decode_cell_set: runs must be non-empty and separated");
+      if (size < 1 || (run > 0 && gap < 1)) cellucid_refuse("cellucid_codec_error", "cell-set-runs",
+                                                            "decode_cell_set: runs must be non-empty and separated");
       end += gap + size;
-      if (end > cells) error("decode_cell_set: run exceeds the dataset cell count");
+      if (end > cells) cellucid_refuse("cellucid_codec_error", "cell-set-index-range",
+                                       "decode_cell_set: run exceeds the dataset cell count");
       total += size;
     }
     if (total > (double)R_XLEN_T_MAX) error("decode_cell_set: %.0f cells are more than one R vector holds", total);
@@ -314,6 +387,7 @@ SEXP cellucid_decode_cell_set(SEXP payload, SEXP cell_count) {
     return out;
   }
 
-  error("decode_cell_set: encoding %d is not one this version reads", encoding);
+  cellucid_refuse("cellucid_codec_error", "cell-set-encoding",
+                  "decode_cell_set: encoding %d is not one this version reads", encoding);
   return R_NilValue;
 }

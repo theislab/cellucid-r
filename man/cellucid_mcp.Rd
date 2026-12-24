@@ -4,7 +4,7 @@
 % real formals, so the two cannot drift apart.
 \name{cellucid_mcp}
 \alias{cellucid_mcp}
-\title{Let an agent app on this computer work in a Cellucid viewer}
+\title{Let an AI app on this computer work in a Cellucid viewer}
 \usage{
 cellucid_mcp(
   open = NULL,
@@ -12,7 +12,9 @@ cellucid_mcp(
   port = NULL,
   browser = TRUE,
   web_source_url = "https://www.cellucid.com",
-  web_cache_dir = NULL
+  web_cache_dir = NULL,
+  tools = NULL,
+  summaries_only = FALSE
 )
 }
 \arguments{
@@ -29,16 +31,25 @@ or the next free one.}
 (\code{FALSE}: its address is written to standard error).}
 \item{web_source_url}{Where the viewer \code{open} starts loads its web app
 from, as for \code{\link{cellucid_view}()}.}
-\item{web_cache_dir}{Where that viewer keeps its copy of the web app;
+\item{web_cache_dir}{The folder that viewer keeps the web app in;
 \code{NULL} is the user's cache folder.}
+\item{tools}{Which tools the app is told of: \code{"all"}, or \code{"short"},
+the everyday ones and two that find and call the rest. \code{NULL} is every
+tool for an app that says it searches them (Claude Code), and the short list for
+any other, whose model would read them all with every message.}
+\item{summaries_only}{\code{TRUE} to open every dataset this server works on
+with \dQuote{Agents see names and summaries only} turned on, before the first
+call is answered (see \dQuote{What the agent is sent}). You can turn it off
+for a dataset in its window. A file the agent writes for you, such as a
+column's values, still holds every value.}
 }
 \value{
 \code{NULL}, invisibly, once the app closes the server's standard input.
 }
 \description{
 A local MCP (Model Context Protocol) server on this process's standard input
-and output, for an agent app on this computer -- Claude Code, Claude
-Desktop, Cursor -- to work in a Cellucid viewer: the app starts it, and it
+and output, for an AI app on this computer -- Claude Code, Claude
+Desktop and others -- to work in a Cellucid viewer: the app starts it, and it
 runs until the app ends it. It is the R counterpart of cellucid-python's
 \code{cellucid mcp}, with the same tools, sentences and status, and either
 drives a viewer of either package. Nothing passes through a relay or the
@@ -79,7 +90,7 @@ Deleting the folder turns agent access off for the viewers opened after.
 
 \strong{Which viewer.} Once agent access is on, every viewer with a server --
 \code{\link{cellucid_view}()} outside a notebook, \code{\link{cellucid_serve}()}
--- is published to agent apps on this computer while it runs, as
+-- is published to AI apps on this computer while it runs, as
 cellucid-python publishes its viewers: one record in the agents folder,
 readable by this user only (0600), naming
 this computer, where the viewer is served (never its page address, which
@@ -89,7 +100,7 @@ answers requests from this computer only, never a browser's. The record
 goes when the viewer stops or R exits. On Linux and macOS a folder another
 user owns, or others may write in, is refused: no viewer is published there
 or read from it, and the agent is told why. A home folder shared between
-computers is fine: a record of another computer is skipped and left alone.
+computers is fine: a record of another computer, or of another container of this one, is skipped and left alone.
 A notebook widget's viewer (\code{cellucid_view()}
 in an IRkernel notebook) has no server and is not published, nor is a viewer
 bound to one non-loopback interface (\code{host}).
@@ -102,11 +113,11 @@ fails with a sentence that says whether it was done is not known, and the
 app is told to list the tools again when a page takes the viewer back.
 
 \strong{What the agent is sent.} What the agent reads (names, counts,
-summaries, values, a picture of the view) goes to the agent app and from
+summaries, values, a picture of the view) goes to the AI app and from
 there to the model provider the app uses; nothing passes through a Cellucid
 server. A dataset's \dQuote{Agents see names and summaries only} switch, set
-in the viewer (Permissions in the chat settings or the Agents panel), applies
-to this agent as to every other: the page leaves values of single cells,
+in the viewer (Permissions in the chat settings or the Agents panel) or by
+\code{summaries_only}, applies to this agent as to every other: the page leaves values of single cells,
 extremes (a minimum, a maximum, a median) and pictures that draw single cells
 out of its results (a picture of a plot of groups is sent), and refuses summaries of groups an agent made by naming cells. It is not
 anonymization: a summary of a very small group can still reveal its cells'
@@ -122,8 +133,9 @@ withdrawn with \code{notifications/cancelled} when the person answers in the
 viewer first) and \code{notifications/progress} (when a call names a
 progress token, counting 1, 2, ...); the server's tools capability says
 \code{listChanged: false}, as its list never changes; and the
-per-request protocol 2026-07-28 (\code{server/discover}), whose clients are
-asked in the viewer's card only. Nothing but protocol messages is written to
+per-request protocol 2026-07-28 (\code{server/discover}), where the question
+is the call's answer (\code{resultType} \code{input_required}) and the app sends
+the call again with the person's. Nothing but protocol messages is written to
 standard output: what R prints while the server runs goes to standard error.
 
 \strong{One thread.} Standard input is read without blocking while R's event
@@ -139,7 +151,7 @@ is started by the app, not typed into).
 }
 \examples{
 \dontrun{
-# Run by the agent app, which talks to it over standard input and output:
+# Run by the AI app, which talks to it over standard input and output:
 #   Rscript -e "cellucid::cellucid_mcp()"
 cellucid_mcp()
 }

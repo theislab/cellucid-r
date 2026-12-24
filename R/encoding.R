@@ -56,6 +56,35 @@
   condition
 }
 
+# An error of its own class whose `code` names the rule broken, as the web app
+# or the packages name it (tests/testthat/fixtures/refusal_codes.json), its
+# text made as .abort()'s: a caller, and a test, tells refusals apart by
+# `code`, never by the words.
+.coded_error <- function(class, code, ...) {
+  structure(class = c(class, "error", "condition"), list(message = .condition_text(...), call = NULL, code = code))
+}
+
+# An argument that breaks a rule -- the data given to cellucid_prepare() or a
+# viewer, a choice of how to open it, an output path, a name or a flag --
+# refused by the code cellucid-python's ArgumentError has for the rule.
+.argument_refused <- function(code, ...) {
+  stop(.coded_error("cellucid_argument_error", code, ...))
+}
+
+# What was asked of a viewer, its server or a request to it that is in no
+# state to do it -- it has stopped, it answers between a notebook's cells only,
+# its port is taken -- refused by the code cellucid-python's ViewerError has
+# for the reason.
+.viewer_refused <- function(code, ...) {
+  stop(.coded_error("cellucid_viewer_error", code, ...))
+}
+
+# A file or a folder that cannot be written as it was asked: cut short, not
+# this process's to write, or reached by a link that leads nowhere.
+.write_refused <- function(code, ...) {
+  stop(.coded_error("cellucid_write_error", code, ...))
+}
+
 # stop(..., call. = FALSE).
 .abort <- function(...) {
   stop(simpleError(.condition_text(...)))

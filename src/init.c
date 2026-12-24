@@ -11,6 +11,8 @@
 SEXP cellucid_crc32(SEXP bytes, SEXP previous);
 SEXP cellucid_random_bytes(SEXP n);
 SEXP cellucid_sha256(SEXP bytes);
+SEXP cellucid_name_hashes(SEXP names);
+SEXP cellucid_cell_digest(SEXP words, SEXP positions, SEXP values);
 SEXP cellucid_extent(SEXP values, SEXP check_whole);
 SEXP cellucid_row_pointers(SEXP i, SEXP map, SEXP n_rows);
 SEXP cellucid_kept_extent(SEXP x, SEXP i, SEXP map, SEXP check_whole);
@@ -56,9 +58,11 @@ SEXP cellucid_subsample_encode(SEXP kept);
 SEXP cellucid_subsample_decode(SEXP payload, SEXP n_obs);
 SEXP cellucid_number_text(SEXP x);
 SEXP cellucid_file_version(SEXP path);
+SEXP cellucid_keep_access(SEXP old, SEXP written);
 SEXP cellucid_file_range(SEXP path, SEXP offset, SEXP length);
 SEXP cellucid_deflate_chunks(SEXP chunks, SEXP level, SEXP threads);
 SEXP cellucid_process_alive(SEXP pid);
+SEXP cellucid_listener_nodelay(SEXP port);
 SEXP cellucid_physical_memory(void);
 SEXP cellucid_stdin_read(SEXP timeout);
 SEXP cellucid_stdout_write(SEXP bytes);
@@ -68,6 +72,8 @@ static const R_CallMethodDef cellucid_call_methods[] = {
     {"cellucid_crc32", (DL_FUNC)&cellucid_crc32, 2},
     {"cellucid_random_bytes", (DL_FUNC)&cellucid_random_bytes, 1},
     {"cellucid_sha256", (DL_FUNC)&cellucid_sha256, 1},
+    {"cellucid_name_hashes", (DL_FUNC)&cellucid_name_hashes, 1},
+    {"cellucid_cell_digest", (DL_FUNC)&cellucid_cell_digest, 3},
     {"cellucid_extent", (DL_FUNC)&cellucid_extent, 2},
     {"cellucid_row_pointers", (DL_FUNC)&cellucid_row_pointers, 3},
     {"cellucid_kept_extent", (DL_FUNC)&cellucid_kept_extent, 4},
@@ -107,9 +113,11 @@ static const R_CallMethodDef cellucid_call_methods[] = {
     {"cellucid_number_text", (DL_FUNC)&cellucid_number_text, 1},
     {"cellucid_prefix_counts", (DL_FUNC)&cellucid_prefix_counts, 8},
     {"cellucid_file_version", (DL_FUNC)&cellucid_file_version, 1},
+    {"cellucid_keep_access", (DL_FUNC)&cellucid_keep_access, 2},
     {"cellucid_file_range", (DL_FUNC)&cellucid_file_range, 3},
     {"cellucid_deflate_chunks", (DL_FUNC)&cellucid_deflate_chunks, 3},
     {"cellucid_process_alive", (DL_FUNC)&cellucid_process_alive, 1},
+    {"cellucid_listener_nodelay", (DL_FUNC)&cellucid_listener_nodelay, 1},
     {"cellucid_physical_memory", (DL_FUNC)&cellucid_physical_memory, 0},
     {"cellucid_stdin_read", (DL_FUNC)&cellucid_stdin_read, 1},
     {"cellucid_stdout_write", (DL_FUNC)&cellucid_stdout_write, 1},

@@ -5,12 +5,13 @@
 \alias{cellucid_highlight_group_toggle}
 \title{Show or hide a highlight group}
 \usage{
-cellucid_highlight_group_toggle(viewer, group, enabled, page)
+cellucid_highlight_group_toggle(viewer, group, enabled, ..., page)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
 \item{group}{A highlight group, by its label as the group list shows it (without the cell count). Text (at least 1 character). Required.}
 \item{enabled}{true to show the group, false to hide it. \code{TRUE} or \code{FALSE}. Required.}
+\item{...}{Nothing: the arguments after it are given by name.}
 \item{page}{The group's page, by name; omitted, the page shown. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
 }
 \value{

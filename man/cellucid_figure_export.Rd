@@ -5,20 +5,23 @@
 \alias{cellucid_figure_export}
 \title{Export the figure}
 \usage{
-cellucid_figure_export(viewer)
+cellucid_figure_export(viewer, ..., format, save_to = NULL)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
+\item{...}{Nothing: the arguments after it are given by name.}
+\item{format}{Write this one file, whatever the settings' Download says; left out, what that says. One of \code{"svg"}, \code{"pdf"}, \code{"png"}. Left out unless given (the ending of \code{save_to} says it, else the viewer chooses as its own control does).}
+\item{save_to}{Where to write the file on this computer: the path of a file (a file there is replaced, its folders are made, and its ending chooses the \code{format}), or of a folder, for the file under its own name, numbered where that is taken. The outcome's \code{saved} is then its path. Left out, the browser downloads the file.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
 \code{\link{cellucid_action_result}(request)} returns its outcome: a list of \code{files} (The figures written: one file, or several in one ZIP archive), \code{zip} (The files were written in one ZIP archive (several formats or resolutions)).
 }
 \description{
-Write the figure of the view shown (every view in a grid when the settings say so) as its Download button does, with the figure export's settings as they are (figure_export_set changes them: format, size, labels, legend, style): one SVG or PNG file, or several in one ZIP archive (view.picture with source "export" shows that figure first, nothing written). Refused, saying why, when the figure cannot reproduce what the view shows (a render mode other than points, an overlay it cannot draw).
+Write the figure of the view shown (every view in a grid when the settings say so) as its Download button does, with the figure export's settings as they are (figure_export_set changes them: size, labels, legend, style, what Download writes): one SVG, PDF or PNG file, or several in one ZIP archive (view.picture with source "export" shows that figure first, nothing written). Refused, saying why, when the figure cannot reproduce what the view shows (the smoke cloud or the density ink as an SVG or PDF of circles, a switch that cannot be read).
 }
 \details{
-The viewer's action \code{figure.export} (Exports). It acts outside the viewer's state and history (a file the person receives in the browser, a publication, or what the browser keeps for later visits), which Undo does not take back: it makes no step of the history.
+The viewer's action \code{figure.export} (Exports). It acts outside the viewer's state and history, which Undo does not take back: it makes no step of the history.
 
 When an agent (Claude, ChatGPT) runs it, the viewer asks the person first (writes-file); from R it is not asked.
 }

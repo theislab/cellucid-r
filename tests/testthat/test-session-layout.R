@@ -1,4 +1,4 @@
-# Session format 4's chunk layout, read as the web app writes it
+# Session format 5's chunk layout, read as the web app writes it
 # (app/session/history-file.js; app/session/README.md, "The file"): steps,
 # parts and values cut into pieces, each chunk gzip'd or stored as it is,
 # every sub-value of at least 512 characters of skeleton text once as a part,
@@ -25,7 +25,7 @@ layout_session <- function(...) {
     list(set = list(`gene-sets` = layout_gene_sets("Markers", "More", "Third")), type = "gene-set.add", params = list(name = "Third"))
   )
   session_file(tempfile(fileext = ".cellucid-session"), session_fingerprint(6L, length(layout_genes), dataset_id = "layout"),
-               list(list(id = "t1", name = "Tracker 1", root = session_state(`gene-sets` = layout_gene_sets("Markers")), steps = steps)), ...)
+               list(list(id = "t1", name = "History 1", root = session_state(`gene-sets` = layout_gene_sets("Markers")), steps = steps)), ...)
 }
 
 layout_rewrite <- function(path, edit) {
@@ -39,7 +39,7 @@ layout_index <- function(file, id) which(vapply(file$manifest$chunks, function(e
 
 layout_json <- function(file, id) {
   at <- layout_index(file, id)
-  jsonlite::parse_json(rawToChar(session_payload(file$manifest$chunks[[at]], file$chunks[[at]])), simplifyVector = FALSE)
+  jsonlite::parse_json(text_of(session_payload(file$manifest$chunks[[at]], file$chunks[[at]])), simplifyVector = FALSE)
 }
 
 layout_put_json <- function(file, id, payload) {
@@ -86,11 +86,11 @@ layout_json_values <- function(value) jsonlite::toJSON(value, auto_unbox = TRUE,
 
 layout_reading <- function(path) {
   session <- cellucid_read_session(path)
-  tracker <- cellucid_tracker(session)
+  history <- cellucid_history(session)
   list(
-    steps = cellucid_steps(tracker),
-    states = lapply(c("s0", "s1", "s2", "s3"), function(step) layout_json_values(cellucid_step_state(tracker, step))),
-    cells = as.numeric(cellucid_step(tracker, "s2")$params$cells)
+    steps = cellucid_steps(history),
+    states = lapply(c("s0", "s1", "s2", "s3"), function(step) layout_json_values(cellucid_step_state(history, step))),
+    cells = as.numeric(cellucid_step(history, "s2")$params$cells)
   )
 }
 
@@ -106,11 +106,11 @@ test_that("parts are stored once and joined once", {
   # The genes of "Markers" and "More" in three values and s1's parameters: one part; "Third"'s another.
   expect_identical(sort(vapply(parts, function(part) part[[1L]], "", USE.NAMES = FALSE)), c("GENE0000", "OTHER0000"))
   session <- cellucid_read_session(path)
-  tracker <- cellucid_tracker(session)
-  expect_identical(layout_json_values(cellucid_step_state(tracker, "s0")[["gene-sets"]]), layout_json_values(layout_gene_sets("Markers")))
-  expect_identical(layout_json_values(cellucid_step_state(tracker, "s3")[["gene-sets"]]),
+  history <- cellucid_history(session)
+  expect_identical(layout_json_values(cellucid_step_state(history, "s0")[["gene-sets"]]), layout_json_values(layout_gene_sets("Markers")))
+  expect_identical(layout_json_values(cellucid_step_state(history, "s3")[["gene-sets"]]),
                    layout_json_values(layout_gene_sets("Markers", "More", "Third")))
-  expect_identical(unlist(cellucid_step(tracker, "s1")$params$genes), unlist(layout_genes))
+  expect_identical(unlist(cellucid_step(history, "s1")$params$genes), unlist(layout_genes))
 })
 
 test_that("a part that names itself through others is refused", {
@@ -226,8 +226,8 @@ test_that("steps and values in many pieces read as one", {
   cut <- layout_session(piece_chars = 600)
   file <- session_unframe(readBin(cut, "raw", file.size(cut)))
   ids <- vapply(file$manifest$chunks, function(entry) entry$id, "")
-  expect_gt(length(file$manifest$trackers[[1L]]$steps), 1L)
-  expect_identical(unlist(file$manifest$trackers[[1L]]$steps), ids[startsWith(ids, "steps/")])
+  expect_gt(length(file$manifest$histories[[1L]]$steps), 1L)
+  expect_identical(unlist(file$manifest$histories[[1L]]$steps), ids[startsWith(ids, "steps/")])
   expect_gt(sum(startsWith(ids, "values/")), 2L)
   expect_gt(sum(startsWith(ids, "parts/")), 1L)
   expect_identical(layout_reading(cut), layout_reading(whole))
@@ -252,17 +252,17 @@ test_that("parameters naming a lazy array are joined", {
   digest <- session_cells(c(0, 1, 2, 3))$digest
   entry <- Filter(function(entry) identical(entry$kind, "array") && identical(entry$digest, digest), file$manifest$chunks)[[1L]]
   expect_identical(entry$priority, "lazy")
-  cells <- cellucid_step(cellucid_tracker(cellucid_read_session(path)), "s2")$params$cells
+  cells <- cellucid_step(cellucid_history(cellucid_read_session(path)), "s2")$params$cells
   expect_identical(as.numeric(cells), c(0, 1, 2, 3))
   expect_identical(attr(cells, "cellucid_array"), "Uint32Array")
 })
 
 test_that("steps chunks named in another order than the file holds them are refused", {
   path <- layout_rewrite(layout_session(piece_chars = 600), function(file) {
-    file$manifest$trackers[[1L]]$steps[1:2] <- file$manifest$trackers[[1L]]$steps[2:1]
+    file$manifest$histories[[1L]]$steps[1:2] <- file$manifest$histories[[1L]]$steps[2:1]
     file
   })
-  expect_match(layout_refused(path), paste0('tracker "', session_tracker_id("t1"), '" names its steps chunks in another order than the file holds them.'),
+  expect_match(layout_refused(path), paste0('history "', session_history_id("t1"), '" names its steps chunks in another order than the file holds them.'),
                fixed = TRUE)
 })
 
@@ -272,21 +272,21 @@ test_that("a steps-only file holds the parts and arrays its steps name", {
   kinds <- vapply(file$manifest$chunks, function(entry) entry$kind, "")
   expect_false("values" %in% kinds)
   expect_true(all(c("parts", "array") %in% kinds))
-  tracker <- cellucid_tracker(cellucid_read_session(path))
-  expect_identical(unlist(cellucid_step(tracker, "s1")$params$genes), unlist(layout_genes))
-  expect_identical(as.numeric(cellucid_step(tracker, "s2")$params$cells), c(0, 1, 2, 3))
+  history <- cellucid_history(cellucid_read_session(path))
+  expect_identical(unlist(cellucid_step(history, "s1")$params$genes), unlist(layout_genes))
+  expect_identical(as.numeric(cellucid_step(history, "s2")$params$cells), c(0, 1, 2, 3))
 })
 
 test_that("a broken layout is refused", {
   cases <- list(
-    list(function(file) { file$manifest$trackers[[1L]]$steps <- list(); file }, "tracker 0 steps must list its steps chunks."),
-    list(function(file) { file$manifest$trackers[[1L]]$steps <- "steps/0/0"; file }, "tracker 0 steps must list its steps chunks."),
+    list(function(file) { file$manifest$histories[[1L]]$steps <- list(); file }, "history 0 steps must list its steps chunks."),
+    list(function(file) { file$manifest$histories[[1L]]$steps <- "steps/0/0"; file }, "history 0 steps must list its steps chunks."),
     list(function(file) {
-      file$manifest$trackers[[1L]]$steps <- c(file$manifest$trackers[[1L]]$steps, list("values/eager/0"))
+      file$manifest$histories[[1L]]$steps <- c(file$manifest$histories[[1L]]$steps, list("values/eager/0"))
       file
     }, "names a steps chunk that is not its own."),
     list(function(file) {
-      file$manifest$trackers[[1L]]$steps <- c(file$manifest$trackers[[1L]]$steps, file$manifest$trackers[[1L]]$steps[1L])
+      file$manifest$histories[[1L]]$steps <- c(file$manifest$histories[[1L]]$steps, file$manifest$histories[[1L]]$steps[1L])
       file
     }, "names a steps chunk that is not its own."),
     list(function(file) {

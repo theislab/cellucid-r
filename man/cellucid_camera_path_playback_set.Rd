@@ -7,6 +7,7 @@
 \usage{
 cellucid_camera_path_playback_set(
   viewer,
+  ...,
   autoplay,
   captions,
   easing,
@@ -18,12 +19,13 @@ cellucid_camera_path_playback_set(
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
+\item{...}{Nothing: the arguments after it are given by name.}
 \item{autoplay}{Start playing as soon as the path has two keyframes. \code{TRUE} or \code{FALSE}. Left out unless given (the viewer then chooses as its own control does).}
 \item{captions}{Show each named keyframe's label as a caption over the plot while the path plays (on by default; a keyframe still called "KF n" has none). \code{TRUE} or \code{FALSE}. Left out unless given (the viewer then chooses as its own control does).}
 \item{easing}{How the path starts and ends: from rest and to rest (ease-in-out), from rest (ease-in), to rest (ease-out), or moving (linear); every transition keeps its own time. One of \code{"linear"}, \code{"ease-in-out"}, \code{"ease-in"}, \code{"ease-out"}. Left out unless given (the viewer then chooses as its own control does).}
 \item{loop}{Play the path again from its start when it ends. \code{TRUE} or \code{FALSE}. Left out unless given (the viewer then chooses as its own control does).}
-\item{position_interpolation}{How positions between keyframes are drawn: catmull-rom is the smooth one (no jolt or overshoot at a keyframe; a keyframe repeated is a hold). One of \code{"catmull-rom"}, \code{"linear"}, \code{"bezier"}. Left out unless given (the viewer then chooses as its own control does).}
-\item{rotation_interpolation}{How the view direction turns between keyframes. One of \code{"slerp"}, \code{"linear"}. Left out unless given (the viewer then chooses as its own control does).}
+\item{position_interpolation}{Path shape, how positions between keyframes are drawn: catmull-rom (Smooth curve) is the smooth one (no jolt or overshoot at a keyframe; a keyframe repeated is a hold), linear (Straight) straight segments, bezier a cubic B\ifelse{latex}{é}{é}zier. One of \code{"catmull-rom"}, \code{"linear"}, \code{"bezier"}. Left out unless given (the viewer then chooses as its own control does).}
+\item{rotation_interpolation}{Turning, how the view direction turns between keyframes: slerp (Smooth) at an even rate along the shortest arc, linear (Direct) each angle on its own. One of \code{"slerp"}, \code{"linear"}. Left out unless given (the viewer then chooses as its own control does).}
 \item{speed}{Speed of automatic transitions, 1 (very slow) to 100 (very fast). A whole number (at least 1, at most 100). Left out unless given (the viewer then chooses as its own control does).}
 }
 \value{

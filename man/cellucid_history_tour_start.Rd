@@ -5,14 +5,15 @@
 \alias{cellucid_history_tour_start}
 \title{Start the guided tour}
 \usage{
-cellucid_history_tour_start(viewer)
+cellucid_history_tour_start(viewer, ...)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
+\item{...}{Nothing: the action takes no other argument.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
-\code{\link{cellucid_action_result}(request)} returns its outcome: a list of \code{branch}, \code{returns_to} (The step shown again when the tour ends), \code{steps} (Steps the tour shows after the opening), \code{tracker}.
+\code{\link{cellucid_action_result}(request)} returns its outcome: a list of \code{branch}, \code{history}, \code{returns_to} (The step shown again when the tour ends), \code{steps} (Steps the tour shows after the opening).
 }
 \description{
 Play the State panel's guided tour of the branch shown, from the opening to the step shown: each step is shown in turn with its caption and notes (a camera step is flown to), for a talk or a class. It returns once the tour plays; the person pauses, steps or stops it, or history_tour_stop does.

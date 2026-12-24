@@ -1,16 +1,17 @@
 # Making a list of names unique: the one rule every Cellucid reader and writer
 # applies to gene names. It is anndata's make_index_unique(), the rule behind
 # var_names_make_unique(): an empty name first takes the index name at the
-# same position, the first occurrence of a name keeps it, and each later
+# same position (of the index made unique, as a prepared file holds it: a raw
+# name it repeats would name two genes), the first occurrence of a name keeps it, and each later
 # occurrence becomes "<name>-<k>", where k is a per-name counter that only
 # counts up and skips any candidate already present or already produced.
 # cellucid-python's make_unique_names() and the web app's makeUniqueNames()
 # implement the same rule, and the shared conformance fixture
 # tests/testthat/fixtures/data_mapping_conformance.json pins all three.
 
-# A failure of the rule carries a stable reason code -- missing_name,
-# missing_index_name, or name_not_string -- as the condition's `code` field,
-# the same codes the conformance fixture records.
+# A failure of the rule carries a stable reason code -- mapping-missing-name,
+# mapping-missing-index-name, or mapping-name-not-string -- as the condition's
+# `code` field, the same codes the conformance fixture records.
 .data_mapping_error <- function(code, message) {
   structure(
     class = c("cellucid_data_mapping_error", "error", "condition"),
@@ -24,6 +25,15 @@
     (is.character(value) && length(value) == 1L && !nzchar(value))
 }
 
+# `index` with its names unique by the rule; an entry that is no name stays, and
+# is refused where a gene needs it.
+.make_index_unique <- function(index, join) {
+  named <- vapply(index, function(entry) is.character(entry) && length(entry) == 1L && !is.na(entry) && nzchar(entry), NA)
+  held <- as.character(unlist(index[named]))
+  if (anyDuplicated(held)) index[named] <- .make_unique_names(held, join = join)$names
+  index
+}
+
 # Returns list(names, renamed, filled_from_index, filled, from_index):
 # `renamed` holds c(from, to) for every renamed position in input order,
 # `filled` each position's name after empty names took their index name and before
@@ -31,7 +41,7 @@
 # report on a subset of the positions.
 .make_unique_names <- function(names, index = NULL, join = "-") {
   if (!is.character(join) || length(join) != 1L || is.na(join) || !nzchar(join)) {
-    .abort("join must be one non-empty string.")
+    .argument_refused("argument-text", "join must be one non-empty string.")
   }
   if (is.factor(names)) {
     names <- as.character(names)
@@ -54,20 +64,22 @@
   }
   filled <- character(n)
   from_index <- logical(n)
+  unique_index <- NULL
   for (position in seq_len(n)) {
     value <- values[[position]]
     if (.is_missing_name(value)) {
       from_index[[position]] <- TRUE
       if (is.null(index)) {
         stop(.data_mapping_error(
-          "missing_name",
+          "mapping-missing-name",
           paste0(
             "Name at position ", position - 1L,
             " is empty and no index was supplied to take its name from."
           )
         ))
       }
-      index_name <- index[[position]]
+      if (is.null(unique_index)) unique_index <- .make_index_unique(index, join)
+      index_name <- unique_index[[position]]
       if (
         !is.character(index_name) ||
           length(index_name) != 1L ||
@@ -75,7 +87,7 @@
           !nzchar(index_name)
       ) {
         stop(.data_mapping_error(
-          "missing_index_name",
+          "mapping-missing-index-name",
           paste0(
             "Name at position ", position - 1L,
             " is empty, and its index name is not a ",
@@ -88,7 +100,7 @@
     }
     if (!is.character(value) || length(value) != 1L) {
       stop(.data_mapping_error(
-        "name_not_string",
+        "mapping-name-not-string",
         paste0(
           "Name at position ", position - 1L, " must be a string, got ",
           class(value)[[1L]], "."

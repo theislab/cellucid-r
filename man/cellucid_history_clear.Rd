@@ -5,11 +5,12 @@
 \alias{cellucid_history_clear}
 \title{Clear the history}
 \usage{
-cellucid_history_clear(viewer, keep_state)
+cellucid_history_clear(viewer, keep_state, ...)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
 \item{keep_state}{True keeps the state shown as one step; false starts over from the dataset as opened. \code{TRUE} or \code{FALSE}. Required.}
+\item{...}{Nothing: the action takes no other argument.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.

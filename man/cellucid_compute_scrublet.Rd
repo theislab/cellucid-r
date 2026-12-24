@@ -7,8 +7,9 @@
 \usage{
 cellucid_compute_scrublet(
   viewer,
+  ...,
   batch_key = NULL,
-  cells = "all",
+  cells = "auto",
   expected_doublet_rate = 0.05,
   if_exists = "replace",
   key_added = NULL,
@@ -25,18 +26,19 @@ cellucid_compute_scrublet(
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
+\item{...}{Nothing: the arguments after it are given by name.}
 \item{batch_key}{The sample field (a categorical obs key), or false when the cells are one sample; required. Either exactly \code{FALSE}; or text or \code{NULL} (at least 1 character). Default \code{NULL}, the viewer's own.}
-\item{cells}{The cells it is computed on: every open cell, the cells the view in focus shows, a highlight page, or some categories of a field. The other cells get no value: a missing label, no position, no edge. Either text; or a named list. Default \code{"all"}, the viewer's own. \describe{\item{\code{categories}}{A vector or list of text (at least 1 character) (at least 1 item, each once). Required.}\item{\code{field}}{Text (at least 1 character). Required.}}}
+\item{cells}{The cells it is computed on: every open cell, the cells the view in focus shows, a highlight page, or some categories of a field. What is hidden is not computed: while the view hides cells, Automatic takes the cells shown, and a page or categories the cells shown of them; All open cells takes the hidden ones too. The line above Run says how many cells that is, and the step names the choice it took. The other cells get no value: a missing label, no position, no edge. Either text; or a named list. Default \code{"auto"}, the viewer's own. \describe{\item{\code{among}}{One of \code{"all"}, \code{"visible"}. Optional.}\item{\code{categories}}{A vector or list of text (at least 1 character) (at least 1 item, each once). Required.}\item{\code{field}}{Text (at least 1 character). Required.}}}
 \item{expected_doublet_rate}{The share of the cells expected to be doublets, which the scores are scaled by: about 0.008 for each 1,000 cells captured in a 10x channel. scanpy's default is 0.05. A number (more than 0, at most 1). Default \code{0.05}, the viewer's own.}
-\item{if_exists}{What happens when an earlier computed result has the name. Replace it: the earlier one leaves with this step, and Undo brings it back. Keep both: this one gets the next free number (leiden_2). One of \code{"replace"}, \code{"keep"}. Default \code{"replace"}, the viewer's own.}
-\item{key_added}{The name the result is written under. For a method scanpy names with key_added (neighbors, Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics, QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the file stores is never replaced: the usual name then gets a number, every key of the result together (leiden_2, total_counts_2), and a name you typed is refused with one that is free. Text or \code{NULL} (at least 1 character). Default \code{NULL}, the viewer's own.}
+\item{if_exists}{What happens when an earlier result of the same method has the name. Replace it: the earlier one leaves with this step, and Undo brings it back. Keep both: this one gets the next free number (leiden_2). One of \code{"replace"}, \code{"keep"}. Default \code{"replace"}, the viewer's own.}
+\item{key_added}{The name the result is written under. For a method scanpy names with key_added (neighbors, Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics, QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the file stores is never replaced: the usual name then gets a number, every key of the result together (leiden_2, total_counts_2), and a name you typed is refused with one that is free. Nor is one a result of another method has: this result then gets the number, and says so. Text or \code{NULL} (at least 1 character). Default \code{NULL}, the viewer's own.}
 \item{matrix}{X, raw or layer:<name> (null: the counts, else the mapped matrix). Text or \code{NULL}. Default \code{NULL}, the viewer's own.}
 \item{mean_center}{Whether each gene's mean is taken out before the components. Off, the components are of the values as they are (scanpy's truncated SVD). \code{TRUE} or \code{FALSE}. Default \code{TRUE}, the viewer's own.}
 \item{n_neighbors}{The neighbors a cell is judged by, before the simulated doublets are added (null: half the square root of its sample's cells). A whole number or \code{NULL} (at least 1). Default \code{NULL}, the viewer's own.}
 \item{n_prin_comps}{The principal components of each sample's selected genes the cells and the simulated doublets are compared in; a sample of few cells or genes takes fewer. A whole number (at least 1). Default \code{30}, the viewer's own.}
 \item{normalize_variance}{Whether each gene is divided by its standard deviation before the components, so every selected gene weighs the same. \code{TRUE} or \code{FALSE}. Default \code{TRUE}, the viewer's own.}
 \item{random_state}{The seed of its random draws. The same seed gives the same result in every browser and on any number of cores; another seed gives another result of the same kind. A whole number (at least 0, at most 4294967295). Default \code{0}, the viewer's own.}
-\item{show}{Show the result in the view in focus once it is computed: color by the new field (a result's first, where it writes several), show the new embedding, draw the new graph. If you do something else in the view meanwhile, the result is added without being shown, and its notification and its row in Computed offer Show. Without it the result is added to the dataset and nothing shown changes. \code{TRUE} or \code{FALSE}. Default \code{FALSE}, the viewer's own.}
+\item{show}{Show the result in the view in focus once it is computed: color by the new field (a result's first, where it writes several), show the new embedding, draw the new graph or arrows. If you do something else in the view meanwhile, the result is added without being shown, and its notification and its row in Computed offer Show. Without it the result is added to the dataset and nothing shown changes. \code{TRUE} or \code{FALSE}. Default \code{FALSE}, the viewer's own.}
 \item{sim_doublet_ratio}{How many doublets each sample simulates for each of its cells: 2 simulates twice as many doublets as the sample has cells. A number (more than 0). Default \code{2}, the viewer's own.}
 \item{threshold}{The score a cell is called a doublet above, for every sample (null: each sample's own, between the two modes of its simulated doublets' scores). A number or \code{NULL}. Default \code{NULL}, the viewer's own.}
 }

@@ -17,8 +17,11 @@ cellucid_prepare(
   obs_colors = NULL,
   var = NULL,
   gene_expression = NULL,
+  layers = NULL,
   connectivities = NULL,
   neighbors = NULL,
+  spatial = NULL,
+  fullres_images = FALSE,
   vector_fields = NULL,
   modalities = NULL,
   gene_identifiers = NULL,
@@ -61,7 +64,9 @@ depends on no HDF5 library.}
 \item{data}{Optional single-cell object to write: a \pkg{Seurat} object
 made by Seurat 3.0 or later (read with \pkg{SeuratObject} 4 or 5;
 \code{Assay} and \code{Assay5} assays), a
-\pkg{SingleCellExperiment}, or a \pkg{SummarizedExperiment}. Every other
+\pkg{SingleCellExperiment}, or a \pkg{SummarizedExperiment}; or a matrix
+(base, \pkg{Matrix}, \pkg{BPCells} or \pkg{DelayedArray}) whose rows are the
+genes, named by its row names, and columns the cells. Every other
 argument then defaults to what the object holds, and an argument given
 replaces that one component; see the section \emph{Writing an object}. With
 several assays (Seurat) or alternative experiments (SingleCellExperiment) the
@@ -86,13 +91,16 @@ places; the terminal states of a fate table are a table's), is written as an
 frame in \code{obsm}: each column is a field of the cells,
 \code{<key>[<name>]}, and the table is never the embedding the file opens on
 nor its latent space. A reduction of \code{data} whose columns carry such
-names (a \code{reducedDim}'s \code{colnames}, a Seurat reduction's
-\code{misc$columns}) is written so too.}
+names (a \code{reducedDim}'s \code{colnames}) is written so too, and so is a
+table \code{\link{cellucid_apply_session}} wrote into \code{data}, whatever
+its columns are named (the fates of clusters \code{1}, \code{2}). The names
+\code{data} keeps for a matrix's columns in \code{metadata(x)} or \code{misc}
+(\code{<key>_columns}, totalVI's \code{protein_names}) are written with it.}
 \item{dataset_id}{Portable identifier of the dataset, stored as
 \code{uns['cellucid']['id']}: 1--180 ASCII letters, numbers, \code{.},
 \code{_}, or \code{-}, beginning with a letter or number, not ending with
-\code{.}, and not a Windows device name. Sessions and community annotations are
-keyed on it.}
+\code{.}, and not a Windows device name. Community annotations and dataset catalogs
+are keyed on it.}
 \item{dataset_name}{Non-empty name of the dataset, shown to the reader
 verbatim and stored as \code{uns['cellucid']['name']} and \code{uns['title']};
 see the note on displayed text below.}
@@ -103,7 +111,9 @@ column is stored, see the note on column encodings below.}
 color a category, in the column's category order (a factor's levels; a
 character column's values in code-point order). Each is written as
 \code{uns['<column>_colors']}, where Scanpy keeps them and the viewer opens
-the column in them. From \code{data}: the colors the object holds for every
+the column in them; a modality's own column is named as the viewer shows it,
+\code{<modality>:<column>}, and its colors are written in that modality's
+\code{uns}. From \code{data}: the colors the object holds for every
 column written (\code{misc[["<column>_colors"]]} of a Seurat object,
 \code{metadata(x)[["<column>_colors"]]}, where zellkonverter keeps
 \code{uns}); one that cannot be written (not text, fewer colors than
@@ -121,8 +131,9 @@ matrix (stored as a gene-major \code{csc_matrix}), a dense numeric matrix
 (stored as a dense array in tall, gene-major chunks), or a matrix held outside
 R's memory -- a \pkg{BPCells} matrix or a \pkg{DelayedArray} backend such as
 \pkg{HDF5Array} -- read block by block (see Details) and stored as a
-\code{csc_matrix}. Values must be finite and
-within the float32 range, and are stored as float32 -- or the whole matrix as
+\code{csc_matrix}. \code{NA} and \code{NaN} are a missing value (a gene not
+measured in a cell), stored as NaN and drawn neutral gray; an infinity is
+refused. Values are within the float32 range and stored as float32 -- or the whole matrix as
 float64 when every value is a whole number and one exceeds \code{2^24} in
 magnitude: integer counts float32 cannot hold exactly. That is decided on
 the genes stored, after \code{gene_identifiers} selects them.
@@ -130,6 +141,20 @@ A stored zero of a sparse matrix is no value and is dropped; the matrix stays
 sparse. Rows are always cells;
 Cellucid never transposes the matrix, so transpose a genes x cells matrix with
 \code{t()} first.}
+\item{layers}{Optional: more matrices of the same cells and genes to store
+beside \code{X}, each as \code{layers/<name>}, laid out and checked as
+\code{gene_expression} is. The viewer opens on \code{X} and reads a layer when
+one is chosen; it computes RNA velocity from the spliced and the unspliced
+counts. With \code{data}, the names of what it holds, \code{c("spliced",
+"unspliced")}: a layer of the Seurat assay written, or another assay of that
+name (its \code{counts}, else its \code{data}, its genes put in the written
+assay's order); an assay of a SingleCellExperiment or SummarizedExperiment. For
+several modalities, the names by modality, \code{list(RNA = c("spliced",
+"unspliced"))}. Without \code{data}, or for a matrix it does not hold, a named
+list of cells x genes matrices, each with a column a column of
+\code{gene_expression}; \code{gene_identifiers} selects the same genes of each.
+Each adds about as much to the store as \code{X}. Default \code{NULL}: none,
+and a note names the layers of \code{data} that were not written.}
 \item{connectivities}{Optional cells x cells neighbor graph, a \pkg{Matrix}
 sparse matrix or a numeric matrix, stored as
 \code{obsp['connectivities']} (a float32 \code{csr_matrix}). It must be exactly
@@ -151,6 +176,22 @@ left out with the distances. An entry no AnnData stores (\code{NA},
 \code{NULL}, a factor) or a part of no Scanpy record is refused. Needs
 \code{connectivities}; a \code{connectivities} given without it is written
 with no record.}
+\item{spatial}{Optional images of tissue sections, as Scanpy and squidpy keep
+them in \code{uns['spatial']}:
+\code{list(<section> = list(images = list(hires = pixels), scalefactors =
+list(tissue_hires_scalef = , spot_diameter_fullres = )))}, written there. The
+viewer draws them under the cells of \code{obsm['spatial']} (or
+\code{X_spatial}), which must be among the embeddings. \code{pixels} is an
+array of rows by columns by one, three or four colors, bytes or fractions from
+0 to 1, stored as bytes with no opacity;
+\code{scalefactors$tissue_<name>_scalef} is the pixels of that image a unit of
+the coordinates is long. Default: those the object holds, see "Images of a
+tissue" below. Of a section only its images and scale factors are written.}
+\item{fullres_images}{Also write the images named \code{fullres}, whose pixels
+the coordinates are, each with halved copies of itself down to one of at most
+2,048 pixels (\code{fullres_2}, \code{fullres_4}, ...), so that the viewer
+reads only what a view shows. \code{FALSE}, the default, leaves them out and
+says so: one can be larger than the rest of the file.}
 \item{vector_fields}{Optional per-cell vectors drawn over an embedding, keyed by
 field and then by the embedding each array belongs to:
 \code{list(velocity = list(X_umap = v2, X_umap_3d = v3, X_branches = vb))}. Each
@@ -167,7 +208,9 @@ beside an embedding \code{X_fwd_umap}), is refused.}
 \code{data} to write, in this order: Seurat assays or SingleCellExperiment
 experiments (\code{"main"}, or the main experiment's name, and each
 \code{altExpNames()}). \code{NULL} writes every one, the Seurat active assay
-or the main experiment first. One modality is written as a plain AnnData.}
+or the main experiment first. One modality is written as a plain AnnData, with
+every cell column of \code{data} under its name there (\code{leiden_ADT}), and
+that assay's own graph (\code{ADT_snn}) where \code{data} has one.}
 \item{gene_identifiers}{Optional character vector of the genes to store, in the
 order given. \code{NULL} stores every gene. The identifiers are matched against
 the gene names the viewer shows (\code{var_gene_id_column}, or the \code{var}
@@ -179,15 +222,18 @@ selected (Seurat's \code{nCount_RNA}). The viewer normalizes a gene by it
 to sum them, and the totals are of the whole cell where the file stores a
 gene panel. Recorded as \code{uns['cellucid']['totalCounts']} with
 \code{over = "all genes"}; refused unless the expression matrix holds counts
-(every value a whole number of at least 0) and every cell's total is finite and
-at least the sum of its stored genes. With several modalities, a named
+(whole numbers of at least 0, or counts a program such as RSEM or Salmon
+estimated: their totals may hold fractions as they do) and every cell's total
+is finite and at least the sum of its stored genes. With several modalities, a named
 character vector of one column of the cells' \code{obs} per modality:
-\code{c(RNA = "nCount_RNA")}. When \code{NULL} and the matrix holds counts,
+\code{c(RNA = "nCount_RNA")}. When \code{NULL} and the matrix holds whole counts,
 each cell's sum over the genes stored is written as \code{obs['total_counts']}
 (for a modality, \code{mod/<name>/obs/total_counts}, shown as
 \code{<name>:total_counts}), recorded with \code{over = "stored genes"} --
 unless \code{obs} already has a column of that name, which is kept as given
-(and recorded only when it is exactly those sums). cellucid-python's
+(and recorded only when it is exactly those sums). Where a cell has a missing
+value no sum is written, for its stored genes are not its library: name the
+column. cellucid-python's
 \code{prepare(total_counts = )} takes the same.}
 \item{total_counts_over}{Optional: what the column \code{total_counts} names
 covers. \code{NULL} is \code{"all genes"}, every gene measured;
@@ -230,7 +276,7 @@ once instead of reading the whole latent space to compute them. See the
 section \emph{Outlier quantiles}. Also stored as the launch default
 \code{defaults['latentKey']}.}
 \item{obs_keys}{Optional launch default: the \code{obs} columns the viewer
-shows, in this order, and after them the columns Cellucid writes into the
+shows (of several modalities, one's own as \code{ADT:leiden}), in this order, and after them the columns Cellucid writes into the
 file later (an apply, a copy, a save into the folder). Every column is stored
 either way. Stored as \code{defaults['obsKeys']}.}
 \item{var_gene_id_column}{Optional launch default: the \code{var} column whose
@@ -282,8 +328,9 @@ zarr-python 2 and 3, or \code{3}, read by \pkg{anndata} 0.11 and later
 (zarr-python 3). The web app reads both equally fast. Python's
 \code{cellucid.prepare(zarr_format = )} takes the same values.}
 \item{force}{\code{TRUE} replaces an existing store at \code{out_path}, once the
-new one is complete. An existing folder that is not a Zarr store is never
-replaced.}
+new one is complete. An existing folder that is not a Zarr store, a
+symbolic link, and the store a matrix of \code{data} is still read from (a
+\pkg{DelayedArray} over it) are never replaced.}
 }
 \value{
 Invisibly, the absolute path of the written store.
@@ -310,6 +357,8 @@ The store is an AnnData Zarr group (Zarr format 2 unless \code{zarr_format = 3})
   \item \code{obsp/connectivities}: the neighbor graph, float32 \code{csr_matrix};
   \item \code{uns/neighbors}: Scanpy's record of the graph, when one is given
   or the object holds one (\code{neighbors});
+  \item \code{uns/spatial}: the images of tissue sections, bytes in chunks of
+  256 pixels a side, and their scale factors (\code{spatial});
   \item \code{uns/title} and \code{uns/cellucid}: \code{schema} (1),
   \code{id}, \code{name}, and, when supplied, \code{description},
   \code{citation} (\code{text}, \code{url}), \code{source} (\code{name},
@@ -340,11 +389,13 @@ specification (\code{numcodecs.shuffle} is not one). A chunk is the unit of ever
 row per cell (data frame columns and index, embeddings as a chunk of rows with
 every column, masks, cell maps, outlier quantiles) holds 65,536
 (\code{2^16}) values per chunk, so a subsample -- the first rows of a store in
-priority order -- reads little beyond its own cells; arrays read whole
-(\code{var}, the expression matrix's pointers, the neighbor graph) up to
-262,144 (\code{2^18}); and the data and indices of the expression matrix,
-which the viewer reads one gene (or its first values) at a time, 16,384
-(\code{2^14}). Python's \code{cellucid.prepare()} writes the same store,
+priority order -- reads little beyond its own cells; so do the data and
+indices of the expression matrix, which the viewer reads one gene (or its
+first values) at a time; arrays read whole (\code{var}, the expression
+matrix's pointers, the neighbor graph) hold up to 262,144 (\code{2^18}).
+Every chunk is stored, also one of zeros alone, and every array says so
+(\code{cellucid-every-chunk-stored} in its attributes), so the viewer names a
+file that an upload or a copy lost instead of reading zeros. Python's \code{cellucid.prepare()} writes the same store,
 element for element, from the same input.
 
 A \code{.zarr.zip} holds the same files, byte for byte, as entries of one ZIP
@@ -381,6 +432,17 @@ first of \code{embeddings}, \code{obs}, \code{gene_expression} and
 none of them, the call is refused. \code{latent_key} and
 \code{embedding_defaults} name embeddings and are refused when there are none.
 
+Note on refusals: what cannot be written as given stops, before anything is
+written, with an error of class \code{cellucid_argument_error} whose
+\code{code} names the rule (\code{"argument-embedding-rows"},
+\code{"argument-key-path"}), the one cellucid-python's \code{ArgumentError}
+carries. A \code{priority_seed} out of its range is refused as
+\code{\link{cellucid_subsample_cells}()} refuses a seed, with one of class
+\code{cellucid_subsample_error}. A dataset that cannot be written stops with one
+of class \code{cellucid_write_error}, whose \code{code} is \code{"write-cut"} for
+a full disk or quota and \code{"write-not-moved"} when it cannot take its place;
+what was at \code{out_path} stays.
+
 Note on names: cell names are the row names \code{obs},
 \code{gene_expression}, and the embeddings agree on; where several are set they
 must be the same names in the same order, and with none the cells are named
@@ -388,7 +450,10 @@ must be the same names in the same order, and with none the cells are named
 column names of \code{gene_expression}. Repeated names are made unique the way
 \pkg{anndata}'s \code{obs_names_make_unique()} and
 \code{var_names_make_unique()} do it -- the second \code{"MATR3"} becomes
-\code{"MATR3-1"} -- and what changed is said in a note (below). Every
+\code{"MATR3-1"} -- and what changed is said in a note (below). The gene names
+as they were given are then kept in the store's \code{var}, as
+\code{cellucid_original_name}: the viewer matches no gene by a name that two of
+them have. Every
 \code{obs} and \code{var} column name and every \code{obsm} key becomes a path
 in the store, so it must be a portable file name on every platform: no slash,
 backslash, colon, asterisk, question mark, quotation mark, \code{<}, \code{>},
@@ -399,7 +464,7 @@ folder on macOS and Windows).
 
 Note on what is said: what of \code{data} is not written as \code{data}
 holds it (a column of no AnnData encoding, an assay, layer or graph not read,
-an entry of a record, colors that cannot color their column), what is changed
+what an alternative experiment keeps of the cells, an entry of a record, colors that cannot color their column), what is changed
 (repeated names made unique) and a matrix read block by block are each said
 as a message of class \code{cellucid_note}. It carries the note as fields:
 \code{component}, the argument the part belongs to (given, that argument
@@ -442,12 +507,16 @@ applies to the other:
   factors); columns of a type AnnData does not store are left out and named;
   \item \code{obsm}: every Seurat reduction and every \code{reducedDim} as
   \code{X_<name>}, the name's letter case kept (\code{X_umap},
-  \code{X_Diffmap}), but the \code{reducedDim}s scater names \code{PCA},
-  \code{UMAP} and \code{TSNE} as \code{X_pca}, \code{X_umap} and
-  \code{X_tsne}, where the session apply writes them, and one already named
+  \code{X_Diffmap}), but scater's names \code{PCA}, \code{UMAP},
+  \code{TSNE} and \code{DiffusionMap} (which \code{as.Seurat()} keeps) as
+  \code{X_pca}, \code{X_umap}, \code{X_tsne} and \code{X_diffmap}, and one already named
   \code{X_<name>} (as zellkonverter names an AnnData's obsm) as itself; one
   an apply wrote from a key without \code{X_} (\code{DM_EigenVectors}) is
-  that key again, by the object's record; one that does not cover every cell, or that is read as
+  that key again, by the object's record; one computed on a Seurat assay of a
+  part of the cells (\code{SketchData()}'s \code{sketch}) is that modality's
+  own, on its cells (\code{sketch:X_umap} in the viewer, in
+  \code{embedding_defaults} and in \code{latent_key}); any other that does not
+  cover every cell, or one that is read as
   a key another is read as already, is left out and named;
   an object with none (a Seurat object with no reduction, a
   SingleCellExperiment with no \code{reducedDim}) is written with an empty
@@ -466,7 +535,8 @@ applies to the other:
   other shared-nearest-neighbor graph (\code{<assay>_snn}, or \code{SNN}, in
   any case; a \code{colPair} the same), in code-point order; a graph passed
   over (not symmetric, or not over every cell) or not read (\code{RNA_nn}, a
-  second \code{<assay>_snn}) is named;
+  second \code{<assay>_snn}) is named; of the graphs of an assay of a part of
+  the cells, one is that modality's by the same rule;
   \item \code{uns/neighbors}: Scanpy's record of that graph, \code{misc} or
   \code{metadata(x)}'s entry whose \code{connectivities_key} names it
   (\code{neighbors} first; one named \code{neighbors} with no key names
@@ -474,12 +544,20 @@ applies to the other:
   how the graph was made. An entry no AnnData stores, and a part of no Scanpy
   record, is left out and named, each in a note of its own, and so are records
   of other graphs;
+  \item \code{obsm/spatial} and \code{uns/spatial}: the positions of the spots
+  or cells on their slide and the images they lie on, see "Images of a tissue"
+  below;
   \item identity and launch defaults: the object's own record,
   \code{misc$cellucid} or \code{metadata(x)$cellucid}, shaped as
   \code{uns['cellucid']}: \code{list(id = , name = , description = ,
   citation = list(text = , url = ), source = list(name = , url = ), defaults =
   list(embedding2d = "X_umap", latentKey = "X_pca", ...))}; a Seurat
-  \code{project.name} other than \code{"SeuratProject"} names it too;
+  \code{project.name} other than \code{"SeuratProject"} names it too. A cell
+  column it names is the object's (\code{leiden_ADT}) or the viewer's
+  (\code{ADT:leiden}), whichever modalities are written; what it names and the
+  store does not hold is left out, and so is its column of the cells' totals
+  where the matrix written does not bear it out (normalized since, it holds no
+  counts); a message says so;
   \item Scanpy's colors of each \code{obs} column written,
   \code{misc[["<column>_colors"]]} or \code{metadata(x)[["<column>_colors"]]},
   as \code{uns['<column>_colors']} (\code{obs_colors}).
@@ -490,8 +568,12 @@ positions: whole cells, or whole genes when the backend keeps genes together),
 never whole and never as one \code{dgCMatrix}: one pass counts each gene's
 values (and refuses a value that cannot be stored), then each value is placed
 at its gene's position, its cell's row beside it, and each gene sorted by row
-(on every core; its prefix counts read from its sorted rows). The genes one
-pass places hold at most a quarter of the machine's memory (8 bytes a stored
+(on every core the process may use: on Linux its affinity, such as a Slurm
+job's or a container's cores, never the whole machine's; at most a cgroup CPU
+quota, \code{getOption("mc.cores")} and two under \command{R CMD check}; its
+prefix counts read from its sorted rows). The genes one pass places hold at
+most a quarter of the memory this process may use (the machine's, or less
+where a cgroup limits it, such as a Slurm job's \option{--mem}; 8 bytes a stored
 value, 12 for float64 counts), and the pass reads only their rows; a larger
 matrix takes one pass per quarter, twice when it is written, X's values being
 written before its cells. Nothing else of the matrix is held, and
@@ -509,6 +591,23 @@ each modality an AnnData under \code{mod/<name>} (gene-major \code{X} and
 \code{obsmap}/\code{varmap} placing each modality's cells and features. R writes
 MuData as Zarr only; Python's \code{cellucid.prepare(data = mdata)} writes the
 same store, and \code{.h5mu}.
+}
+\section{Images of a tissue}{
+\itemize{
+  \item Seurat: each of \code{Images(object)} is a section by its name. The
+  positions are its spots or centroids, x the column and y the row of the
+  full image. A Visium image is written \code{lowres} when its longest side is
+  at most 600 pixels, as Space Ranger makes it, else \code{hires}, with its
+  \code{scale.factors} under Space Ranger's names.
+  \item SpatialExperiment: \code{spatialCoords(x)} are the positions
+  (\code{pxl_col_in_fullres} before \code{pxl_row_in_fullres} when they are
+  named so, else in their order), and each row of \code{imgData(x)} an image,
+  its sample the section. Reading an image kept as a file or a link needs the
+  package SpatialExperiment.
+  \item A record as Scanpy keeps it, \code{misc$spatial} or
+  \code{metadata(x)$spatial} (what an AnnData brought along), is taken as it is
+  where the object holds no image of its own.
+}
 }
 \section{Which format?}{
 Where the store goes decides \code{format}:

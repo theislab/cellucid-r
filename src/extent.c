@@ -1,8 +1,10 @@
 /*
  * One pass over a numeric vector, at memory speed and with no copy: its
  * smallest and largest finite value, how many values are not finite (NA,
- * NaN, an infinity), whether one is zero, and whether every finite value is
- * a whole number (when asked: the check costs a floor() per value). cellucid_prepare() and the viewer check every expression
+ * NaN, an infinity), whether one is zero, whether every finite value is a
+ * whole number (when asked: the check costs a floor() per value), and how
+ * many of those not finite are missing values (NA, NaN), which an expression
+ * matrix may hold. cellucid_prepare() and the viewer check every expression
  * value before anything is written (R/matrix-input.R): base R's range(),
  * any(x == 0) and all(x == floor(x)) take three passes and allocate a
  * logical vector as long as the matrix for two of them.
@@ -15,7 +17,7 @@
 
 SEXP cellucid_extent(SEXP values, SEXP check_whole) {
   int want_whole = Rf_asLogical(check_whole) == TRUE;
-  double low = R_PosInf, high = R_NegInf, not_finite = 0;
+  double low = R_PosInf, high = R_NegInf, not_finite = 0, missing = 0;
   int zero = 0, whole = 1;
   R_xlen_t n = XLENGTH(values);
   if (TYPEOF(values) == REALSXP) {
@@ -24,6 +26,7 @@ SEXP cellucid_extent(SEXP values, SEXP check_whole) {
       double v = x[i];
       if (!isfinite(v)) {
         not_finite++;
+        if (isnan(v)) missing++;
         continue;
       }
       if (v < low) low = v;
@@ -37,6 +40,7 @@ SEXP cellucid_extent(SEXP values, SEXP check_whole) {
       int v = x[i];
       if (v == NA_INTEGER) {
         not_finite++;
+        missing++;
         continue;
       }
       if (v < low) low = v;
@@ -46,12 +50,13 @@ SEXP cellucid_extent(SEXP values, SEXP check_whole) {
   } else {
     Rf_error("The extent is computed over a numeric vector.");
   }
-  SEXP out = PROTECT(Rf_allocVector(REALSXP, 5));
+  SEXP out = PROTECT(Rf_allocVector(REALSXP, 6));
   REAL(out)[0] = low;
   REAL(out)[1] = high;
   REAL(out)[2] = not_finite;
   REAL(out)[3] = zero;
   REAL(out)[4] = whole;
+  REAL(out)[5] = missing;
   UNPROTECT(1);
   return out;
 }
@@ -104,7 +109,7 @@ SEXP cellucid_kept_extent(SEXP x, SEXP i, SEXP map, SEXP check_whole) {
     Rf_error("The kept extent needs a dgCMatrix's x and i and an integer row map.");
   }
   int want_whole = Rf_asLogical(check_whole) == TRUE;
-  double low = R_PosInf, high = R_NegInf, not_finite = 0;
+  double low = R_PosInf, high = R_NegInf, not_finite = 0, missing = 0;
   int zero = 0, whole = 1;
   const double *values = REAL(x);
   const int *rows = INTEGER(i);
@@ -118,6 +123,7 @@ SEXP cellucid_kept_extent(SEXP x, SEXP i, SEXP map, SEXP check_whole) {
     double v = values[k];
     if (!isfinite(v)) {
       not_finite++;
+      if (isnan(v)) missing++;
       continue;
     }
     if (v < low) low = v;
@@ -125,12 +131,13 @@ SEXP cellucid_kept_extent(SEXP x, SEXP i, SEXP map, SEXP check_whole) {
     if (v == 0) zero = 1;
     if (want_whole && whole && v != floor(v)) whole = 0;
   }
-  SEXP out = PROTECT(Rf_allocVector(REALSXP, 5));
+  SEXP out = PROTECT(Rf_allocVector(REALSXP, 6));
   REAL(out)[0] = low;
   REAL(out)[1] = high;
   REAL(out)[2] = not_finite;
   REAL(out)[3] = zero;
   REAL(out)[4] = whole;
+  REAL(out)[5] = missing;
   UNPROTECT(1);
   return out;
 }

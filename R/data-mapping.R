@@ -42,7 +42,7 @@
 
 .require_mapping_keys <- function(value, expected, label) {
   if (!.is_json_object(value)) {
-    stop(.data_mapping_error("not_object", paste0(label, " must be an object.")))
+    stop(.data_mapping_error("mapping-not-object", paste0(label, " must be an object.")))
   }
   missing <- .sort_code_points(setdiff(expected, names(value)))
   unknown <- .sort_code_points(setdiff(names(value), expected))
@@ -51,14 +51,14 @@
       if (length(missing) > 0L) paste0("missing ", paste(missing, collapse = ", ")),
       if (length(unknown) > 0L) paste0("unknown ", paste(unknown, collapse = ", "))
     )
-    stop(.data_mapping_error("keys", paste0(label, " fields: ", paste(details, collapse = "; "), ".")))
+    stop(.data_mapping_error("mapping-keys", paste0(label, " fields: ", paste(details, collapse = "; "), ".")))
   }
   value
 }
 
 .require_mapping_string <- function(value, label) {
   if (!.is_json_string(value) || !nzchar(value)) {
-    stop(.data_mapping_error("not_string", paste0(label, " must be a non-empty string.")))
+    stop(.data_mapping_error("mapping-not-string", paste0(label, " must be a non-empty string.")))
   }
   value
 }
@@ -107,22 +107,22 @@
   key <- .require_mapping_string(ref[["key"]], paste0(label, ".key"))
   columns <- ref[["columns"]]
   if (!.is_json_array(columns)) {
-    stop(.data_mapping_error("columns_not_list", paste0(label, ".columns must be a list.")))
+    stop(.data_mapping_error("mapping-columns-not-list", paste0(label, ".columns must be a list.")))
   }
   if (!is.null(dimension) && length(columns) != dimension) {
-    stop(.data_mapping_error("column_count", paste0(label, ".columns must list exactly ", dimension, " ", .plural(dimension, "column"), ".")))
+    stop(.data_mapping_error("mapping-column-count", paste0(label, ".columns must list exactly ", dimension, " ", .plural(dimension, "column"), ".")))
   }
   if (length(columns) < 1L || length(columns) > 3L) {
-    stop(.data_mapping_error("column_count", paste0(label, ".columns must list 1 to 3 columns.")))
+    stop(.data_mapping_error("mapping-column-count", paste0(label, ".columns must list 1 to 3 columns.")))
   }
   for (column in columns) {
     if (!.is_json_integer(column) || column < 0) {
-      stop(.data_mapping_error("column_not_integer", paste0(label, ".columns must hold non-negative integers.")))
+      stop(.data_mapping_error("mapping-column-not-integer", paste0(label, ".columns must hold non-negative integers.")))
     }
   }
   columns <- vapply(columns, as.integer, integer(1L))
   if (anyDuplicated(columns)) {
-    stop(.data_mapping_error("column_duplicate", paste0(label, ": each axis needs a different column.")))
+    stop(.data_mapping_error("mapping-column-duplicate", paste0(label, ": each axis needs a different column.")))
   }
   list(key = key, columns = columns)
 }
@@ -139,19 +139,19 @@
 .validate_embeddings_group <- function(value, label) {
   group <- .require_mapping_keys(value, c("enabled", "defaults"), label)
   if (!.is_json_array(group[["enabled"]])) {
-    stop(.data_mapping_error("not_list", paste0(label, ".enabled must be a list.")))
+    stop(.data_mapping_error("mapping-not-list", paste0(label, ".enabled must be a list.")))
   }
   enabled <- lapply(seq_along(group[["enabled"]]), function(position) {
     .validate_embedding_ref(group[["enabled"]][[position]], NULL, paste0(label, ".enabled[", position - 1L, "]"))
   })
   for (index in seq_along(enabled)[-1L]) {
     if (.compare_embedding_refs(enabled[[index - 1L]], enabled[[index]]) > 0L) {
-      stop(.data_mapping_error("embedding_order", paste0(label, ".enabled must be sorted by embedding key, then columns.")))
+      stop(.data_mapping_error("mapping-embedding-order", paste0(label, ".enabled must be sorted by embedding key, then columns.")))
     }
   }
   for (index in seq_along(enabled)[-1L]) {
     if (.compare_embedding_refs(enabled[[index - 1L]], enabled[[index]]) == 0L) {
-      stop(.data_mapping_error("embedding_duplicate", paste0(label, ".enabled repeats an embedding.")))
+      stop(.data_mapping_error("mapping-embedding-duplicate", paste0(label, ".enabled repeats an embedding.")))
     }
   }
   slots <- .require_mapping_keys(group[["defaults"]], .dimension_slots, paste0(label, ".defaults"))
@@ -162,12 +162,12 @@
     valid <- .validate_embedding_ref(ref, as.integer(substr(slot, 1L, 1L)), paste0(label, ".defaults.", slot))
     known <- any(vapply(enabled, function(item) .compare_embedding_refs(item, valid) == 0L, logical(1L)))
     if (!known) {
-      stop(.data_mapping_error("default_not_enabled", paste0(label, ".defaults.", slot, " must be one of the enabled embeddings.")))
+      stop(.data_mapping_error("mapping-default-not-enabled", paste0(label, ".defaults.", slot, " must be one of the enabled embeddings.")))
     }
     defaults[slot] <- list(valid)
   }
   if (length(enabled) > 0L && all(vapply(defaults, is.null, logical(1L)))) {
-    stop(.data_mapping_error("no_default", paste0(label, ".defaults must name a default when an embedding is enabled.")))
+    stop(.data_mapping_error("mapping-no-default", paste0(label, ".defaults must name a default when an embedding is enabled.")))
   }
   list(enabled = enabled, defaults = defaults)
 }
@@ -186,18 +186,18 @@
 
 .validate_log1p <- function(value, label) {
   if (!.is_json_object(value)) {
-    stop(.data_mapping_error("log1p", paste0(label, " must be an object of expression matrices.")))
+    stop(.data_mapping_error("mapping-log1p", paste0(label, " must be an object of expression matrices.")))
   }
   out <- list()
   matrices <- names(value)
   for (matrix in .sort_code_points(matrices)) {
     if (!.is_expression_matrix(matrix)) {
-      stop(.data_mapping_error("log1p", paste0(label, ' keys must be expression matrices: "X", "raw" or "layer:<name>".')))
+      stop(.data_mapping_error("mapping-log1p", paste0(label, ' keys must be expression matrices: "X", "raw" or "layer:<name>".')))
     }
     entry <- .require_mapping_keys(value[[matrix]], "base", paste0(label, ".", matrix))
     base <- entry[["base"]]
     if (!is.null(base) && !(is.numeric(base) && length(base) == 1L && is.finite(base) && base > 0 && base != 1)) {
-      stop(.data_mapping_error("log1p_base", paste0(label, ".", matrix, ".base must be null (base e) or a positive number other than 1.")))
+      stop(.data_mapping_error("mapping-log1p-base", paste0(label, ".", matrix, ".base must be null (base e) or a positive number other than 1.")))
     }
     out[[matrix]] <- list(base = base)
   }
@@ -209,17 +209,17 @@
 # fixture pins.
 .validate_data_mapping <- function(value, label = "dataMapping") {
   if (!.is_json_object(value)) {
-    stop(.data_mapping_error("not_object", paste0(label, " must be an object.")))
+    stop(.data_mapping_error("mapping-not-object", paste0(label, " must be an object.")))
   }
   if (!identical(value[["kind"]], "anndata")) {
-    stop(.data_mapping_error("kind", paste0(label, '.kind must be "anndata".')))
+    stop(.data_mapping_error("mapping-kind", paste0(label, '.kind must be "anndata".')))
   }
   has_modality <- "modality" %in% names(value)
   mapping <- .require_mapping_keys(value, c(.mapping_keys, if (has_modality) "modality"), label)
   embeddings <- .validate_embeddings_group(mapping[["embeddings"]], paste0(label, ".embeddings"))
 
   if (!.is_json_array(mapping[["vectorFields"]])) {
-    stop(.data_mapping_error("not_list", paste0(label, ".vectorFields must be a list.")))
+    stop(.data_mapping_error("mapping-not-list", paste0(label, ".vectorFields must be a list.")))
   }
   bindings <- lapply(seq_along(mapping[["vectorFields"]]), function(position) {
     binding_label <- paste0(label, ".vectorFields[", position - 1L, "]")
@@ -235,14 +235,14 @@
   }
   for (index in seq_along(bindings)[-1L]) {
     if (compare_bindings(bindings[[index - 1L]], bindings[[index]]) > 0L) {
-      stop(.data_mapping_error("vector_order", paste0(
+      stop(.data_mapping_error("mapping-vector-order", paste0(
         label, ".vectorFields must be sorted by embedding key, embedding columns, then key."
       )))
     }
   }
   for (index in seq_along(bindings)[-1L]) {
     if (compare_bindings(bindings[[index - 1L]], bindings[[index]]) == 0L) {
-      stop(.data_mapping_error("vector_duplicate", paste0(label, ".vectorFields repeats a binding.")))
+      stop(.data_mapping_error("mapping-vector-duplicate", paste0(label, ".vectorFields repeats a binding.")))
     }
   }
   for (position in seq_along(bindings)) {
@@ -250,7 +250,7 @@
       .compare_embedding_refs(ref, bindings[[position]]$embedding) == 0L
     }, logical(1L)))
     if (!bound) {
-      stop(.data_mapping_error("vector_not_enabled", paste0(
+      stop(.data_mapping_error("mapping-vector-not-enabled", paste0(
         label, ".vectorFields[", position - 1L, "] is bound to an embedding that is not enabled."
       )))
     }
@@ -261,7 +261,7 @@
   if (has_modality) {
     modality <- mapping[["modality"]]
     if (!.is_json_string(modality) || !nzchar(modality)) {
-      stop(.data_mapping_error("modality", paste0(
+      stop(.data_mapping_error("mapping-modality", paste0(
         label, ".modality must name one of the dataset's modalities; a dataset with one feature ",
         "space has no modality key."
       )))
@@ -270,11 +270,11 @@
   gene_names <- mapping[["geneNames"]]
   if (!(identical(gene_names, "index") ||
         (.is_json_string(gene_names) && startsWith(gene_names, "column:") && nchar(gene_names) > 7L))) {
-    stop(.data_mapping_error("gene_names", paste0(label, '.geneNames must be "index" or "column:<var column>".')))
+    stop(.data_mapping_error("mapping-gene-names", paste0(label, '.geneNames must be "index" or "column:<var column>".')))
   }
   expression <- mapping[["expression"]]
   if (!is.null(expression) && !.is_expression_matrix(expression)) {
-    stop(.data_mapping_error("expression", paste0(label, '.expression must be "X", "raw", "layer:<name>" or null.')))
+    stop(.data_mapping_error("mapping-expression", paste0(label, '.expression must be "X", "raw", "layer:<name>" or null.')))
   }
   log1p <- .validate_log1p(mapping[["log1p"]], paste0(label, ".log1p"))
   highly_variable <- .optional_mapping_string(mapping[["highlyVariable"]], paste0(label, ".highlyVariable"))
@@ -290,26 +290,26 @@
 }
 
 # A mapping's modality checked against the dataset's modalities (NULL for a
-# dataset of one feature space): codes modality_unexpected, modality_missing,
-# modality_unknown.
+# dataset of one feature space): codes mapping-modality-unexpected, mapping-modality-missing,
+# mapping-modality-unknown.
 .require_mapping_modality <- function(mapping, modalities) {
   named <- "modality" %in% names(mapping)
   if (is.null(modalities)) {
     if (named) {
-      stop(.data_mapping_error("modality_unexpected", paste0(
+      stop(.data_mapping_error("mapping-modality-unexpected", paste0(
         "This mapping reads the modality '", mapping[["modality"]], "', and this dataset has one feature space."
       )))
     }
     return(invisible(NULL))
   }
   if (!named) {
-    stop(.data_mapping_error("modality_missing", paste0(
+    stop(.data_mapping_error("mapping-modality-missing", paste0(
       "This dataset has several modalities (", paste(modalities, collapse = ", "),
       "); its mapping must name the one it reads."
     )))
   }
   if (!mapping[["modality"]] %in% modalities) {
-    stop(.data_mapping_error("modality_unknown", paste0(
+    stop(.data_mapping_error("mapping-modality-unknown", paste0(
       "This mapping reads the modality '", mapping[["modality"]], "', which this dataset does not have (",
       paste(modalities, collapse = ", "), ")."
     )))

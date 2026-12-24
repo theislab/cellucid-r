@@ -9,7 +9,7 @@
 \alias{cellucid_action_result}
 \title{Do anything in an open Cellucid viewer: send an action, collect its answer}
 \usage{
-cellucid_act(.viewer, .action, ...)
+cellucid_act(.viewer, .action, ..., .save_to = NULL)
 
 cellucid_action_result(request, timeout = 60)
 }
@@ -24,6 +24,13 @@ own function, below), or one a viewer newer than this package knows.}
 an R reserved word is written with a trailing underscore (\code{in_ = 2} sends
 \code{in}). \code{NULL} sends JSON \code{null}; a parameter not given is left
 out.}
+\item{.save_to}{Where to write the file of an action that writes one (a figure, a
+table, a report, a copy of the data) or draws a picture, on this computer; each
+of their own functions takes it as \code{save_to}. The path of a file: a file
+there is replaced once the new one is whole, its folders are made, and its ending
+chooses the \code{format} where the action takes one. Or a folder, there or
+written with a \code{/} at its end: the file keeps the viewer's name for it,
+numbered where that is taken. \code{NULL}: the browser downloads the file.}
 \item{request}{What \code{cellucid_act()}, an action's function or
 \code{\link{cellucid_push}()} returned.}
 \item{timeout}{Seconds to wait for the viewer's answer.}
@@ -42,22 +49,44 @@ beside a step and for a read, which records none by nature):
 \code{"retracted"} (it put back what the step just before it changed, and
 that step was taken out), \code{"off"} (the viewer's History settings do not
 record this kind of change), \code{"paused"} (the history's recording is
-paused), \code{"elsewhere"} (another tracker of the history was shown
-meanwhile) or \code{"no-history"} (the dataset's history has not started
-yet); \code{request$state} the state.
+paused), \code{"elsewhere"} (another history was shown meanwhile) or
+\code{"no-history"} (the dataset's history has not started yet); \code{request$said}
+what a gene's other name was read as, a sentence each; \code{request$state} the state.
 
 \code{cellucid_action_result()} returns the action's outcome: for a read,
 what it read; for a change, what it did (names, counts and ids), or
 \code{NULL} when it had nothing to report. Outcomes are lists as
 \pkg{jsonlite} reads JSON (\code{simplifyVector = FALSE}); cells in them are
-original positions, the 0-based rows of the dataset's obs. It stops with the
-viewer's reason when the viewer refused the action, and when the viewer was
-stopped before it answered. When the action, a change, made no history step,
+original positions, the 0-based rows of the dataset's obs. Of an action sent with
+\code{save_to}, \code{saved} is the path of its file (a picture's \code{png} is
+in it instead); it stops with an error of class \code{cellucid_write_error} when
+the file could not be written there. It stops when the
+viewer refused the action, with an error of class
+\code{cellucid_action_refused}: its \code{reason} is the viewer's words, its
+\code{code} names the rule the action broke (\code{"no-such-field"}, or a
+protocol rule such as \code{"protocol-action-type"}) and its \code{kind} the
+kind of refusal (\code{"no-target"}, \code{"bad-params"}, \ldots), each
+\code{NULL} when the viewer named none: tell refusals apart by \code{code}
+(\code{tryCatch(..., cellucid_action_refused = function(e) e$code)}), never
+by the words (one code is no refusal: \code{"viewer-answer-not-sent"}, the
+action was carried out and its answer could not be sent). It stops too, with
+one of class \code{cellucid_viewer_error},
+when the viewer was stopped before it answered or did not answer in time.
+A call that cannot be sent as it is (an action not named by its type, a
+parameter not given that the action requires, one it does not require given
+without its name, a cell the dataset does not
+have, \code{NA}) stops at once, before anything is sent, with an error of
+class \code{cellucid_action_argument_error} whose \code{code} names the rule
+(\code{"action-parameter-missing"}, \code{"cells-not-in-dataset"}).
+When the action, a change, made no history step,
 it returns the outcome all the same and warns why, a warning of class
 \code{cellucid_action_not_recorded} whose \code{unrecorded} names the reason
 (\code{"cellucid_color_by(): it changed nothing (it was so already), so no
 step was recorded."}); muffle it with \code{suppressWarnings()}, or by its
-class with \code{withCallingHandlers()}. The answer is kept while the request
+class with \code{withCallingHandlers()}. When the action named a gene
+otherwise than the data do (\code{"PD-1"}), the gene it is a name of was used,
+and a message of class \code{cellucid_action_names} says so (its \code{said}
+holds the sentences; muffle it with \code{suppressMessages()}). The answer is kept while the request
 is: call it again for the same outcome.
 }
 \description{
@@ -84,11 +113,14 @@ said as a warning, unless a \code{\link{cellucid_on}()} handler of
 Parameters are converted to each action's parameter schema by its
 annotations, never one action at a time. Cells (an \code{x-cells} parameter,
 such as \code{highlight.cells}' \code{cells}) are given as R gives them:
-1-based positions, \code{TRUE}/\code{FALSE} for every cell, or the cell names
-of the object the viewer shows; each cell once, in any order. They are sent
+1-based positions, \code{TRUE}/\code{FALSE} for every cell, the cell names
+of the object the viewer shows, or \code{\link{cellucid_selection}(viewer)};
+each cell once, in any order. Positions and \code{TRUE}/\code{FALSE} with names
+are read by the names. They are sent
 as 0-based original positions in one binary frame, four bytes a cell, so a
 million cells is four megabytes written in one pass. A column of values (an
-\code{x-values} parameter) is sent in its value type: a factor as its codes
+\code{x-values} parameter), one value per cell given and without names, is sent
+in its value type: a factor as its codes
 (\code{NA}: no category), \code{TRUE}/\code{FALSE} as 1/0, whole numbers
 from 0 in the smallest unsigned type that holds them, other numbers as
 float64 (\code{NA}: no value). A vector given for an array parameter is sent

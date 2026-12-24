@@ -1,0 +1,100 @@
+{
+ "about": "What the folder of the web app holds after each of three builds, one start each: written and read alike by cellucid-python and cellucid-r.",
+ "builds": [
+  {
+   "files": {
+    "index.html": "<!doctype html><title>build-1</title>\n",
+    "assets/app.js": "export const build = 1;\n",
+    "assets/app.js.map": "{\"version\":3}\n",
+    "assets/main.css": "body { color: #123456; }\n"
+   },
+   "site": {
+    "build_id": "build-1",
+    "pages": [],
+    "offline": [
+     "assets/app.js",
+     "assets/main.css"
+    ]
+   },
+   "record": {
+    "version": 1,
+    "inventory": "7089cce257ffc00f2dd4d54a68202fc67244346468a132b1117815cc5b3f2b24",
+    "etag": "W/\"7089cce257ffc00f\"",
+    "previous": null
+   },
+   "kept": [
+    "3f876ff1240fb2b6e442980f352b6ca1f70e0b8cb0de7b9370d6a1b89e4f1c9c.gz",
+    "54f5a49d96c1fbf1105d3defeab562020a523a06404098ce1b80348f9c1b45ab.gz",
+    "7089cce257ffc00f2dd4d54a68202fc67244346468a132b1117815cc5b3f2b24",
+    "c813d0130320a76737eae33cecb7b0ed2053504fa4139c74e8f9536439fa57a3.gz",
+    "fda7febe676a79270a513145e6e1a849f3f4aed560adbbbf3b8a4e1301fd3151.gz"
+   ]
+  },
+  {
+   "files": {
+    "index.html": "<!doctype html><title>build-2</title>\n",
+    "assets/app.js": "export const build = 2;\n",
+    "assets/app.js.map": "{\"version\":3}\n",
+    "assets/main.css": "body { color: #123456; }\n"
+   },
+   "site": {
+    "build_id": "build-2",
+    "pages": [],
+    "offline": [
+     "assets/app.js",
+     "assets/main.css"
+    ]
+   },
+   "record": {
+    "version": 1,
+    "inventory": "1da0caf2d1104e05c2567ccfe3d01e066f02073d9b247bb74038d7d27c464358",
+    "etag": "W/\"1da0caf2d1104e05\"",
+    "previous": "7089cce257ffc00f2dd4d54a68202fc67244346468a132b1117815cc5b3f2b24"
+   },
+   "kept": [
+    "1da0caf2d1104e05c2567ccfe3d01e066f02073d9b247bb74038d7d27c464358",
+    "2e47ebea1b3b6742f4edfa45db719b6580ba9f9b01a0cc08cedfe6d1ac0a66b0.gz",
+    "3f876ff1240fb2b6e442980f352b6ca1f70e0b8cb0de7b9370d6a1b89e4f1c9c.gz",
+    "54f5a49d96c1fbf1105d3defeab562020a523a06404098ce1b80348f9c1b45ab.gz",
+    "7089cce257ffc00f2dd4d54a68202fc67244346468a132b1117815cc5b3f2b24",
+    "91d6c4ea61d070f5ee07cdc4b2f692688b4629af954bc8be46eb3161bb49e339.gz",
+    "9f831098c6f5742225c0ba77117f6d2d666a7f5bc3183795370ece6a19a7a550.gz",
+    "c813d0130320a76737eae33cecb7b0ed2053504fa4139c74e8f9536439fa57a3.gz",
+    "fda7febe676a79270a513145e6e1a849f3f4aed560adbbbf3b8a4e1301fd3151.gz"
+   ]
+  },
+  {
+   "files": {
+    "index.html": "<!doctype html><title>build-3</title>\n",
+    "assets/app.js": "export const build = 3;\n",
+    "assets/app.js.map": "{\"version\":3}\n",
+    "assets/main.css": "body { color: #123456; }\n"
+   },
+   "site": {
+    "build_id": "build-3",
+    "pages": [],
+    "offline": [
+     "assets/app.js",
+     "assets/main.css"
+    ]
+   },
+   "record": {
+    "version": 1,
+    "inventory": "432cb6576ece958b90b5a6ccffb030d7eefbe964ef3d972126715f27f10dd5da",
+    "etag": "W/\"432cb6576ece958b\"",
+    "previous": "1da0caf2d1104e05c2567ccfe3d01e066f02073d9b247bb74038d7d27c464358"
+   },
+   "kept": [
+    "1da0caf2d1104e05c2567ccfe3d01e066f02073d9b247bb74038d7d27c464358",
+    "2e47ebea1b3b6742f4edfa45db719b6580ba9f9b01a0cc08cedfe6d1ac0a66b0.gz",
+    "3f876ff1240fb2b6e442980f352b6ca1f70e0b8cb0de7b9370d6a1b89e4f1c9c.gz",
+    "432cb6576ece958b90b5a6ccffb030d7eefbe964ef3d972126715f27f10dd5da",
+    "7995cd95e7f032658852e355e160f727f9cb9f8f37eab9d7d6944ea7e1752fe9.gz",
+    "91d6c4ea61d070f5ee07cdc4b2f692688b4629af954bc8be46eb3161bb49e339.gz",
+    "9f831098c6f5742225c0ba77117f6d2d666a7f5bc3183795370ece6a19a7a550.gz",
+    "b183565774efcaa327f8d649fb44009cd171785584bd9860396682223bf690e9.gz",
+    "fc89fa23983c97d794cb2ee2a218949d7eb82f9b64451cc05f8fdda184e7730d.gz"
+   ]
+  }
+ ]
+}

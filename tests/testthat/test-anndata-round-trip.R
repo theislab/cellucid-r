@@ -13,10 +13,10 @@ run_round_trip_step <- function(step, state, golden, kase) {
   if (identical(step$writer, "r")) {
     for (entry_name in unlist(step$entries)) {
       entry <- golden$entries[[entry_name]]
-      plan <- cellucid_apply_session(state$object, golden$session, tracker = entry$tracker, branch = entry$branch, step = entry$step,
+      plan <- cellucid_apply_session(state$object, golden$session, history = entry$history, branch = entry$branch, step = entry$step,
                                      overwrite = isTRUE(entry$overwrite))
       why <- character()
-      if (!identical(list(plan$tracker, plan$branch, plan$step), unname(entry$expect))) why <- c(why, "not the step the golden names")
+      if (!identical(list(plan$history, plan$branch, plan$step), unname(entry$expect))) why <- c(why, "not the step the golden names")
       if (!identical(plan$session_sha256, golden$expected$sha256)) why <- c(why, "another session's SHA-256")
       if (!identical(as_json_value(lapply(plan$requires, as.list)), entry$requires)) why <- c(why, "requires other elements")
       rows <- plan_rows(plan)
@@ -62,8 +62,6 @@ structures <- jsonlite::read_json(system.file("computed_structures.json", packag
 
 for (kase in round_trip_cases(table)) {
   test_that(paste("round trip:", kase$id), {
-    # The core cases run everywhere the web checkout is; the rest are the full run's (minutes, not seconds).
-    if (!identical(kase$tier, "core")) skip_on_cran()
     skip_without_sce()
     input <- table$inputs[[kase$input]]
     if (identical(input$class, "Seurat")) {

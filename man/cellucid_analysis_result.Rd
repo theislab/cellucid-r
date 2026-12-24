@@ -5,20 +5,23 @@
 \alias{cellucid_analysis_result}
 \title{Read an analysis result}
 \usage{
-cellucid_analysis_result(viewer, analysis, in_ = "panel", top = 20)
+cellucid_analysis_result(viewer, analysis, ..., genes, in_ = "panel", sets, top)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
-\item{analysis}{An analysis with a Run button. One of \code{"markers"}, \code{"differential"}, \code{"dotplot"}, \code{"signature"}, \code{"composition"}, \code{"correlation"}. Required.}
+\item{analysis}{An analysis with a result. One of \code{"markers"}, \code{"differential"}, \code{"enrichment"}, \code{"compare"}, \code{"dotplot"}, \code{"signature"}, \code{"samples"}, \code{"composition"}, \code{"clones"}, \code{"communication"}, \code{"genome-heatmap"}, \code{"correlation"}. Required.}
+\item{...}{Nothing: the arguments after it are given by name.}
+\item{genes}{Marker genes, differential expression, compare results: these genes in place of the top rows, by name or identifier: their fold change, p and adjusted p in every group, category or comparison in one read, with why a gene was not tested where it was not. A gene absent from the top rows may have changed: name it. A vector or list of text (at least 1 character) (at least 1 item, each once). Left out unless given (the viewer then chooses as its own control does).}
 \item{in_}{Either exactly \code{"panel"} (The Analysis panel); or a whole number (at least 1) (A floating analysis window, by its number (1 is the first open)). Default \code{"panel"}, the viewer's own. Sent as the parameter \code{in}.}
-\item{top}{At most this many rows: per group of marker genes, per direction of a differential expression (top 40: 40 up in A and 40 up in B); about.rows says how it counted. A whole number (at least 1). Default \code{20}, the viewer's own.}
+\item{sets}{Enrichment: these gene sets, pathways or regulators in place of the top rows, by name, in every group. A vector or list of text (at least 1 character) (at least 1 item, each once). Left out unless given (the viewer then chooses as its own control does).}
+\item{top}{At most this many rows: per group of marker genes, per direction of a differential expression (top 40: 40 up in A and 40 up in B; of any difference 40 in all; of several comparisons, unless one is opened with analysis.view.set, every comparison); about.rows says how it counted. Left out: about 40 in all, at least 5 of each. The whole table is a file: analysis.export. A whole number (at least 1). Left out unless given (the viewer then chooses as its own control does).}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
-\code{\link{cellucid_action_result}(request)} returns what it read: a list of \code{about} (How it was computed, as its expanded view's statistics say: the groups and their cells (samples), the test and its pairing (pseudobulk: its limma model), the correction, the expression matrix and its values, the fold change, tests between pages or groups, what the rows are), \code{analysis}, \code{columns}, \code{computed_on} (What the result was computed on), \code{rows}, \code{stale}, \code{stale_reasons}, \code{total_rows} (Rows in the whole result). Cells in it are original positions (0-based rows of the dataset's obs).
+\code{\link{cellucid_action_result}(request)} returns what it read: a list of \code{about} (How it was computed, as its expanded view's statistics say: the groups and their cells (samples), the test and its pairing (pseudobulk: its model), the correction, the expression matrix and its values, the fold change, tests between pages or groups, what the rows are), \code{analysis}, \code{columns}, \code{computed_on} (What the result was computed on), \code{of} (Of an analysis that shows a computed result (Communication, Genome heatmap): the groups of cells its numbers are of), \code{other_cells} (Of a result of the cells the view showed, where it shows others now: how many each is. It is not stale; running it again (Quick and Detailed: analysis.redraw) takes the cells shown now), \code{rows}, \code{stale}, \code{stale_reasons}, \code{total_rows} (Rows in the whole result). Cells in it are original positions (0-based rows of the dataset's obs).
 }
 \description{
-The top rows of an analysis's result table (N a parameter), with how it was tested (groups and their cells, test, matrix), what it was computed on and whether it is stale.
+The top rows of an analysis's result table (N a parameter), or the rows of the genes or sets named, in every group or category at once, with how it was tested (groups and their cells, test, matrix), what it was computed on and whether it is stale.
 }
 \details{
 The viewer's action \code{analysis.result} (Analysis). It reads, and changes nothing: it makes no step of the history.
@@ -31,7 +34,8 @@ collects its answer.
 if (interactive() && requireNamespace("SeuratObject", quietly = TRUE)) {
   data("pbmc_small", package = "SeuratObject")
   viewer <- cellucid_view(SeuratObject::UpdateSeuratObject(pbmc_small))
-  request <- cellucid_analysis_result(viewer, analysis = "markers")
+  request <- cellucid_analysis_result(viewer, analysis = "differential",
+      top = 10)
   print(request)
   # cellucid_action_result(request) waits for what it read.
   cellucid_stop(viewer)

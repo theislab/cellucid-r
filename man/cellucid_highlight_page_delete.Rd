@@ -5,11 +5,12 @@
 \alias{cellucid_highlight_page_delete}
 \title{Delete highlight pages}
 \usage{
-cellucid_highlight_page_delete(viewer, pages)
+cellucid_highlight_page_delete(viewer, pages, ...)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
 \item{pages}{The pages to delete, by name; at least one page stays (clear the last one instead). A vector or list of text (at least 1 character) (at least 1 item, each once). Required.}
+\item{...}{Nothing: the action takes no other argument.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.

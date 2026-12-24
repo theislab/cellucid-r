@@ -13,13 +13,16 @@
  */
 
 #include "gene_major.h"
+#include "refuse.h"
 #include <stdio.h>
 #include <stdlib.h>
 
 #ifndef _WIN32
 #include <fcntl.h>
+#include <errno.h>
 #include <pthread.h>
 #include <sys/mman.h>
+#include <sys/statvfs.h>
 #include <time.h>
 #include <unistd.h>
 #endif
@@ -61,7 +64,7 @@ static int dtype_size(enum dtype type) {
 /* A count or position R passes as a double: a whole number R_xlen_t holds. */
 static R_xlen_t xlength_of(double value, const char *what) {
   if (!(value >= 0) || value > (double)R_XLEN_T_MAX || value != floor(value)) {
-    Rf_error("%s must be a whole number from 0 to %.0f.", what, (double)R_XLEN_T_MAX);
+    cellucid_refuse("cellucid_native_error", "value-whole-number", "%s must be a whole number from 0 to %.0f.", what, (double)R_XLEN_T_MAX);
   }
   return (R_xlen_t)value;
 }
@@ -70,7 +73,7 @@ static R_xlen_t xlength_of(double value, const char *what) {
 static R_xlen_t raw_length(double count, double size, const char *what) {
   double bytes = count * size;
   if (!(bytes >= 0) || bytes > (double)R_XLEN_T_MAX) {
-    Rf_error("%s would take %.0f bytes, more than one R raw vector holds.", what, bytes);
+    cellucid_refuse("cellucid_native_error", "value-raw-vector-long", "%s would take %.0f bytes, more than one R raw vector holds.", what, bytes);
   }
   return (R_xlen_t)bytes;
 }
@@ -754,6 +757,34 @@ void cellucid_scratch_init(struct scratch_map *m) {
 #endif
 }
 
+#define NO_ROOM "the temporary folder has no room for its scratch file; free some space there, or set TMPDIR to a folder with more and start R again"
+
+#ifndef _WIN32
+/*
+ * Give a scratch file its whole length on the disk now, or say why not. A file
+ * only made longer takes its blocks as they are written, and a write through a
+ * map that finds no block left is no error: the system ends R (SIGBUS), and
+ * the session with everything it holds. A file system that cannot reserve
+ * (and macOS, which has no posix_fallocate) is asked for its free space.
+ */
+static const char *take_space(int fd, size_t length) {
+#ifndef __APPLE__
+  int failed;
+  do failed = posix_fallocate(fd, 0, (off_t)length); while (failed == EINTR);
+  if (failed == 0) return NULL;
+  if (failed == ENOSPC || failed == EFBIG
+#ifdef EDQUOT
+      || failed == EDQUOT
+#endif
+  ) return NO_ROOM;
+#endif
+  struct statvfs disk;
+  if (fstatvfs(fd, &disk) == 0 && (double)disk.f_bavail * (double)disk.f_frsize < (double)length) return NO_ROOM;
+  return ftruncate(fd, (off_t)length) != 0 ? "a scratch file could not be sized" : NULL;
+}
+#endif
+
+/* Map a new scratch file of `length` bytes; the reason, a clause of its own, when it cannot be. */
 const char *cellucid_map_scratch(struct scratch_map *m, const char *path, size_t length) {
   m->bytes = NULL;
   m->length = length;
@@ -763,20 +794,21 @@ const char *cellucid_map_scratch(struct scratch_map *m, const char *path, size_t
   if (length == 0) return NULL;
   m->file = CreateFileA(path, GENERIC_READ | GENERIC_WRITE, 0, NULL, CREATE_NEW,
                         FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, NULL);
-  if (m->file == INVALID_HANDLE_VALUE) return "could not create a scratch file";
+  if (m->file == INVALID_HANDLE_VALUE) return "a scratch file could not be made";
   m->map = CreateFileMappingA(m->file, NULL, PAGE_READWRITE, (DWORD)((uint64_t)length >> 32), (DWORD)(length & 0xFFFFFFFFu), NULL);
-  if (m->map == NULL) return "could not map a scratch file";
+  if (m->map == NULL) return GetLastError() == ERROR_DISK_FULL ? NO_ROOM : "a scratch file could not be mapped";
   m->bytes = (unsigned char *)MapViewOfFile(m->map, FILE_MAP_ALL_ACCESS, 0, 0, length);
-  if (m->bytes == NULL) return "could not map a scratch file";
+  if (m->bytes == NULL) return "a scratch file could not be mapped";
 #else
   m->fd = -1;
   if (length == 0) return NULL;
   m->fd = open(path, O_RDWR | O_CREAT | O_EXCL, 0600);
-  if (m->fd < 0) return "could not create a scratch file";
+  if (m->fd < 0) return "a scratch file could not be made";
   unlink(path);
-  if (ftruncate(m->fd, (off_t)length) != 0) return "could not size a scratch file (is the disk full?)";
+  const char *failed = take_space(m->fd, length);
+  if (failed != NULL) return failed;
   void *mapped = mmap(NULL, length, PROT_READ | PROT_WRITE, MAP_SHARED, m->fd, 0);
-  if (mapped == MAP_FAILED) return "could not map a scratch file";
+  if (mapped == MAP_FAILED) return "a scratch file could not be mapped";
   m->bytes = (unsigned char *)mapped;
 #endif
   return NULL;
@@ -1057,7 +1089,9 @@ static void layout_queue_finalizer(SEXP pointer) {
 }
 
 static struct layout_queue *queue_of(SEXP pointer) {
-  if (TYPEOF(pointer) != EXTPTRSXP || R_ExternalPtrAddr(pointer) == NULL) Rf_error("The served store's layouts were stopped.");
+  if (TYPEOF(pointer) != EXTPTRSXP || R_ExternalPtrAddr(pointer) == NULL) {
+    cellucid_refuse("cellucid_viewer_error", "viewer-store-closed", "The served store's layouts were stopped.");
+  }
   return (struct layout_queue *)R_ExternalPtrAddr(pointer);
 }
 
@@ -1165,7 +1199,7 @@ SEXP cellucid_layouts_start(SEXP jobs, SEXP paths, SEXP threads, SEXP park) {
     size_t lengths[2] = {(size_t)job->n_values * (size_t)cell_size, (size_t)job->n_values * (size_t)value_size};
     for (int part = 0; part < 2; part++) {
       const char *failed = cellucid_map_scratch(&job->parts[part], Rf_translateChar(STRING_ELT(paths, 2 * j + part)), lengths[part]);
-      if (failed != NULL) Rf_error("The served store's layout %s: %s.", failed, Rf_translateChar(STRING_ELT(paths, 2 * j + part)));
+      if (failed != NULL) Rf_error("The expression matrix could not be laid out for the viewer: %s (%s).", failed, Rf_translateChar(STRING_ELT(paths, 2 * j + part)));
     }
   }
   if (n_jobs > 0) {

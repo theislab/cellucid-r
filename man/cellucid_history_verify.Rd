@@ -5,20 +5,21 @@
 \alias{cellucid_history_verify}
 \title{Verify a branch}
 \usage{
-cellucid_history_verify(viewer, branch, keep = FALSE, tracker)
+cellucid_history_verify(viewer, branch, ..., history, keep = FALSE)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
 \item{branch}{A branch by its name or its id (history_summary lists them). Text (at least 1 character). Required.}
-\item{keep}{Keep the scratch tracker afterwards. \code{TRUE} or \code{FALSE}. Default \code{FALSE}, the viewer's own.}
-\item{tracker}{A tracker by its name or its id (history_summary lists them); the tracker in use when left out. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
+\item{...}{Nothing: the arguments after it are given by name.}
+\item{history}{A history by its name or its id (history_summary lists them); the history in use when left out. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
+\item{keep}{Keep the scratch history afterwards. \code{TRUE} or \code{FALSE}. Default \code{FALSE}, the viewer's own.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
 \code{\link{cellucid_action_result}(request)} returns its outcome: a list of \code{domains} (Each part of the state that differs), \code{reproduced}, \code{scratch}, \code{steps} (Steps replayed).
 }
 \description{
-Replay a branch on this dataset into a scratch tracker and compare every part of the state at the end with its last step: reproduced exactly, or the first step whose values differ.
+Replay a branch on this dataset into a scratch history and compare every part of the state at the end with its last step: reproduced exactly, or the first step whose values differ.
 }
 \details{
 The viewer's action \code{history.verify} (History). It moves the viewer's history, as the person's Undo, Redo or a click on a step does: it makes no step of the history.

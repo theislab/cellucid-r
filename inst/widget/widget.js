@@ -14,6 +14,9 @@
 //   (`open`, `text`, `binary`, `close`, by socket `s`) and the page's
 //   requests (`fetch`), each relayed to the kernel as a widget message named
 //   by this output (`v`), and the kernel's frames and answers back.
+// - What a hook prints is the kernel's `printed`, shown as lines under the
+//   frame: a hook runs between cells, and no notebook shows what is printed
+//   there in a cell.
 // - Requests that arrive together (in one task) go to the kernel as one
 //   message, at once: the page's reader bounds how many it has under way, as
 //   with a web host, and the kernel answers each as it is ready (Python on
@@ -47,6 +50,10 @@ const PIECE_BYTES = 1024 * 1024;
 // How long after the app's page has loaded the output waits for its `ready`
 // before it says what may be wrong (it keeps waiting).
 const SILENT_PAGE_NOTICE_MS = 15000;
+
+// How long the output waits for the kernel before it says what a silent one
+// may mean (it keeps waiting: a kernel answers once the running cell ends).
+const SILENT_KERNEL_NOTICE_MS = 15000;
 
 function randomId() {
   const bytes = new Uint8Array(16);
@@ -91,7 +98,12 @@ function render({ model, el }) {
   status.setAttribute('role', 'status');
   status.textContent = `Loading Cellucid from ${appOrigin}…`;
   box.append(frame, status);
-  el.append(box);
+  const printed = document.createElement('pre');
+  printed.className = 'cellucid-widget-printed';
+  printed.setAttribute('role', 'log');
+  printed.setAttribute('aria-label', 'Printed by the hooks of this viewer');
+  printed.hidden = true;
+  el.append(box, printed);
 
   let port = null;
   let credentials = null;
@@ -194,7 +206,16 @@ function render({ model, el }) {
       unanswered = [];
     }
     pageReady = true;
-    if (credentials === null) say('Waiting for the notebook kernel…');
+    if (credentials === null) {
+      say('Waiting for the notebook kernel…');
+      silentNotice = setTimeout(() => {
+        if (credentials !== null || ended) return;
+        say(
+          'The notebook\'s kernel has not answered. While a cell runs, the viewer opens when it ends. ' +
+          'A page exported from a notebook has no kernel: open the notebook itself and run this cell.'
+        );
+      }, SILENT_KERNEL_NOTICE_MS);
+    }
     connect();
   };
 
@@ -203,6 +224,7 @@ function render({ model, el }) {
     switch (message.t) {
       case 'credentials':
         credentials = { viewerId: message.viewerId, viewerToken: message.viewerToken };
+        if (pageReady) clearTimeout(silentNotice);
         connect();
         return;
       case 'answers':
@@ -218,6 +240,11 @@ function render({ model, el }) {
           unanswered = unanswered.filter(ids => ids.size > 0);
           flushRequests();
         }
+        return;
+      case 'printed':
+        printed.hidden = false;
+        printed.append(message.text);
+        printed.scrollTop = printed.scrollHeight;
         return;
       case 'text':
         port?.postMessage({ t: 'text', s: message.s, text: message.text });

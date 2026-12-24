@@ -26,9 +26,22 @@
   .Call(C_cellucid_sha256, bytes)
 }
 
+# src/cell_digest.c: the 32-bit hash of each text's UTF-8 bytes, as doubles;
+# and the digest of some cells, 16 hex digits: `words` a matrix of doubles, a
+# row a cell, of 1 to 3 columns (`values`: rounded to float32; else 32-bit
+# words as they are), `positions` each cell's original one (0-based; NULL: row
+# i is position i - 1).
+.native_name_hashes <- function(names) {
+  .Call(C_cellucid_name_hashes, enc2utf8(names))
+}
+.native_cell_digest <- function(words, positions, values) {
+  .Call(C_cellucid_cell_digest, words, if (is.null(positions)) NULL else as.double(positions), values)
+}
+
 # src/extent.c: one pass over a numeric vector: c(smallest finite value,
 # largest finite value, count of values that are not finite, 1 when one is
-# zero, 1 when every finite value is whole -- checked only when `whole`).
+# zero, 1 when every finite value is whole -- checked only when `whole`,
+# count of the missing values, NA and NaN, among those not finite).
 .native_extent <- function(values, whole = FALSE) {
   .Call(C_cellucid_extent, values, whole)
 }
@@ -54,7 +67,10 @@
 # src/session_codecs.c: one gzip (`gzip = TRUE`) or zlib stream inflated to
 # exactly `expected` bytes (negative: any size), refusing a truncated,
 # longer, shorter or concatenated stream. Base R's memDecompress() never
-# returns on two concatenated gzip members, so every inflate goes here.
+# returns on two concatenated gzip members, so every inflate goes here. A
+# stream it refuses raises a condition of class cellucid_codec_error whose
+# `code` is the web app's (codecs/gzip.js: gzip-member, gzip-output-over,
+# gzip-output-short); so does a cell set below (codecs/cell-set.js).
 .native_inflate <- function(bytes, gzip, expected = -1) {
   .Call(C_cellucid_inflate, bytes, gzip, as.double(expected))
 }
@@ -260,9 +276,22 @@
   .Call(C_cellucid_file_range, as.character(path), as.double(offset), as.double(length))
 }
 
+# src/file_access.c: the file `written`, about to take the place of `old`, gets
+# its permissions and its group; whether they could be set.
+.native_keep_access <- function(old, written) {
+  .Call(C_cellucid_keep_access, enc2native(old), enc2native(written))
+}
+
 # src/process.c: whether process `pid` runs on this machine (never signaled).
 .native_process_alive <- function(pid) {
   .Call(C_cellucid_process_alive, as.double(pid))
+}
+
+# src/listener.c: TCP_NODELAY on this process's listening socket on `port`, so
+# the connections it accepts send each write at once. Whether it was set
+# already; NA where no such socket was found (always on Windows).
+.native_listener_nodelay <- function(port) {
+  .Call(C_cellucid_listener_nodelay, as.integer(port))
 }
 
 # src/stdio.c: the bytes standard input holds now, waiting at most `timeout`
@@ -284,16 +313,172 @@
 }
 
 # The physical memory of this machine in bytes, NA where the system does not
-# say (src/process.c).
+# say (src/process.c); .usable_memory_bytes() is what sizes are taken from.
 .native_physical_memory <- function() {
   .Call(C_cellucid_physical_memory)
 }
 
-# The machine's memory every size taken from it starts from (a served store's
-# cache, a placing pass of a backed matrix): its physical memory, or 8 GiB
-# where the system does not say (the device the web app takes a browser that
-# reports nothing to be), as cellucid-python's machine_memory_bytes().
-.machine_memory_bytes <- function() {
+# Where Linux mounts the cgroup trees, and where a process's own cgroups are
+# named.
+.cgroup_root <- "/sys/fs/cgroup"
+.proc_cgroup <- "/proc/self/cgroup"
+
+# A process in a Slurm job or a container may use less than the machine has:
+# some of its cores (an affinity mask), a share of their time (a cgroup CPU
+# quota) and a part of its memory (a cgroup memory limit, which the kernel
+# enforces by killing the process). Every size taken from the machine starts
+# from what the process may use: .usable_memory_bytes() and .usable_cores(),
+# read as cellucid-python's usable_memory_bytes() and usable_cpu_count()
+# (_scratch.py) read them. Each reader below is a parser of text or a walk of
+# a given folder, so the tests hand them a cgroup tree of their own.
+
+# The bytes a cgroup memory limit file allows (memory.max of cgroup v2,
+# memory.limit_in_bytes of v1), or NA for no limit ("max"; in v1 the largest
+# multiple of the page size below 2^63, so anything from 2^62 up) or text this
+# does not read.
+.cgroup_memory_limit <- function(text) {
+  value <- trimws(paste(text, collapse = ""))
+  if (!grepl("^[0-9]+$", value)) return(NA_real_)
+  limit <- as.numeric(value)
+  if (limit > 0 && limit < 2^62) limit else NA_real_
+}
+
+# The CPUs a cgroup CPU quota allows: `quota` of CPU time every `period` (the
+# two fields of v2's cpu.max; v1's cpu.cfs_quota_us and cpu.cfs_period_us),
+# rounded up and at least 1; NA for no quota ("max" in v2, -1 in v1) or text
+# this does not read.
+.cgroup_cpu_limit <- function(quota, period) {
+  quota <- trimws(paste(quota, collapse = ""))
+  period <- trimws(paste(period, collapse = ""))
+  if (!grepl("^[0-9]+$", quota) || !grepl("^[0-9]+$", period) || as.numeric(period) == 0) return(NA_integer_)
+  as.integer(max(1, ceiling(as.numeric(quota) / as.numeric(period))))
+}
+
+# The folders of the cgroups `controller` ("memory", "cpu") limits this
+# process by, its own and every one above it up to `root`: from the lines of
+# /proc/self/cgroup (`cgroups`), the unified tree of cgroup v2 ("0::/path") and
+# the controller's own tree in v1 ("4:cpu,cpuacct:/path", under
+# root/cpu,cpuacct or root/cpu). A container sees its own cgroup at `root`
+# itself (a path of its own outside it is skipped, its ancestors read).
+.cgroup_folders <- function(cgroups, root, controller) {
+  folders <- character(0)
+  for (line in cgroups) {
+    fields <- regmatches(line, regexec("^[^:]*:([^:]*):(.*)$", line))[[1L]]
+    if (length(fields) != 3L) next
+    controllers <- fields[[2L]]
+    if (identical(controllers, "")) {
+      bases <- root
+    } else if (controller %in% strsplit(controllers, ",", fixed = TRUE)[[1L]]) {
+      bases <- file.path(root, c(controllers, controller))
+    } else {
+      next
+    }
+    parts <- strsplit(fields[[3L]], "/", fixed = TRUE)[[1L]]
+    parts <- parts[nzchar(parts)]
+    # A cgroup outside this namespace's tree: only its root is read.
+    if (".." %in% parts) parts <- character(0)
+    for (base in bases) {
+      for (depth in rev(seq.int(0L, length(parts)))) {
+        folders <- c(folders, do.call(file.path, as.list(c(base, parts[seq_len(depth)]))))
+      }
+    }
+  }
+  folders
+}
+
+# The text of a file, NULL where it cannot be read.
+.read_text <- function(path) {
+  if (!file.exists(path)) return(NULL)
+  # A file that cannot be opened is a warning before it is the error.
+  suppressWarnings(tryCatch(readLines(path, warn = FALSE), error = function(e) NULL))
+}
+
+# The smallest memory limit on this process's cgroups and their ancestors
+# (.cgroup_folders()), NA where none is set.
+.cgroup_memory_bytes <- function(cgroups, root) {
+  limits <- NA_real_
+  for (folder in .cgroup_folders(cgroups, root, "memory")) {
+    for (name in c("memory.max", "memory.limit_in_bytes")) {
+      text <- .read_text(file.path(folder, name))
+      if (!is.null(text)) limits <- c(limits, .cgroup_memory_limit(text))
+    }
+  }
+  if (all(is.na(limits))) NA_real_ else min(limits, na.rm = TRUE)
+}
+
+# The fewest CPUs a quota on this process's cgroups and their ancestors
+# allows (.cgroup_folders()), NA where none is set.
+.cgroup_cpus <- function(cgroups, root) {
+  limits <- NA_integer_
+  for (folder in .cgroup_folders(cgroups, root, "cpu")) {
+    both <- .read_text(file.path(folder, "cpu.max"))
+    if (!is.null(both)) {
+      fields <- strsplit(trimws(paste(both, collapse = "")), "[[:space:]]+")[[1L]]
+      limits <- c(limits, if (length(fields) == 2L) .cgroup_cpu_limit(fields[[1L]], fields[[2L]]) else NA_integer_)
+    }
+    quota <- .read_text(file.path(folder, "cpu.cfs_quota_us"))
+    period <- .read_text(file.path(folder, "cpu.cfs_period_us"))
+    if (!is.null(quota) && !is.null(period)) limits <- c(limits, .cgroup_cpu_limit(quota, period))
+  }
+  if (all(is.na(limits))) NA_integer_ else as.integer(min(limits, na.rm = TRUE))
+}
+
+# The lines of /proc/self/cgroup on Linux; none elsewhere or where it cannot
+# be read.
+.process_cgroups <- function() {
+  if (!identical(Sys.info()[["sysname"]], "Linux")) return(character(0))
+  lines <- .read_text(.proc_cgroup)
+  if (is.null(lines)) character(0) else lines
+}
+
+# The memory this process may use, in bytes, every size taken from memory
+# starts from (a served store's cache, a placing pass of a backed matrix): the
+# machine's physical memory, or less where a cgroup on the process or above it
+# limits it (a Slurm job's --mem, a container's --memory; Linux, cgroup v1 and
+# v2); 8 GiB where neither is known (the device the web app takes a browser
+# that reports nothing to be).
+.usable_memory_bytes <- function(cgroups = .process_cgroups(), root = .cgroup_root) {
   machine <- .native_physical_memory()
-  if (is.na(machine) || machine <= 0) 8 * 2^30 else machine
+  if (is.na(machine) || machine <= 0) machine <- NA_real_
+  sizes <- c(machine, .cgroup_memory_bytes(cgroups, root))
+  if (all(is.na(sizes))) 8 * 2^30 else min(sizes, na.rm = TRUE)
+}
+
+# The threads the package's native work runs on (compressing a store's
+# chunks, laying out and placing an expression matrix): one for each core
+# this process may use. A process confined to some of the machine's cores (a
+# Slurm job's cpuset, a container's, taskset) or to a share of their time (a
+# cgroup CPU quota, a container's --cpus) that started a thread for every core
+# would run many threads a core, each holding its own buffers; so on Linux
+# the cores are the process's affinity (`Cpus_allowed_list` in `status`,
+# /proc/self/status), elsewhere every core (detectCores(): macOS and Windows
+# confine no process to some cores by default); at most the CPUs a cgroup
+# quota allows (.cgroup_cpus()); at most getOption("mc.cores") where it is
+# set (parallel sets it from MC_CORES); and at most two under R CMD check, as
+# CRAN's policy asks of a check (_R_CHECK_LIMIT_CORES_).
+.usable_cores <- function(status = "/proc/self/status", cgroups = .process_cgroups(), root = .cgroup_root) {
+  lines <- .read_text(status)
+  threads <- .allowed_cores(if (is.null(lines)) character(0) else lines)
+  if (is.na(threads)) threads <- suppressWarnings(parallel::detectCores())
+  if (!is.numeric(threads) || length(threads) != 1L || is.na(threads) || threads < 1) threads <- 1L
+  quota <- .cgroup_cpus(cgroups, root)
+  if (!is.na(quota)) threads <- min(threads, quota)
+  chosen <- suppressWarnings(as.integer(getOption("mc.cores", NA_integer_))[1L])
+  if (!is.na(chosen) && chosen >= 1L) threads <- min(threads, chosen)
+  limit <- Sys.getenv("_R_CHECK_LIMIT_CORES_", "")
+  if (nzchar(limit) && !identical(tolower(limit), "false")) threads <- min(threads, 2L)
+  as.integer(threads)
+}
+
+# The number of cores a Linux `status` file's lines allow the process
+# (`Cpus_allowed_list:\t0-3,8,10-11`: 7), or NA where they hold no such list
+# or one this does not read.
+.allowed_cores <- function(lines) {
+  line <- grep("^Cpus_allowed_list:", lines, value = TRUE)
+  if (length(line) != 1L) return(NA_integer_)
+  ranges <- strsplit(trimws(sub("^Cpus_allowed_list:", "", line)), ",", fixed = TRUE)[[1L]]
+  if (length(ranges) == 0L || !all(grepl("^[0-9]+(-[0-9]+)?$", ranges))) return(NA_integer_)
+  ends <- lapply(strsplit(ranges, "-", fixed = TRUE), as.numeric)
+  count <- sum(vapply(ends, function(end) end[length(end)] - end[1L] + 1, numeric(1)))
+  if (!is.finite(count) || count < 1) NA_integer_ else as.integer(count)
 }

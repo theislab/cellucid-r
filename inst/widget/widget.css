@@ -1,5 +1,6 @@
-/* The output of cellucid.Widget: the Cellucid app's frame, and a line that
-   says what the output waits for until the app is connected. */
+/* The output of cellucid.Widget: the Cellucid app's frame, a line that says
+   what the output waits for until the app is connected, and under the frame
+   what the viewer's hooks printed, in the notebook's own colors. */
 .cellucid-widget {
   position: relative;
   width: 100%;
@@ -27,6 +28,18 @@
   pointer-events: none;
 }
 
-.cellucid-widget-status[hidden] {
+.cellucid-widget-printed {
+  margin: 6px 0 0;
+  max-height: 15em;
+  overflow: auto;
+  background: none;
+  color: inherit;
+  font: 13px/1.4 ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.cellucid-widget-status[hidden],
+.cellucid-widget-printed[hidden] {
   display: none;
 }

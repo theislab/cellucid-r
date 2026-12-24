@@ -5,11 +5,12 @@
 \alias{cellucid_history_branch_create}
 \title{Branch here}
 \usage{
-cellucid_history_branch_create(viewer, step, name)
+cellucid_history_branch_create(viewer, step, ..., name)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
-\item{step}{A step of the tracker in use, by its id (history_get lists the steps). Text. Required.}
+\item{step}{A step of the history in use, by its id (history_get lists the steps). Text. Required.}
+\item{...}{Nothing: the arguments after it are given by name.}
 \item{name}{A name, unique among its kind (compared without case and extra spaces); no length limit. Text (at least 1 character). Left out unless given (the viewer then chooses as its own control does).}
 }
 \value{

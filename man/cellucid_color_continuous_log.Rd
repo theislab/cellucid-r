@@ -5,19 +5,20 @@
 \alias{cellucid_color_continuous_log}
 \title{Log color scale}
 \usage{
-cellucid_color_continuous_log(viewer, field, enabled)
+cellucid_color_continuous_log(viewer, field, enabled, ...)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
-\item{field}{The continuous field or gene the view in focus is colored by, by name. A named list. Required. \describe{\item{\code{key}}{The field or gene name as the app shows it; a column of an obsm element is X_pca[0] (from 0) or <table>[<column>]. Text (at least 1 character). Required.}\item{\code{source}}{"obs" for a column of the cells, "var" for a gene. One of \code{"obs"}, \code{"var"}. Required.}}}
+\item{field}{The numeric field or gene the view in focus is colored by, by name. The name of a column of the cells or a named list. Required. \describe{\item{\code{key}}{The field or gene name as the app shows it; a column of an obsm element is X_pca[0] (from 0) or <table>[<column>]; a feature of a modality not mapped is <modality>:<feature> ("var"). Text (at least 1 character). Required.}\item{\code{source}}{"obs" for a column of the cells, "var" for a gene. One of \code{"obs"}, \code{"var"}. Required.}}}
 \item{enabled}{\code{TRUE} or \code{FALSE}. Required.}
+\item{...}{Nothing: the action takes no other argument.}
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
 \code{\link{cellucid_action_result}(request)} returns its outcome (what it did, as names, counts and ids), or \code{NULL} when it had nothing to report; \code{request$step} is the history step it made.
 }
 \description{
-Color a continuous field or gene on a log scale, or a linear one, in the view in focus (each view keeps its own).
+Color a numeric field or gene on a log scale, or a linear one, in the view in focus (each view keeps its own).
 }
 \details{
 The viewer's action \code{color.continuous.log} (Colors). It changes what the viewer shows: one step of the viewer's history, labeled as R's, undone like any other. The state it can change: \code{colors}.
