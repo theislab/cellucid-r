@@ -266,7 +266,7 @@
     return(list(obs = obs, record = .total_counts_record(named, over)))
   }
   if (is.null(sums) || anyNA(sums)) return(list(obs = obs, record = NULL))
-  taken <- names(obs)[tolower(names(obs)) == .total_counts_column]
+  taken <- names(obs)[.lower(names(obs)) == .total_counts_column]
   if (length(taken) > 0L) {
     # The data's own column: recorded only when it is exactly the stored genes' sums.
     own <- obs[[taken[[1L]]]]

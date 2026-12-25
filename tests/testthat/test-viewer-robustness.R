@@ -29,6 +29,14 @@ test_that("viewer credentials and the free port come from the system and leave .
   rm(".Random.seed", envir = globalenv())
   cellucid:::.free_port("127.0.0.1")
   expect_false(exists(".Random.seed", envir = globalenv(), inherits = FALSE))
+  # One that browsers refuse is drawn again.
+  drawn <- c(1723L, 6000L, 8123L)
+  local_mocked_bindings(randomPort = function(...) {
+    port <- drawn[[1L]]
+    drawn <<- drawn[-1L]
+    port
+  }, .package = "httpuv")
+  expect_identical(cellucid:::.free_port("127.0.0.1"), 8123L)
 })
 
 test_that("a HEAD answer carries the Content-Length of the GET", {
@@ -66,7 +74,7 @@ test_that("nothing is compressed for a browser that accepts gzip, and every answ
   }
   # An answer without a body ends with its headers: the connection's next
   # answer starts right after them.
-  connection <- socketConnection("127.0.0.1", viewer$port, blocking = FALSE, open = "r+b", timeout = 5)
+  connection <- socketConnection("127.0.0.1", viewer$port, blocking = FALSE, open = "r+b", timeout = patience)
   on.exit(close(connection), add = TRUE)
   ask <- function(method, path, headers = character()) {
     writeBin(charToRaw(paste0(
@@ -248,7 +256,7 @@ test_that("cellucid_wait_event() returns the next event its predicate takes, as 
   # Sent before the call, heard while it waits: the first click is passed over.
   click(0)
   click(1)
-  event <- cellucid_wait_event(viewer, "click", timeout = 10, predicate = function(event) identical(event$cell, 2L))
+  event <- cellucid_wait_event(viewer, "click", timeout = patience, predicate = function(event) identical(event$cell, 2L))
   expect_identical(event$cell, 2L)
   expect_length(viewer$event_waiters, 0L)
   # An event received before the call is not returned: nothing more comes.
@@ -256,7 +264,7 @@ test_that("cellucid_wait_event() returns the next event its predicate takes, as 
   expect_length(viewer$event_waiters, 0L)
   # A predicate that fails stops the wait with its reason.
   click(0)
-  failed <- expect_viewer_refusal(cellucid_wait_event(viewer, "click", timeout = 10, predicate = function(event) stop("no cells")), "viewer-predicate")
+  failed <- expect_viewer_refusal(cellucid_wait_event(viewer, "click", timeout = patience, predicate = function(event) stop("no cells")), "viewer-predicate")
   expect_identical(conditionMessage(failed), "predicate failed on a \"click\" event: no cells")
   expect_argument_refusal(cellucid_wait_event(viewer, "message"), "argument-event")
   expect_argument_refusal(cellucid_wait_event(viewer, "click", timeout = 0), "argument-timeout")
@@ -296,7 +304,7 @@ test_that("a socket that never says hello is closed, and an open channel is kept
   local_mocked_bindings(.viewer_hello_seconds = 0.3, .viewer_keepalive_seconds = 0.3, .package = "cellucid")
   viewer <- test_viewer(small_sce(alt = FALSE), dataset_id = "s", dataset_name = "S")
   silent <- ws_open(viewer)
-  closed <- ws_receive(silent, timeout = 5)
+  closed <- ws_receive(silent, timeout = patience)
   expect_identical(closed$opcode, 8L)
   expect_identical(closed$code, 1008L)
   ws_close(silent)
@@ -304,7 +312,7 @@ test_that("a socket that never says hello is closed, and an open channel is kept
   pongs <- 0L
   cellucid_on(viewer, "pong", function(event) pongs <<- pongs + 1L)
   client <- ws_welcomed(viewer)
-  ping <- ws_receive(client, timeout = 5)$json
+  ping <- ws_receive(client, timeout = patience)$json
   expect_identical(ping$type, "ping")
   expect_match(ping$requestId, "^keepalive-")
   ws_send_json(client, list(type = "pong", requestId = ping$requestId, t = 1))
@@ -318,7 +326,7 @@ test_that("a socket that never says hello is closed, and an open channel is kept
 test_that("cellucid_debug_connection reports the routes, the store and the channel", {
   skip_without_sce()
   viewer <- test_viewer(small_sce(alt = FALSE), dataset_id = "s", dataset_name = "S")
-  unconnected <- cellucid_debug_connection(viewer, timeout = 5)
+  unconnected <- cellucid_debug_connection(viewer, timeout = patience)
   expect_identical(unconnected$server_health$status, "ok")
   expect_identical(unconnected$server_info$port, viewer$port)
   expect_identical(unconnected$server_datasets$datasets[[1L]]$id, "s")
@@ -358,7 +366,7 @@ test_that("cellucid_debug_connection reports the routes, the store and the chann
     later::later(respond, 0.01)
   }
   later::later(respond, 0.01)
-  report <- cellucid_debug_connection(viewer, timeout = 10)
+  report <- cellucid_debug_connection(viewer, timeout = patience)
   expect_true(report$channel_connected)
   expect_true(report$frontend_roundtrip$ok)
   expect_identical(report$frontend_roundtrip$answer$t, 5L)

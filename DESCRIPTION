@@ -1,7 +1,7 @@
 Package: cellucid
 Type: Package
 Title: Prepare, View and Analyze Single-Cell Data with 'Cellucid'
-Version: 0.9.9
+Version: 0.9.10
 Config/cellucid/version-marker: CELLUCID_VERSION
 Authors@R: c(
     person(
@@ -21,7 +21,7 @@ Description: Writes single-cell embeddings, cell and gene metadata, gene
     open a 'Seurat', 'SingleCellExperiment' or 'SummarizedExperiment' object,
     or a file, in the 'Cellucid' viewer from a local 'httpuv' web server,
     with commands and events over a 'WebSocket'; the viewer's web
-    application is downloaded from <https://www.cellucid.com> at first use
+    application is downloaded from <https://app.cellucid.com> at first use
     and kept in the user's cache folder. In a 'Jupyter' notebook ('IRkernel')
     the viewer is the cell's output, a notebook widget that talks to R over
     the notebook itself, with no server or port.

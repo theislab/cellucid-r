@@ -1,4 +1,53 @@
-# cellucid 0.9.9 <!-- CELLUCID_VERSION -->
+# cellucid 0.9.10 <!-- CELLUCID_VERSION -->
+
+Version 0.9.10 is the CRAN submission release. No version before it is on CRAN,
+and 0.9.9 could be installed from GitHub only: if you come from 0.9.8, read its
+news below too.
+
+It is a patch release on 0.9.9 and stays in step with the Python package of the
+same version. Stores written by `cellucid_prepare()` and sessions saved with
+0.9.9 are read as before.
+
+## Breaking changes
+
+- **`cellucid_view()`, `cellucid_serve()` and the MCP server take the web app from its
+  new address, app.cellucid.com.** An earlier version of the package looks for it at
+  www.cellucid.com, which is the front page now, and opens no viewer: update it.
+
+## The R package
+
+- **`cellucid_layout_theme_set()` takes `"system"`:** the viewer is light or dark as
+  the computer is set, and changes with it. `cellucid_layout_get()` says the theme
+  chosen (`theme`) and the one shown (`theme_shown`).
+- **No answer from the browser's storage is told as that, never as nothing kept.**
+  While it gives none, `saved_states` of `cellucid_dataset_open()` and `kept_bytes`
+  of `cellucid_datasets_list()` are `NULL`, where they were 0, and
+  `cellucid_library_list()` says in `own_files_unread` that your own files may be
+  missing from its list.
+- **On a Linux computer set to Turkish, a viewer serves its pages and a pull finds
+  its fields.** R writes the small letter of "I" as "ı" there, and the package
+  compared the names of columns, files and headers by it.
+- **`port = 0` never picks a port that browsers refuse.** They refuse some ports
+  (1723 and 6000, for two) whoever listens there, and one start in some 5,300 got
+  one of these: the page stayed empty. If you name such a port,
+  `cellucid_view()` serves on it and says to open the viewer through a tunnel
+  from another port.
+- **A viewer starts with every file of the web app it needs.** The download could end
+  too early, without a word, when all the files on their way came at the same moment.
+  The page then fetched the others itself, and a later viewer with no network said
+  that files are lost. That moment is rare, and nobody has reported it.
+- **Messages, help pages and the citation write Cellucid with a capital** where the
+  app or the project is meant. The package and `library(cellucid)` keep their name.
+
+## In the web app
+
+The viewer of this release has a new logo. A slow disk no longer makes it refuse a
+file or call a computed result gone. Two figures of one view are the same figure, and
+one asked for just after a change shows that change. A press acts also on a list or a
+button that changes at that moment, and what R asks of a viewer that is out of sight is
+answered at once. See the cellucid-python changelog for the details.
+
+# cellucid 0.9.9
 
 Version 0.9.9 is a patch release on 0.9.8 and stays in step with the Python
 package of the same version. Stores written by `cellucid_prepare()` with 0.9.8

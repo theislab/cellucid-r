@@ -39,7 +39,7 @@
 # (`compressedFormatOfName`); a format read as one stream names its
 # compressed endings itself (`.rds.gz`).
 .compressed_copy_of <- function(name) {
-  if (!endsWith(tolower(name), ".gz")) return(NULL)
+  if (!endsWith(.lower(name), ".gz")) return(NULL)
   named <- .format_of_name(substr(name, 1L, nchar(name) - 3L), c("file", "zip"))
   if (is.null(named)) return(NULL)
   entry <- .format_entry(named$id)
@@ -53,7 +53,7 @@
 # file to its dataset (or cellucid_read_session()), and the viewer functions
 # say so in the registry's words, as the web app and cellucid serve do.
 .cellucid_file_of_name <- function(name) {
-  lower <- tolower(name)
+  lower <- .lower(name)
   for (entry in .input_formats()$cellucidFiles) {
     if (any(endsWith(lower, unlist(entry$names)))) return(entry)
   }
@@ -61,7 +61,7 @@
 }
 
 .format_of_name <- function(name, layouts) {
-  lower <- tolower(name)
+  lower <- .lower(name)
   best <- NULL
   for (entry in .input_formats()$formats) {
     for (layout in layouts) {
@@ -113,7 +113,7 @@
       kept <- alone[!vapply(alone, function(name) any(alone != name & endsWith(alone, name)), logical(1L))]
       kept <- kept[order(nchar(kept), kept, method = "radix")]
       ending <- if (length(kept) > 0L) paste(kept, collapse = "/") else names[[1L]]
-      article <- if (grepl("^\\.(h5|r|[aeiou])", ending, ignore.case = TRUE)) "an" else "a"
+      article <- if (grepl("^\\.(h5|r|[aeiou])", .lower(ending))) "an" else "a"
       phrases <- c(phrases, paste(article, ending, nouns[[layout]]))
     }
   }
@@ -139,7 +139,7 @@
   for (entry in registry$formats) {
     if (any(unlist(registry$folderMarkers[[entry$id]]) %in% leaves)) return(entry$id)
     for (pattern in unlist(registry$folderMarkerPatterns[[entry$id]])) {
-      if (any(grepl(pattern, leaves, ignore.case = TRUE, perl = TRUE))) return(entry$id)
+      if (any(grepl(pattern, .lower(leaves), perl = TRUE))) return(entry$id)
     }
   }
   NULL
@@ -324,7 +324,7 @@
 # (the web app's rule, views/spatialdata.js), else "zarr".
 .zarr_kind <- function(folder, zarr_format) {
   attrs <- .zarr_root_attributes(folder, zarr_format)
-  if (tolower(as.character(attrs[["encoding-type"]] %||% "")) == "mudata") return("mudata-zarr")
+  if (.lower(as.character(attrs[["encoding-type"]] %||% "")) == "mudata") return("mudata-zarr")
   holds <- function(name) any(file.exists(file.path(folder, name, c("zarr.json", ".zgroup", ".zarray"))))
   tables_alone <- holds("tables") && !any(vapply(c("obs", "var", "X"), holds, logical(1L)))
   if ("spatialdata_attrs" %in% names(attrs) || tables_alone) "spatialdata" else "zarr"

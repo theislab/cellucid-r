@@ -466,7 +466,7 @@
   chosen <- suppressWarnings(as.integer(getOption("mc.cores", NA_integer_))[1L])
   if (!is.na(chosen) && chosen >= 1L) threads <- min(threads, chosen)
   limit <- Sys.getenv("_R_CHECK_LIMIT_CORES_", "")
-  if (nzchar(limit) && !identical(tolower(limit), "false")) threads <- min(threads, 2L)
+  if (nzchar(limit) && !identical(.lower(limit), "false")) threads <- min(threads, 2L)
   as.integer(threads)
 }
 

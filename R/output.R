@@ -117,7 +117,7 @@
   zip <- identical(format, "zarr.zip")
   suffix <- .output_formats[[format]]
   name <- basename(out_path)
-  lowered <- tolower(name)
+  lowered <- .lower(name)
   present <- if (endsWith(lowered, ".zarr.zip")) {
     ".zarr.zip"
   } else if (endsWith(lowered, ".zarr")) {

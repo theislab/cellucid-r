@@ -65,7 +65,7 @@
     "the kind of output to write, \"zarr\" (a .zarr folder of small files: ",
     "for GitHub, no file over 100 MB, no LFS) or \"zarr.zip\" (the same store ",
     "in one .zarr.zip file: for single-file hosts such as Zenodo, Figshare, ",
-    "Hugging Face, S3 or a lab server, local files, cellucid serve and Jupyter)"
+    "Hugging Face, S3 or a lab server, local files, \"cellucid serve\" and Jupyter)"
   ),
   dataset_id = paste0(
     "one portable identifier of 1-180 ASCII letters, numbers, '.', '_', or ",
@@ -92,7 +92,7 @@
   "100 MB, no LFS).\n",
   "  \"zarr.zip\"  the same store in one .zarr.zip file: for single-file ",
   "hosts (Zenodo, Figshare, Hugging Face, S3, a lab server), local files, ",
-  "cellucid serve and Jupyter.\n",
+  "\"cellucid serve\" and Jupyter.\n",
   "(.h5ad is written by Python's cellucid.prepare(format = \"h5ad\"); ",
   "this package writes no HDF5.)"
 )

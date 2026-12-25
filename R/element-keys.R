@@ -27,7 +27,7 @@
   } else if (grepl("[ .]$", key)) {
     problem <- "ends with a space or a dot, which Windows removes from file names"
   } else {
-    base <- toupper(strsplit(key, ".", fixed = TRUE)[[1L]][[1L]])
+    base <- .upper(strsplit(key, ".", fixed = TRUE)[[1L]][[1L]])
     if (base %in% c("CON", "PRN", "AUX", "NUL") || grepl("^(COM|LPT)[1-9]$", base)) {
       problem <- "is a reserved device name on Windows"
     } else if (nchar(enc2utf8(key), type = "bytes") > .max_element_name_bytes) {
@@ -60,8 +60,8 @@
   names <- enc2utf8(names)
   taken <- character()
   take <- function(name) {
-    free <- !tolower(name) %in% taken
-    taken <<- c(taken, tolower(name))
+    free <- !.lower(name) %in% taken
+    taken <<- c(taken, .lower(name))
     free
   }
   is_key <- function(name) {
@@ -76,7 +76,7 @@
   }
   made <- function(name) {
     base <- ends(gsub(.element_key_forbidden, "_", name, perl = TRUE))
-    device <- toupper(sub("[.].*$", "", base))
+    device <- .upper(sub("[.].*$", "", base))
     if (base %in% c("", .zarr_metadata_names) || device %in% c("CON", "PRN", "AUX", "NUL") || grepl("^(COM|LPT)[1-9]$", device)) {
       base <- paste0("_", base)
     }
@@ -101,7 +101,7 @@
 # Unicode form, NFC; base R has no Unicode normalization, and a name written
 # in two forms is left to the file system here.)
 .require_distinct_element_keys <- function(keys, what) {
-  folded <- tolower(keys)
+  folded <- .lower(keys)
   repeated <- which(duplicated(folded))
   if (length(repeated) > 0L) {
     later <- repeated[[1L]]

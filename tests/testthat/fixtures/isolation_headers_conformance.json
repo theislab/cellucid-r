@@ -114,11 +114,11 @@
       "method": "GET",
       "path": "/assets/css/main.css",
       "requestHeaders": {
-        "Origin": "https://www.cellucid.com"
+        "Origin": "https://app.cellucid.com"
       },
       "status": 200,
       "isolated": true,
-      "allowOrigin": "https://www.cellucid.com"
+      "allowOrigin": "https://app.cellucid.com"
     },
     {
       "about": "the page the inventory lists",
@@ -248,11 +248,11 @@
       "method": "GET",
       "path": "/_cellucid/datasets",
       "requestHeaders": {
-        "Origin": "https://www.cellucid.com"
+        "Origin": "https://app.cellucid.com"
       },
       "status": 200,
       "isolated": false,
-      "allowOrigin": "https://www.cellucid.com"
+      "allowOrigin": "https://app.cellucid.com"
     },
     {
       "about": "the dataset list read from another site",
@@ -302,11 +302,11 @@
       "method": "GET",
       "path": "{store}.zmetadata",
       "requestHeaders": {
-        "Origin": "https://www.cellucid.com"
+        "Origin": "https://app.cellucid.com"
       },
       "status": 200,
       "isolated": false,
-      "allowOrigin": "https://www.cellucid.com"
+      "allowOrigin": "https://app.cellucid.com"
     },
     {
       "about": "a key's headers alone",
@@ -398,11 +398,11 @@
       "method": "OPTIONS",
       "path": "/_cellucid/datasets",
       "requestHeaders": {
-        "Origin": "https://www.cellucid.com"
+        "Origin": "https://app.cellucid.com"
       },
       "status": 204,
       "isolated": false,
-      "allowOrigin": "https://www.cellucid.com"
+      "allowOrigin": "https://app.cellucid.com"
     },
     {
       "about": "a Host that does not name the server, on a route of its own",
@@ -462,11 +462,11 @@
       "method": "GET",
       "path": "{store}.zmetadata",
       "requestHeaders": {
-        "Origin": "https://www.cellucid.com"
+        "Origin": "https://app.cellucid.com"
       },
       "status": 200,
       "isolated": false,
-      "allowOrigin": "https://www.cellucid.com"
+      "allowOrigin": "https://app.cellucid.com"
     }
   ]
 }

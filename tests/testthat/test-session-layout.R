@@ -137,10 +137,10 @@ test_that("a value that would expand past a page is refused before it is expande
     values[[hash]] <- list(sets = list(list(`$part` = names[[24L]])))
     layout_put_json(file, "values/eager/0", values)
   })
-  started <- proc.time()[["elapsed"]]
+  before <- sum(gc(reset = TRUE)[, "used"] * c(56, 8))
   error <- layout_refused(path)
-  # 2^23 copies of 1000 characters: counted, never made.
-  expect_lt(proc.time()[["elapsed"]] - started, 10)
+  # 2^23 copies of 1000 characters: counted, never made. The nodes and the vectors' words R held at most, in bytes.
+  expect_lt(sum(gc()[, "max used"] * c(56, 8)) - before, 2^28)
   expect_match(error, "a stored value expands to", fixed = TRUE)
   expect_match(error, "more than a page can hold (536870888)", fixed = TRUE)
   expect_identical(cellucid:::.session_max_value_text, 2^29 - 24)

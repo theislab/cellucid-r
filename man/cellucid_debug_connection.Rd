@@ -31,7 +31,7 @@ is in it: \code{viewer_url} is the page's address without its viewer token
 pasted when asking for help.
 }
 \description{
-The report cellucid-python's \code{AnnDataViewer.debug_connection()} gives,
+The report the Python package's \code{AnnDataViewer.debug_connection()} gives,
 for a viewer of this R session: whether the server answers its routes,
 whether the store is read with byte ranges, and whether the viewer's
 channel (a WebSocket) carries a command and its answer. It is the first

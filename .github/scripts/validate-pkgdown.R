@@ -1,29 +1,26 @@
 # The pkgdown site contract, checked before the site is built.
 #
-# The site header is fixed line for line: the canonical URL, Bootstrap 5, the
-# inline favicon, and a navigation bar with the Installation page and, on the
-# right, only search and the Web app. The article and reference indexes after
-# it follow the repository: every vignette is an article (Installation, then
-# the package overview, first) and every help page is in the reference, each
-# exactly once, so adding a vignette or a help page means listing it here and
-# nothing else.
+# The site header is fixed line for line: the canonical URL, the name the site
+# has in its bar and in the title of its pages, Bootstrap 5, the favicon, and
+# a navigation bar with the Installation page and, on the right,
+# only search and the Web app. The favicon is pkgdown/assets/favicon.svg, which
+# pkgdown copies to the site's root; its address is written in full because
+# pages lie at more than one depth. The article and reference indexes after the
+# header follow the repository: every vignette is an article (Installation,
+# then the package overview, first) and every help page is in the reference,
+# each exactly once, so adding a vignette or a help page means listing it here
+# and nothing else.
 
 contract <- c(
   "url: https://theislab.github.io/cellucid-r/",
+  "title: Cellucid for R",
   "template:",
   "  bootstrap: 5",
   "  includes:",
   "    in_header: >-",
   paste0(
     "      <link rel=\"icon\" type=\"image/svg+xml\" ",
-    "href=\"data:image/svg+xml;base64,",
-    "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9",
-    "IjAgMCA2NCA2NCI+PGNpcmNsZSBjeD0iMzIiIGN5PSIzMiIgcj0iMjciIGZpbGw9",
-    "IiNmOGY5ZmEiIHN0cm9rZT0iIzM3NDE1MSIgc3Ryb2tlLXdpZHRoPSI0Ii8+PGNp",
-    "cmNsZSBjeD0iMzIiIGN5PSIzMiIgcj0iMTAiIGZpbGw9IiMzNzQxNTEiLz48cGF0",
-    "aCBkPSJNMTYgMzVjOCAxMyAyNyAxMyAzNCAwIiBmaWxsPSJub25lIiBzdHJva2U9",
-    "IiM2YjcyODAiIHN0cm9rZS13aWR0aD0iNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5k",
-    "Ii8+PC9zdmc+\">"
+    "href=\"https://theislab.github.io/cellucid-r/favicon.svg\">"
   ),
   "navbar:",
   "  structure:",
@@ -38,7 +35,7 @@ contract <- c(
   "      href: articles/installation.html",
   "    webapp:",
   "      text: Web app",
-  "      href: https://www.cellucid.com"
+  "      href: https://app.cellucid.com"
 )
 
 problems <- character()
@@ -47,11 +44,14 @@ if (!identical(utils::head(actual, length(contract)), contract)) {
   problems <- c(
     problems,
     paste(
-      "_pkgdown.yml must declare the canonical Bootstrap 5 site,",
-      "its inline favicon, Installation page, and navigation with only search",
+      "_pkgdown.yml must declare the canonical Bootstrap 5 site, its title,",
+      "its favicon, Installation page, and navigation with only search",
       "and the Web app."
     )
   )
+}
+if (!file.exists("pkgdown/assets/favicon.svg")) {
+  problems <- c(problems, "pkgdown/assets/favicon.svg, which every page of the site names, is not there.")
 }
 indexes <- actual[-seq_along(contract)]
 

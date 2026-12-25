@@ -39,10 +39,7 @@ require_served_python <- function() {
 python_served <- function(python, spec, arrays = served_arrays) {
   input <- tempfile(fileext = ".json")
   jsonlite::write_json(spec, input, digits = NA, auto_unbox = TRUE, na = "null")
-  output <- system2(python, c(shQuote(testthat::test_path("python", "served_store.py")), shQuote(input), arrays),
-                    stdout = TRUE, stderr = TRUE)
-  expect_null(attr(output, "status"), info = paste(output, collapse = "\n"))
-  jsonlite::fromJSON(output[[length(output)]], simplifyVector = FALSE)
+  jsonlite::fromJSON(python_answer(python, "served_store.py", input, arrays), simplifyVector = FALSE)
 }
 
 # Every key both serve holds the same metadata and bytes.

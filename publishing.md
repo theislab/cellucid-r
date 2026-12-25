@@ -62,7 +62,7 @@ Check that `.github/workflows/` contains:
 
 | File | Purpose |
 |------|---------|
-| `R-CMD-check.yaml` | Runs every test on every push/PR (Windows, macOS, Linux), and one job that checks the package as CRAN does |
+| `R-CMD-check.yaml` | Runs every test on every push/PR and once a night (Windows, macOS, Linux; a push leaves out macOS at R 4.1), and one job that checks the package as CRAN does |
 | `release.yaml` | "Publish to CRAN": runs only when you publish a GitHub Release; runs every test, builds the tarball, checks it as CRAN does, attaches it and submits it to CRAN |
 | `pkgdown.yaml` | Builds and deploys the documentation website |
 
@@ -121,7 +121,7 @@ lockstep is real but manual:
 1. Go to **Releases** → **"Draft a new release"**
 2. Click **"Choose a tag"** → type `vX.Y.Z` (e.g., `v0.9.6`) → **"Create new tag"**
 3. Target: `main`
-4. Title: `cellucid X.Y.Z`
+4. Title: `Cellucid X.Y.Z`
 5. Description: copy from `NEWS.md`
 6. Leave **"Set as a pre-release"** unticked, then click **"Publish release"**
 
@@ -390,7 +390,7 @@ R package names cannot contain `-`, so the package itself must stay `cellucid`.
 
 | Workflow | Trigger | Purpose |
 |----------|---------|---------|
-| R-CMD-check | Push, PR | Tests on Windows/macOS/Linux |
+| R-CMD-check | Push, PR, nightly, manual | Tests on Windows/macOS/Linux (a push: one Mac) |
 | Publish to CRAN (`release.yaml`) | Published GitHub Release only | Runs every test, builds and checks the `.tar.gz`, attaches it to the release and submits it to CRAN |
 | pkgdown | Push to main, manual | Deploys documentation website |
 

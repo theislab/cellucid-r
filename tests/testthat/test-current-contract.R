@@ -289,6 +289,47 @@ test_that("CI fetches every sibling the cross-repository tests compare with, at 
   expect_failure(cellucid_sibling_file("cellucid-python", "tests"), "R-CMD-check.yaml does not fetch cellucid-python's tests/", fixed = TRUE)
 })
 
+# A value of a workflow as a run of `event` has it. In a workflow `&&` and `||`
+# give one of their operands, not TRUE or FALSE.
+in_workflow <- function(value, event) {
+  if (!is.character(value) || !startsWith(value, "${{ ")) return(value)
+  as_github <- list2env(list(
+    `&&` = function(a, b) if (isFALSE(a)) a else b,
+    `||` = function(a, b) if (isFALSE(a)) b else a,
+    fromJSON = function(text) jsonlite::fromJSON(text, simplifyVector = FALSE),
+    github.event_name = event, github.ref = "refs/heads/main", github.run_id = "7"
+  ))
+  eval(parse(text = sub("^\\$\\{\\{ (.*) \\}\\}$", "\\1", value)), as_github)
+}
+
+test_that("a push asks for one Mac and leaves out nothing else, and a newer one ends its run", {
+  # GitHub gives the organization five Macs at once, and a push of the web app
+  # needs them; the other events run every job.
+  skip_if_not(cellucid_is_source_checkout(), "the workflows are in the checkout only")
+  skip_if_not_installed("yaml")
+  workflow <- yaml::read_yaml(file.path(cellucid_repository_root(), ".github", "workflows", "R-CMD-check.yaml"))
+  matrix <- workflow$jobs[["R-CMD-check"]]$strategy$matrix
+  jobs <- function(event) {
+    configs <- c(matrix$config, lapply(in_workflow(matrix$include, event), `[[`, "config"))
+    vapply(configs, function(config) paste(config$os, config$r, config$suggests), "")
+  }
+  whole <- jobs("workflow_dispatch")
+  expect_identical(anyDuplicated(whole), 0L)
+  expect_true(all(c(
+    "ubuntu-latest 4.1 all", "windows-latest 4.1 none", "macos-latest 4.1 none",
+    "ubuntu-latest release all", "windows-latest release all", "macos-latest release all"
+  ) %in% whole))
+  for (event in c("pull_request", "schedule")) expect_identical(jobs(event), whole, info = event)
+  expect_identical(setdiff(whole, jobs("push")), "macos-latest 4.1 none")
+
+  for (event in c("push", "pull_request", "schedule", "workflow_dispatch")) {
+    ends <- event %in% c("push", "pull_request")
+    expect_identical(in_workflow(workflow$concurrency[["cancel-in-progress"]], event), ends, info = event)
+    group <- in_workflow(sub("^[^$]*", "", workflow$concurrency$group), event)
+    expect_identical(group, if (ends) "refs/heads/main" else "7", info = event)
+  }
+})
+
 test_that("the pkgdown site contract holds: every vignette and help page indexed once", {
   # .github/scripts/validate-pkgdown.R gates the site's build (pkgdown.yaml);
   # it runs here too, so a help page added or removed fails the suite and
@@ -302,6 +343,16 @@ test_that("the pkgdown site contract holds: every vignette and help page indexed
     stdout = TRUE, stderr = TRUE
   ))
   expect_null(attr(output, "status"), info = paste(output, collapse = "\n"))
+})
+
+test_that("the package changes the case of letters with .lower() and .upper() alone, the same in every language", {
+  callers <- character()
+  for (file in list.files(file.path(cellucid_repository_root(), "R"), pattern = "[.]R$", full.names = TRUE)) {
+    data <- utils::getParseData(parse(file, keep.source = TRUE, encoding = "UTF-8"))
+    called <- data[data$token == "SYMBOL_FUNCTION_CALL" & data$text %in% c("tolower", "toupper", "casefold"), , drop = FALSE]
+    if (nrow(called) > 0L) callers <- c(callers, basename(file))
+  }
+  expect_identical(callers, "encoding.R")
 })
 
 test_that("man/ and NAMESPACE are hand-written and match the code exactly", {
@@ -462,4 +513,17 @@ test_that("R code is ASCII outside comments, as R CMD check --as-cran requires",
     if (nrow(bad) > 0L) offenders <- c(offenders, sprintf("%s:%d", basename(file), bad$line1))
   }
   expect_identical(offenders, character())
+})
+
+test_that("a test counts work and waits with run_loop_until(): none reads a clock", {
+  # The suite shares its computer with others, so how long something took fails a slow computer, not a slow package.
+  clocks <- c("Sys.time", "proc.time", "system.time")
+  offenders <- character()
+  for (file in list.files(test_path("."), pattern = "[.]R$", full.names = TRUE)) {
+    data <- utils::getParseData(parse(file, keep.source = TRUE, encoding = "UTF-8"))
+    read <- data[data$token == "SYMBOL_FUNCTION_CALL" & data$text %in% clocks, , drop = FALSE]
+    if (nrow(read) > 0L) offenders <- c(offenders, sprintf("%s: %s", basename(file), unique(read$text)))
+  }
+  # The wait itself.
+  expect_identical(offenders, "helper-viewer.R: Sys.time")
 })

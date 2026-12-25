@@ -50,7 +50,7 @@ each. The history is read as a session
 generated \code{cellucid_history_*()} functions
 (\code{\link{cellucid_history_undo}()}, \code{\link{cellucid_history_jump}()},
 \code{\link{cellucid_history_note_add}()}, \ldots), as the State panel and
-agents change it. cellucid-python's \code{viewer.turn()} and
+agents change it. The Python package's \code{viewer.turn()} and
 \code{viewer.history} are the same calls.
 }
 \seealso{

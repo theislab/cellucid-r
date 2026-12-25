@@ -108,7 +108,7 @@
     }
   ],
   "sentences": {
-    "noViewer": "No Cellucid viewer is open on this computer. Ask the person to open their dataset in a viewer (cellucid mcp --open FILE, or cellucid serve FILE; cellucid.show_anndata(...) in Python; cellucid::cellucid_view(...) in R), then try again (a viewer opened before this server first started on this computer must be opened again); cellucid_status says which viewers are found.",
+    "noViewer": "No Cellucid viewer is open on this computer. Ask the person to open their dataset in a viewer (\"cellucid mcp --open FILE\", or \"cellucid serve FILE\"; cellucid.show_anndata(...) in Python; cellucid::cellucid_view(...) in R), then try again (a viewer opened before this server first started on this computer must be opened again); cellucid_status says which viewers are found.",
     "notFound": "No Cellucid viewer on this computer is {choice}. cellucid_status lists the viewers found.",
     "notOpen": "No page shows the Cellucid viewer of PBMC (served at http://127.0.0.1:8765) now. Ask the person to open its page again (the viewer address its program printed, or reload the page), then try again.",
     "notOpenWidget": "No page shows the Cellucid viewer of PBMC now. Ask the person to show it again (run the notebook cell that shows it), then try again.",

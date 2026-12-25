@@ -107,7 +107,7 @@ store <- cellucid_prepare(
 list.files(store, all.files = TRUE, no.. = TRUE)
 ```
 
-In the web app at <https://www.cellucid.com>, open a `.zarr.zip` file from your
+In the web app at <https://app.cellucid.com>, open a `.zarr.zip` file from your
 computer (see below), or a `.zarr` folder or `.zarr.zip` file published at a web
 address with the **Link or server** address bar. In Python:
 

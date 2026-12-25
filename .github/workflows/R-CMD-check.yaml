@@ -3,14 +3,19 @@ name: R-CMD-check
 # This is the main CI gate for package changes and releases.
 # It runs `R CMD check` across the supported R versions (R 4.1 to devel) on
 # Linux, and on macOS and Windows at the oldest supported R and the current
-# release, through r-lib/actions. Two more jobs check the package with every
+# release, through r-lib/actions. A push leaves out macOS at the oldest R:
+# GitHub gives the organization five Macs at once, and the web app, pushed with
+# the packages, needs them. A pull request, the nightly and a run by hand
+# (Actions > Run workflow) check it. Two more jobs check the package with every
 # suggested package installed (the Seurat and SingleCellExperiment paths,
 # with SeuratObject 4 and 5) and with none of them. Every one of those jobs
-# runs every test (NOT_CRAN is "true"); the last job, `as-cran`, checks the
-# package on Windows exactly as CRAN does, with the short set of tests CRAN
-# runs (tests/testthat/sets.R), and fails when they take too long
+# runs every test (NOT_CRAN is "true"), and those that failed again, alone,
+# before it is red (tests/testthat/second-tries.R); the job `unstable-tests`
+# names what passed then. The job `as-cran` checks the package on Windows
+# exactly as CRAN does, with the short set of tests CRAN runs
+# (tests/testthat/sets.R) and no second try, and fails when they take too long
 # (tools/check-cran.R).
-# If this workflow is green, you are generally in good shape for:
+# If a nightly or a run by hand is green, you are generally in good shape for:
 # - GitHub releases
 # - CRAN submission (see publishing.md)
 
@@ -19,7 +24,18 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # Once cellucid-python's nightly has given its three Macs back, and before the
+  # web app's: the two packages never hold all five.
+  schedule:
+    - cron: "17 2 * * *"
   workflow_dispatch:
+
+# A newer push of a branch ends the run of the older one, and a pull request's
+# newer commit the run of its older. The nightly and a run by hand are groups of
+# their own: no run ends them, and they end none.
+concurrency:
+  group: r-cmd-check-${{ (github.event_name == 'push' || github.event_name == 'pull_request') && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
 
 jobs:
   R-CMD-check:
@@ -59,10 +75,14 @@ jobs:
           - {os: ubuntu-latest, r: 'devel', suggests: 'all', http-user-agent: 'release'}
           - {os: ubuntu-latest, r: 'release', suggests: 'none'}
           - {os: ubuntu-latest, r: 'release', suggests: 'seuratobject-4', ignore: 'Seurat=?ignore'}
-          - {os: macos-latest, r: '4.1', suggests: 'none'}
           - {os: macos-latest, r: 'release', suggests: 'all'}
           - {os: windows-latest, r: '4.1', suggests: 'none'}
           - {os: windows-latest, r: 'release', suggests: 'all'}
+        # The second Mac, which a push does not ask for. Windows checks the
+        # oldest R with the same packages on every event.
+        include: >-
+          ${{ fromJSON(github.event_name == 'push' && '[]'
+          || '[{"config": {"os": "macos-latest", "r": "4.1", "suggests": "none"}}]') }}
 
     env:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
@@ -224,11 +244,68 @@ jobs:
         shell: bash
 
       # Runs `R CMD check --as-cran` (via rcmdcheck) and uploads the check
-      # results on failure.
+      # results on failure. The files of the tests that failed run again alone,
+      # up to twice, and a test is red only if it never passes
+      # (tests/testthat/second-tries.R). A crash, and a file that cannot be
+      # read or fails outside its tests, are red at once.
       - uses: r-lib/actions/check-r-package@v2
+        env:
+          CELLUCID_SECOND_TRIES: '1'
+          CELLUCID_CI_PART: ${{ matrix.config.os }} (R ${{ matrix.config.r }}, ${{ matrix.config.suggests }})
         with:
           args: 'c("--no-manual", "--as-cran")'
           upload-snapshots: true
+
+      # An R of two architectures runs the tests of each in a folder of its own
+      # (tests_i386, tests_x64).
+      - name: Upload the record of second tries
+        continue-on-error: true
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: second-tries-${{ strategy.job-index }}
+          path: check/cellucid.Rcheck/tests*/test-results/second-tries/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # The tests of all jobs that failed and then passed alone, and the red ones,
+  # in one table in the run's summary. The records of the jobs are in the web
+  # app's format, and its script joins them. It is never what makes a run red.
+  unstable-tests:
+    name: Unstable tests of the whole run
+    needs: R-CMD-check
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    steps:
+      - name: Check out the web app's script
+        uses: actions/checkout@v7
+        with:
+          repository: theislab/cellucid
+          ref: main
+          filter: blob:none
+          sparse-checkout: |
+            assets/js/utils/
+            scripts/
+
+      - name: Fetch the jobs' records
+        uses: actions/download-artifact@v8
+        with:
+          pattern: second-tries-*
+          path: test-results/second-tries
+
+      - name: Join the jobs' records
+        run: node scripts/report-second-tries.mjs --whole-run
+
+      # Read over the newest runs by the web app's
+      # `scripts/list-unstable-tests.py --repository cellucid-r`.
+      - name: Upload the joined record
+        uses: actions/upload-artifact@v7
+        with:
+          name: whole-run-tests
+          path: test-results/whole-run-tests.json
+          retention-days: 30
 
   # The check CRAN's incoming machines run, on the system where they are
   # slowest: the PDF manual left out, as no LaTeX is installed here. No sibling

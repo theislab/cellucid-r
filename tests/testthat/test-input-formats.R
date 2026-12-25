@@ -83,7 +83,7 @@ test_that("a path is classified as the registry and the web app classify it", {
                paste0(" is not a file Cellucid opens (", expected, ")."), fixed = TRUE)
   expect_argument_refusal(classify(file.path(folder, "missing.h5ad")), "argument-file-missing")
   address <- expect_argument_refusal(classify("https://data.example.org/pbmc.h5ad"), "argument-file-missing")
-  expect_match(conditionMessage(address), "https://www.cellucid.com/?data=https%3A%2F%2Fdata.example.org%2Fpbmc.h5ad", fixed = TRUE)
+  expect_match(conditionMessage(address), "https://app.cellucid.com/?data=https%3A%2F%2Fdata.example.org%2Fpbmc.h5ad", fixed = TRUE)
   expect_argument_refusal(classify(folder), "argument-folder-format")
   store <- suppressMessages(cellucid_prepare(
     priority_seed = NULL,

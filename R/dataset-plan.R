@@ -169,7 +169,7 @@
   if (length(names) == 0L) {
     return(NULL)
   }
-  gene <- which(tolower(names) %in% .gene_expression_modalities)
+  gene <- which(.lower(names) %in% .gene_expression_modalities)
   names[[if (length(gene) > 0L) gene[[1L]] else 1L]]
 }
 
@@ -548,7 +548,7 @@
   }
 
   if (multimodal) {
-    taken <- intersect(tolower(names), tolower(c(names(matrices), names(vectors$arrays))))
+    taken <- intersect(.lower(names), .lower(c(names(matrices), names(vectors$arrays))))
     if (length(taken) > 0L) {
       .argument_refused(
         "argument-embedding-modality-name",

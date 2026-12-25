@@ -1,5 +1,5 @@
 <p>
-  <img src="https://raw.githubusercontent.com/theislab/cellucid-python/main/cellucid-logo.svg" alt="Cellucid logo" width="360">
+  <img src="https://raw.githubusercontent.com/theislab/cellucid-python/main/cellucid-logo.svg" alt="Cellucid logo" width="240">
 </p>
 
 [![R-CMD-check](https://github.com/theislab/cellucid-r/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/theislab/cellucid-r/actions/workflows/R-CMD-check.yaml)
@@ -12,7 +12,7 @@
 
 Cellucid is a free, open-source web app for single-cell data. Open a count matrix or an annotated file, find cell types, compare conditions and samples, and make figures.
 
-`cellucid` (repo: `cellucid-r`) opens a Seurat, SingleCellExperiment or SummarizedExperiment object in the Cellucid
+The R package `cellucid` (repository: `cellucid-r`) opens a Seurat, SingleCellExperiment or SummarizedExperiment object in the Cellucid
 viewer from R — in the RStudio or Positron Viewer pane or a browser, with no Python — and writes it (or your
 embeddings, metadata, gene expression, neighbor graph and vector fields) as a **Cellucid-ready AnnData**: a standard
 AnnData Zarr store that the Cellucid web app opens directly and Python's `anndata` reads like any other. Several assays
@@ -21,9 +21,9 @@ become a **Cellucid-ready MuData**.
 Never used Cellucid? [Start here](https://docs.cellucid.com/en/latest/user_guide/web_app/h_analysis/11_screenshots.html): one analysis on a built-in sample, from a
 click to a table, in the web app; from R, [explore a Seurat object](https://docs.cellucid.com/en/latest/user_guide/r_package/f_notebooks_tutorials/04_explore_a_seurat_object_from_r.html).
 
-> **Active package version — 0.9.9** <!-- CELLUCID_VERSION -->
+> **Active package version — 0.9.10** <!-- CELLUCID_VERSION -->
 >
-> Version 0.9.9 is the active Cellucid for R source and documentation version, <!-- CELLUCID_VERSION -->
+> Version 0.9.10 is the active Cellucid for R source and documentation version, <!-- CELLUCID_VERSION -->
 > and it is the CRAN submission release. The CRAN package index is authoritative
 > for registry availability; the Installation guide below gives both exact
 > installation paths.
@@ -58,7 +58,7 @@ click to a table, in the web app; from R, [explore a Seurat object](https://docs
   `cellucid_pull(seu, "exports/")`), and send a column to it with `cellucid_push()` (an embedding with
   `cellucid_push_embedding()`, a neighbor graph with `cellucid_push_graph()`, a gene set with
   `cellucid_gene_set_save()`); `cellucid_serve()` for a cluster behind an SSH tunnel; in a
-  Jupyter notebook (IRkernel) the viewer is the cell's output, the widget cellucid-python shows, with no port
+  Jupyter notebook (IRkernel) the viewer is the cell's output, the widget `cellucid-python` shows, with no port
 - **Objects in, directly**: `cellucid_prepare(data = seu)` reads Seurat (v3–v5), SingleCellExperiment and
   SummarizedExperiment objects as the web app reads them, those anndataR makes from an AnnData among them; any
   argument given replaces that component. The neighbor graph is written with scanpy's record of it
@@ -168,7 +168,7 @@ with a Python twin and an "Open in Colab" badge, walk through the round trip:
 [Notebook tutorials](https://docs.cellucid.com/en/latest/user_guide/r_package/f_notebooks_tutorials/index.html).
 
 Open a `.zarr.zip` file from your computer in the web app at
-<https://www.cellucid.com>, or a `.zarr` folder or `.zarr.zip` file published at
+<https://app.cellucid.com>, or a `.zarr` folder or `.zarr.zip` file published at
 a web address with the **Link or server** address bar; read either in Python with
 `anndata.read_zarr()`, a `.zarr.zip` as `anndata.read_zarr(zarr.storage.ZipStore(path, mode="r"))` (its cells in priority order: `cellucid.restore_original_order()` in Python, or
 `cellucid_restore_original_order()` on what anndataR or zellkonverter read, gives them back in the order you
@@ -221,7 +221,7 @@ these agents too. See `?cellucid_mcp`.
   objects, for viewing them from R (Viewing and loading), and
   [notebook tutorials](https://docs.cellucid.com/en/latest/user_guide/r_package/f_notebooks_tutorials/index.html)
 - [Complete Cellucid documentation](https://docs.cellucid.com/en/latest/)
-- [Live web application](https://www.cellucid.com) and
+- [Live web application](https://app.cellucid.com) and
   [web viewer source](https://github.com/theislab/cellucid)
 - [Python package](https://github.com/theislab/cellucid-python)
 - [Official public demo datasets](https://github.com/theislab/cellucid-datasets)

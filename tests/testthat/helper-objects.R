@@ -183,13 +183,7 @@ expect_same_arrays <- function(folder, served) {
   }
   python <- zarr_python()
   if (!is.null(python)) {
-    output <- suppressWarnings(system2(
-      python, c(shQuote(testthat::test_path("python", "compare_stores.py")), shQuote(folder), shQuote(served),
-                cellucid:::.chunk_elements_served),
-      stdout = TRUE, stderr = TRUE
-    ))
-    testthat::expect_identical(attr(output, "status"), NULL, info = paste(output, collapse = "\n"))
-    testthat::expect_identical(output, paste("ok", length(arrays)))
+    testthat::expect_identical(python_answer(python, "compare_stores.py", folder, served, cellucid:::.chunk_elements_served), paste("ok", length(arrays)))
     same_arrays$by_zarr_python <- same_arrays$by_zarr_python + 1L
   }
   invisible(served)
@@ -255,6 +249,22 @@ require_python <- function(check, variables, needs) {
     testthat::skip(paste0("no Python with ", needs, " (set ", variables[[1L]], ")"))
   }
   python
+}
+
+# The last line `script` of testthat/python writes on its standard output,
+# given `...`; a script that fails fails the test. What Python or a package
+# says beside it, on the standard error, is no part of the answer: zarr-python
+# ends with a notice there where the machine is slow to stop its thread. It is
+# in the words of a failure, with everything else said.
+python_answer <- function(python, script, ...) {
+  beside <- tempfile("cellucid_python_said_")
+  on.exit(unlink(beside), add = TRUE)
+  answer <- suppressWarnings(system2(
+    python, shQuote(c(testthat::test_path("python", script), ...)), stdout = TRUE, stderr = beside
+  ))
+  said <- paste(c(answer, readLines(beside, warn = FALSE, encoding = "UTF-8")), collapse = "\n")
+  testthat::expect_null(attr(answer, "status"), info = paste(script, said, sep = "\n"))
+  if (length(answer) == 0L) paste(script, "answered nothing:", said) else answer[[length(answer)]]
 }
 
 # The Python of a check a test adds when one is found (NULL: left out).

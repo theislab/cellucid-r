@@ -123,7 +123,7 @@ genes by a var column the \code{symbols} shown --
 beside \code{pulled}, the record of each column written: where it came from
 (\code{pulled_from}: \code{"viewer"} or the file's name) and the result it
 holds (\code{kind}, \code{id}). A gene set name used twice is
-\code{"name (2)"}, as the web app and cellucid-python name it.
+\code{"name (2)"}, as the web app and the Python package name it.
 
 \code{cellucid_results()}: every result the viewer holds, as of the last
 event it sent -- one epoch's: a reloaded page, or the viewer shown again,
@@ -151,7 +151,7 @@ continuous field and score, every obs column a computation made in it (under
 its key, as the viewer lists it), every gene set, every name given to a column
 of the object or a category of it -- written onto the object as
 metadata columns in one call, from a live viewer or from the web app's
-exports. cellucid-python's \code{viewer.pull(adata)} and
+exports. The Python package's \code{viewer.pull(adata)} and
 \code{cellucid.pull(adata, source)} write the same columns.
 }
 \details{
@@ -177,7 +177,7 @@ A pull, a subset or a read of the results that cannot be done stops, before
 anything is written, with an error of class \code{cellucid_round_trip_error}
 whose \code{code} names the rule (\code{"pull-not-sent-yet"},
 \code{"object-cell-order"}, \code{"pull-csv-cell-unknown"}), the one
-cellucid-python's \code{RoundTripError} carries. A session file that cannot be
+the Python package's \code{RoundTripError} carries. A session file that cannot be
 read is refused as \code{\link{cellucid_read_session}()} refuses it, with one of
 class \code{cellucid_session_error}.
 

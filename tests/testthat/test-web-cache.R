@@ -51,11 +51,35 @@ local_web_site <- function(env = parent.frame()) {
   port_file <- tempfile()
   system2(python, c(shQuote(testthat::test_path("python", "web_site.py")), shQuote(folder), shQuote(port_file)), wait = FALSE)
   do.call(base::on.exit, list(bquote(.(site$stop)()), TRUE), envir = env)
-  deadline <- Sys.time() + 60
-  while (!file.exists(port_file) && Sys.time() < deadline) Sys.sleep(0.05)
-  testthat::skip_if(!file.exists(port_file), "the address of the build did not start")
+  run_loop_until(function() file.exists(port_file), what = "the address of the build")
   site$url <- paste0("http://127.0.0.1:", readLines(port_file, warn = FALSE))
   site
+}
+
+# The clock of the starts on `site` until the calling test ends, in place of the computer's: it goes while the line stands
+# still, and by nothing else, so a busy computer that holds the site or a start up is no silent line. Where the line
+# comes back when it is asked again (`back`), it goes in a start's first round alone: what the site takes to hear that
+# it is asked again is on no clock.
+computer_clock <- cellucid:::.web_clock
+local_line_clock <- function(site, back = FALSE, env = parent.frame()) {
+  round <- cellucid:::.web_round
+  seconds <- 0
+  before <- computer_clock()
+  gave_up <- FALSE
+  testthat::local_mocked_bindings(
+    .web_clock = function() {
+      now <- computer_clock()
+      if (site$stands() && !(back && gave_up)) seconds <<- seconds + now - before
+      before <<- now
+      seconds
+    },
+    .web_round = function(...) {
+      left <- round(...)
+      gave_up <<- gave_up || length(left$paths) > 0L
+      left
+    },
+    .package = "cellucid", .env = env
+  )
 }
 
 web_build <- list(
@@ -68,7 +92,8 @@ needed <- I(c("assets/app.js", "assets/main.css"))
 start <- function(dir, url, ...) cellucid:::.establish_web_build(dir, url, quiet = TRUE, ...)
 # Every file of the folder as a start of two days ago wrote it.
 a_day_older <- function(dir) {
-  Sys.setFileTime(list.files(file.path(dir, "files"), all.files = TRUE, no.. = TRUE, full.names = TRUE), Sys.time() - 2 * 24 * 3600)
+  files <- list.files(file.path(dir, "files"), all.files = TRUE, no.. = TRUE, full.names = TRUE)
+  Sys.setFileTime(files, file.mtime(files) - 2 * 24 * 3600)
 }
 content_of <- function(build, path) {
   found <- cellucid:::.web_file(build, path)
@@ -109,10 +134,22 @@ test_that("a first start fetches what the app needs with no network, and a later
 test_that("a slow address is waited for as long as it sends, however many files wait behind the first ones", {
   site <- local_web_site()
   many <- c(web_build, stats::setNames(as.list(sprintf("export default %d;\n", 1:44)), sprintf("assets/part-%02d.js", 1:44)))
-  site$publish(many, offline = I(c(needed, names(many)[-(1:4)])), seconds = 0.7)
-  dir <- file.path(tempfile("cellucid_cache_"), "web")
-  took <- system.time(build <- start(dir, site$url, timeout = 2))[["elapsed"]]
-  expect_gt(took, 2)
+  site$publish(many, offline = I(c(needed, names(many)[-(1:4)])))
+  # One file at a time, each 0.2 s after the one before by the start's clock, which nothing else moves; and each asked
+  # for when curl's look at the line is over.
+  seconds <- 0
+  handle <- cellucid:::.web_handle
+  local_mocked_bindings(
+    .web_at_once = 1L, .web_clock = function() seconds,
+    .web_handle = function(...) {
+      seconds <<- seconds + 0.2
+      Sys.sleep(0.03)
+      handle(...)
+    },
+    .package = "cellucid"
+  )
+  build <- start(file.path(tempfile("cellucid_cache_"), "web"), site$url, timeout = 0.3)
+  expect_length(site$asked(), 2L + 47L)
   expect_identical(content_of(build, "assets/part-44.js"), "export default 44;\n")
 })
 
@@ -311,15 +348,7 @@ test_that("a line that stands still and comes back is used, and the person is to
   # The two lists come, and one file of the three that follow.
   site <- local_web_site()
   site$publish(web_build, offline = needed, still = 3, back = TRUE)
-  # The start's clock goes while the line stands still, and no pause of a busy computer is on it.
-  seconds <- 0
-  before <- proc.time()[["elapsed"]]
-  testthat::local_mocked_bindings(.web_clock = function() {
-    now <- proc.time()[["elapsed"]]
-    if (site$stands()) seconds <<- seconds + now - before
-    before <<- now
-    seconds
-  }, .package = "cellucid")
+  local_line_clock(site, back = TRUE)
   told <- character()
   dir <- file.path(tempfile("cellucid_cache_"), "web")
   build <- withCallingHandlers(cellucid:::.establish_web_build(dir, site$url, timeout = 1.5), message = function(condition) {
@@ -339,14 +368,15 @@ test_that("a line that stands still and comes back is used, and the person is to
 test_that("a line that brings nothing more ends the start, and the next one goes on from what is here", {
   for (line in list(list(still = 3), list(cut = list(`assets/app.js` = 20)))) {
     site <- local_web_site()
+    local_line_clock(site)
     do.call(site$publish, c(list(web_build, offline = needed), line))
     dir <- file.path(tempfile("cellucid_cache_"), "web")
-    began <- Sys.time()
     said <- conditionMessage(expect_web_refusal(start(dir, site$url, timeout = 1), "web-app-unavailable"))
-    expect_lt(as.numeric(difftime(Sys.time(), began, units = "secs")), 12)
     # Said as it is: what is here, and that a start goes on from it. The computer is connected.
     here <- length(list.files(file.path(dir, "files"))) - 1L
     expect_true(here > 0L && here < 4L)
+    # Every round but the last brought a file, or more of one than those before it.
+    expect_lte(max(table(sub(" .*$", "", site$asked()))), here + 2L)
     part <- cellucid:::.fill_message(cellucid:::.web_app_part_kept, cache_dir = dir, files = here, all = 4L)
     expect_true(grepl(part, said, fixed = TRUE))
     expect_true(endsWith(said, cellucid:::.web_app_go_on))

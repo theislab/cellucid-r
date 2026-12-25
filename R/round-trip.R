@@ -144,7 +144,7 @@
     data.frame = attr(data, "cellucid", exact = TRUE)
   )
   if (is.null(record)) return(list())
-  if (!is.list(record)) .round_trip_refused("object-uns", "The object's cellucid record must be a list.")
+  if (!is.list(record)) .round_trip_refused("object-uns", "The object's 'cellucid' record must be a list.")
   for (key in intersect(.object_record_text_keys, names(record))) {
     text <- record[[key]]
     if (is.character(text) && length(text) == 1L && !is.na(text)) {
@@ -178,7 +178,7 @@
 .applied_record_refused <- function(data, key, why) {
   place <- paste0(switch(.object_kind(data), seurat = "object@misc$cellucid", se = "metadata(object)$cellucid",
                          data.frame = "attr(object, \"cellucid\")"), "$", key)
-  .round_trip_refused("object-record", "This version of cellucid cannot read ", place, ", which an earlier apply or copy wrote: ", why, ". ",
+  .round_trip_refused("object-record", "This version of Cellucid cannot read ", place, ", which an earlier apply or copy wrote: ", why, ". ",
                       "Delete it (", place, " <- NULL) and go on; everything else that was written stays.")
 }
 
@@ -421,7 +421,7 @@ cellucid_results <- function(viewer) {
   for (result in results) if (identical(result$kind, "subset") && !is.null(result$cells)) open <- result$cells - 1
   candidates <- list()
   skipped <- list()
-  ordered <- results[order(vapply(results, `[[`, "", "kind"), vapply(results, `[[`, 0, "revision"))]
+  ordered <- results[order(vapply(results, `[[`, "", "kind"), vapply(results, `[[`, 0, "revision"), method = "radix")]
   for (result in ordered) {
     meta <- result$meta
     cells <- if (is.null(result$cells)) NULL else result$cells - 1
@@ -733,7 +733,8 @@ cellucid_pull <- function(
   paths <- character()
   for (item in path.expand(source)) {
     if (dir.exists(item)) {
-      found <- list.files(item, pattern = "\\.(csv|gmt|cellucid-session)$", full.names = TRUE, ignore.case = TRUE)
+      found <- list.files(item, full.names = TRUE)
+      found <- found[grepl("\\.(csv|gmt|cellucid-session)$", .lower(found))]
       paths <- c(paths, sort(found, method = "radix"))
     } else if (file.exists(item)) {
       paths <- c(paths, item)
@@ -751,7 +752,7 @@ cellucid_pull <- function(
   sessions <- character()
   cells <- .object_cells(data)
   for (path in paths) {
-    lower <- tolower(basename(path))
+    lower <- .lower(basename(path))
     if (endsWith(lower, ".csv")) {
       results <- c(results, .read_obs_csv(path, cells))
     } else if (endsWith(lower, ".gmt")) {
@@ -869,7 +870,7 @@ cellucid_pull <- function(
     base <- list(id = column, revision = index - 1, n_obs = length(cells), column = column, value_type = NULL,
                  source = file)
     if (identical(kind, "highlight")) {
-      lowered <- tolower(text)
+      lowered <- .lower(text)
       unreadable <- present & !lowered %in% c("true", "false")
       if (any(unreadable)) {
         .round_trip_refused("pull-csv-highlight", file, ": the highlight column '", column, "' holds '", text[unreadable][[1L]],

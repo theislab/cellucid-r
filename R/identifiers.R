@@ -20,7 +20,7 @@
       "letter or number and not ending with '.'."
     )
   }
-  device_base <- toupper(strsplit(name, ".", fixed = TRUE)[[1]][[1]])
+  device_base <- .upper(strsplit(name, ".", fixed = TRUE)[[1]][[1]])
   if (
     device_base %in% c("CON", "PRN", "AUX", "NUL") ||
       grepl("^(COM|LPT)[1-9]$", device_base)

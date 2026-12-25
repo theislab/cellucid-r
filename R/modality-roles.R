@@ -28,7 +28,7 @@
 .table_modalities <- c(proteins = "prot", hashtags = "hto")
 
 .words_of <- function(name) {
-  words <- strsplit(tolower(name), "[^a-z0-9]+")[[1L]]
+  words <- strsplit(.lower(name), "[^a-z0-9]+")[[1L]]
   words[nzchar(words)]
 }
 

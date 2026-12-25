@@ -56,7 +56,7 @@ here answers to (\code{missing}), and what to check of one that was applied
 The session's histories are added to the viewer beside the person's own, and the viewer shows the session's active history, as opening the file
 in the viewer does. A session saved with a share of the cells open opens those cells first. The file goes to the viewer as one binary
 \code{load_session} command, answered by \code{session_loaded}.
-cellucid-python's \code{viewer.load_session()} is the same call.
+The Python package's \code{viewer.load_session()} is the same call.
 
 \code{cellucid_replay_session()} applies the steps of a session again on the
 dataset the viewer shows, which need not be the one they were recorded on:
@@ -65,7 +65,7 @@ each step by name, in a new history linked to the file, as
 category or gene the dataset does not have is reported, and the next one is
 tried. Clusters are numbered anew in every dataset, so a name given to cluster
 0 there is given to cluster 0 here: the report's \code{note} says so.
-cellucid-python's \code{viewer.replay_session()} is the same call; its
+The Python package's \code{viewer.replay_session()} is the same call; its
 \code{cellucid.replay()}, and \code{cellucid replay} on the command line, do
 it without a window and write the results into a folder.
 

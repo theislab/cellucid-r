@@ -50,7 +50,7 @@ test_that("a session pushed in is one binary frame, answered by session_loaded",
   expect_output(print(request), "waiting")
   ws_send_json(client, list(type = "session_loaded", requestId = request$id,
                             history = list(id = "t-0b7c6f0e-3c1a-4a52-9d1e-5f2b8c4a7e10", name = "Annotation"), head = "s13", report = NULL))
-  expect_identical(cellucid_load_session_result(request, timeout = 5),
+  expect_identical(cellucid_load_session_result(request, timeout = patience),
                    list(history = list(id = "t-0b7c6f0e-3c1a-4a52-9d1e-5f2b8c4a7e10", name = "Annotation"), head = "s13"))
   expect_viewer_refusal(cellucid_load_session_result(request), "viewer-request-collected")
   # One read before is sent as its file.
@@ -58,7 +58,7 @@ test_that("a session pushed in is one binary frame, answered by session_loaded",
   expect_identical(ws_receive(client)$json[c("name", "file")], command[c("name", "file")])
   ws_send_json(client, list(type = "command_error", command = "load_session", requestId = refused$id,
                             reason = "This session was saved on another dataset.", code = NULL, kind = NULL))
-  told <- expect_viewer_refusal(cellucid_load_session_result(refused, timeout = 5), "viewer-load-refused")
+  told <- expect_viewer_refusal(cellucid_load_session_result(refused, timeout = patience), "viewer-load-refused")
   expect_identical(conditionMessage(told), "The viewer did not load history_golden.cellucid-session: This session was saved on another dataset.")
   expect_null(told$kind)
   # The rule's own code, and its kind, where the viewer named them.
@@ -66,7 +66,7 @@ test_that("a session pushed in is one binary frame, answered by session_loaded",
   ws_receive(client)
   ws_send_json(client, list(type = "command_error", command = "load_session", requestId = refused$id,
                             reason = "This session was saved on another dataset.", code = "session-other-dataset", kind = "no-target"))
-  expect_identical(expect_viewer_refusal(cellucid_load_session_result(refused, timeout = 5), "session-other-dataset")$kind, "no-target")
+  expect_identical(expect_viewer_refusal(cellucid_load_session_result(refused, timeout = patience), "session-other-dataset")$kind, "no-target")
   expect_session_refusal(cellucid_load_session(viewer, file.path(tempdir(), "absent.cellucid-session")), "session-file-missing")
 
   # A file's web address is downloaded here; a refusal names its host and never the address, whose query may hold a key.
@@ -107,12 +107,12 @@ test_that("a session replayed names what to replay, and its result has the repor
   report <- list(list(source = "s1", label = "Colored by \"cell_type\"", outcome = "applied", step = "s1", reason = NULL, missing = NULL, note = NULL))
   answer <- list(history = list(id = "t-2", name = "Replay of Annotation"), head = "s1", report = report)
   ws_send_json(client, c(list(type = "session_loaded", requestId = request$id), answer))
-  expect_identical(cellucid_load_session_result(request, timeout = 5), answer)
+  expect_identical(cellucid_load_session_result(request, timeout = patience), answer)
   refused <- cellucid_replay_session(viewer, history_session_file(), history = "Nobody", mapping = list())
   expect_null(ws_receive(client)$json$replay$mapping)
   ws_send_json(client, list(type = "command_error", command = "load_session", requestId = refused$id,
                             reason = "There is no history \"Nobody\" in this file.", code = NULL, kind = NULL))
-  told <- expect_viewer_refusal(cellucid_load_session_result(refused, timeout = 5), "viewer-load-refused")
+  told <- expect_viewer_refusal(cellucid_load_session_result(refused, timeout = patience), "viewer-load-refused")
   expect_identical(conditionMessage(told), "The viewer did not replay history_golden.cellucid-session: There is no history \"Nobody\" in this file.")
   ws_close(client)
 })

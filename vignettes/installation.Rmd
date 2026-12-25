@@ -15,11 +15,11 @@ knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
 
 ## Current version and availability
 
-**The active Cellucid for R source and documentation version is 0.9.9.** It is <!-- CELLUCID_VERSION -->
+**The active Cellucid for R source and documentation version is 0.9.10.** It is <!-- CELLUCID_VERSION -->
 the CRAN submission release. The
 [CRAN package index](https://cran.r-project.org/web/packages/available_packages_by_name.html)
 is authoritative for registry availability. Use the CRAN command below when
-the index lists `cellucid` 0.9.9; otherwise use the GitHub command. <!-- CELLUCID_VERSION -->
+the index lists `cellucid` 0.9.10; otherwise use the GitHub command. <!-- CELLUCID_VERSION -->
 
 ## Requirements
 
@@ -47,15 +47,15 @@ Check your R version with:
 R.version.string
 ```
 
-## Install version 0.9.9 from CRAN
+## Install version 0.9.10 from CRAN
 
-When the CRAN package index lists `cellucid` 0.9.9, install it with: <!-- CELLUCID_VERSION -->
+When the CRAN package index lists `cellucid` 0.9.10, install it with: <!-- CELLUCID_VERSION -->
 
 ```{r, eval=FALSE}
 install.packages("cellucid")
 ```
 
-If the index does not list version 0.9.9 yet, install the active source from <!-- CELLUCID_VERSION -->
+If the index does not list version 0.9.10 yet, install the active source from <!-- CELLUCID_VERSION -->
 the official GitHub repository:
 
 ```{r, eval=FALSE}
@@ -84,7 +84,7 @@ current session.
 ## Update an existing installation
 
 Install again from the source currently available to you. Use CRAN when its
-package index lists version 0.9.9: <!-- CELLUCID_VERSION -->
+package index lists version 0.9.10: <!-- CELLUCID_VERSION -->
 
 ```{r, eval=FALSE}
 install.packages("cellucid")
@@ -106,7 +106,7 @@ Load Cellucid and confirm that R reports the active version:
 ```{r, eval=FALSE}
 library(cellucid)
 packageVersion("cellucid")
-#> [1] '0.9.9'
+#> [1] '0.9.10'
 ```
 
 You can then open the preparation function reference:
@@ -124,6 +124,6 @@ for Seurat and SingleCellExperiment recipes.
 
 Once the package is installed, write a Cellucid-ready AnnData store with
 `cellucid_prepare()` and open it in the
-[Cellucid web app](https://www.cellucid.com). The
+[Cellucid web app](https://app.cellucid.com). The
 [function reference](https://theislab.github.io/cellucid-r/reference/cellucid_prepare.html) documents every input
 and validation rule.

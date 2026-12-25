@@ -60,7 +60,7 @@ A matrix that cannot be sent stops at once with an error of class
 \code{cellucid_round_trip_error} whose \code{code} names the rule
 (\code{"push-embedding-width"}, \code{"push-graph-shape"}; one that names cells,
 where the viewer shows a file, \code{"push-viewer-names-unknown"}).
-cellucid-python's \code{viewer.push_embedding()} and
+The Python package's \code{viewer.push_embedding()} and
 \code{viewer.push_graph()} do the same.
 }
 \examples{

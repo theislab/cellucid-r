@@ -572,10 +572,10 @@ cellucid_step_diff <- function(history, a, b, other = NULL) {
     user = c("person", "Person"),
     agent = {
       name <- by$agent %||% "Agent"
-      c(if (tolower(name) %in% c("claude", "chatgpt")) tolower(name) else "agent", name)
+      c(if (.lower(name) %in% c("claude", "chatgpt")) .lower(name) else "agent", name)
     },
     host = {
-      host <- tolower(by$host %||% "")
+      host <- .lower(by$host %||% "")
       if (host %in% c("python", "r")) c(host, if (identical(host, "python")) "Python" else "R") else c("host", "Notebook")
     },
     session = c("session", "Session"),
@@ -651,8 +651,8 @@ cellucid_step_diff <- function(history, a, b, other = NULL) {
 .history_in_sentence <- function(text) {
   if (nchar(text) < 2L) return(text)
   first <- strsplit(text, "[[:space:]]")[[1L]][[1L]]
-  if (nchar(first) > 1L && identical(first, toupper(first))) return(text)
-  paste0(tolower(substring(text, 1L, 1L)), substring(text, 2L))
+  if (nchar(first) > 1L && identical(first, .upper(first))) return(text)
+  paste0(.lower(substring(text, 1L, 1L)), substring(text, 2L))
 }
 
 .history_number_ranges <- function(numbers) {
@@ -693,7 +693,7 @@ cellucid_step_diff <- function(history, a, b, other = NULL) {
   paste0(subject, if (nzchar(facts)) paste0(" (", facts, ")") else "", " ", how, ".")
 }
 
-.history_lower_domains <- function(domains) paste(tolower(.history_domain_names[domains]), collapse = ", ")
+.history_lower_domains <- function(domains) paste(.lower(.history_domain_names[domains]), collapse = ", ")
 
 .history_step_item <- function(step) {
   touches <- unlist(step$touches)
@@ -738,7 +738,7 @@ cellucid_step_diff <- function(history, a, b, other = NULL) {
     these <- by_phrase[[phrase]]
     noun <- if (length(these) == 1L) "step" else "steps"
     if (position > 1L) return(paste0(noun, " ", .history_number_ranges(these), " by ", phrase))
-    paste0(toupper(substring(noun, 1L, 1L)), substring(noun, 2L), " ", .history_number_ranges(these), " ",
+    paste0(.upper(substring(noun, 1L, 1L)), substring(noun, 2L), " ", .history_number_ranges(these), " ",
            if (length(these) == 1L) "was" else "were", " taken by ", phrase)
   }, "")
   if (length(clauses) == 1L) return(paste0(clauses, "."))

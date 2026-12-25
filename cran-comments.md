@@ -1,9 +1,9 @@
 ## Resubmission
 
-This is a resubmission of cellucid 0.9.8, which was not accepted because the
+This is a resubmission of `cellucid`. Version 0.9.8 was not accepted because the
 overall check time on Windows was 19 minutes, more than the 10 allowed, mostly
 from checking the tests (14 minutes). Thank you for the report and for the
-suggestions.
+suggestions. Version 0.9.9 was not submitted; `NEWS.md` has its changes too.
 
 ### What changed
 

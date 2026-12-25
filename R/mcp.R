@@ -3,7 +3,7 @@
 # help page is hand-written: man/cellucid_mcp.Rd.
 #
 # It speaks MCP (JSON-RPC 2.0, one message per line) on this process's
-# standard input and output and drives a viewer the cellucid R or Python
+# standard input and output and drives a viewer the Cellucid R or Python
 # package serves on this computer, with no relay and no deployed site in
 # between: cellucid_mcp(open = <file>) serves the file and opens its viewer
 # itself, and stops it when the app ends the server; cellucid_mcp() drives a
@@ -57,7 +57,7 @@
 # viewer `viewer =` names is not found (the shared fixture's sentences).
 .mcp_no_viewer <- paste0(
   "No Cellucid viewer is open on this computer. Ask the person to open their dataset in a viewer ",
-  "(cellucid mcp --open FILE, or cellucid serve FILE; cellucid.show_anndata(...) in Python; ",
+  "(\"cellucid mcp --open FILE\", or \"cellucid serve FILE\"; cellucid.show_anndata(...) in Python; ",
   "cellucid::cellucid_view(...) in R), ",
   "then try again (a viewer opened before this server first started on this computer must be opened again); ",
   "cellucid_status says which viewers are found."
@@ -86,14 +86,14 @@
   path <- system.file("mcp_tools.json", package = "cellucid")
   catalog <- system.file("action_catalog.json", package = "cellucid")
   if (!nzchar(path) || !nzchar(catalog)) {
-    .agent_tools_error("agent-tools-missing", "This cellucid installation lacks its agent tools: inst/mcp_tools.json or inst/action_catalog.json is missing.")
+    .agent_tools_error("agent-tools-missing", "This Cellucid installation lacks its agent tools: inst/mcp_tools.json or inst/action_catalog.json is missing.")
   }
   document <- jsonlite::parse_json(.utf8_text(readBin(path, "raw", file.size(path))), simplifyVector = FALSE)
   if (!is.list(document) || !identical(document[["schema"]], .mcp_tools_schema)) {
-    .agent_tools_error("agent-tools-schema", "mcp_tools.json is not of the schema this cellucid reads")
+    .agent_tools_error("agent-tools-schema", "mcp_tools.json is not of the schema this Cellucid reads")
   }
   if (!identical(document[["catalogDigest"]], .native_sha256(readBin(catalog, "raw", file.size(catalog))))) {
-    .agent_tools_error("agent-tools-catalog", "mcp_tools.json was made from another action catalog than this cellucid's: reinstall cellucid")
+    .agent_tools_error("agent-tools-catalog", "mcp_tools.json was made from another action catalog than this Cellucid's: reinstall the package")
   }
   # The tools this package answers itself, in every list; the ones that open
   # files and windows (localTools) are cellucid-python's.
@@ -381,7 +381,7 @@
 
 # The words of a text, in lower case, a plural as its singular.
 .mcp_words <- function(text) {
-  words <- regmatches(tolower(text), gregexpr("[a-z0-9]+", tolower(text)))[[1L]]
+  words <- regmatches(.lower(text), gregexpr("[a-z0-9]+", .lower(text)))[[1L]]
   ifelse(nchar(words) > 3L & endsWith(words, "s"), substr(words, 1L, nchar(words) - 1L), words)
 }
 
@@ -899,7 +899,7 @@ cellucid_mcp <- function(
     viewer = NULL,
     port = NULL,
     browser = TRUE,
-    web_source_url = "https://www.cellucid.com",
+    web_source_url = "https://app.cellucid.com",
     web_cache_dir = NULL,
     tools = NULL,
     summaries_only = FALSE

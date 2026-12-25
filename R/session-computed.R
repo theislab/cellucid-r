@@ -195,7 +195,7 @@
   entry <- .computed_structures()$structures[[structure]]
   if (is.null(entry)) {
     .round_trip_refused("apply-structure-unknown",
-                        "This session holds a computed element of the structure '", structure, "', which this version of cellucid does not know; update the package.")
+                        "This session holds a computed element of the structure '", structure, "', which this version of Cellucid does not know; update the package.")
   }
   entry
 }
@@ -204,7 +204,7 @@
   entry <- .computed_structure(structure)
   writer <- .computed_writers[paste0(entry$form, "/", entry$axis %||% "")]
   if (is.na(writer)) .round_trip_refused("apply-structure-unwritten",
-                                         "This version of cellucid does not write the structure '", structure, "' (", entry$form, " on ", entry$axis %||% "nothing", "); update the package.")
+                                         "This version of Cellucid does not write the structure '", structure, "' (", entry$form, " on ", entry$axis %||% "nothing", "); update the package.")
   unname(writer)
 }
 
@@ -451,7 +451,7 @@ cellucid_computed_applied <- function(data) .applied_records(data, "computed", "
       }
       place
     },
-    list(reason = paste0(words, " is in a slot this version of cellucid does not write."))
+    list(reason = paste0(words, " is in a slot this version of Cellucid does not write."))
   )
 }
 
@@ -467,9 +467,9 @@ cellucid_computed_applied <- function(data) .applied_records(data, "computed", "
     # A reduction the viewer reads as the key itself (umap for X_umap) is the element's, as the one it is written under is.
     read <- names[place$read_keys == place$read_as]
     if (length(read) > 0L) return(list(name = read[[1L]], exact = TRUE))
-    folded <- names[tolower(names) == tolower(place$name) | tolower(place$read_keys) == tolower(place$read_as)]
+    folded <- names[.lower(names) == .lower(place$name) | .lower(place$read_keys) == .lower(place$read_as)]
   } else {
-    folded <- names[tolower(names) == tolower(place$name)]
+    folded <- names[.lower(names) == .lower(place$name)]
   }
   if (length(folded) > 0L) list(name = folded[[1L]], exact = FALSE)
 }
@@ -532,7 +532,7 @@ cellucid_computed_applied <- function(data) .applied_records(data, "computed", "
       out
     },
     .round_trip_refused("apply-structure-unwritten",
-                        "This version of cellucid does not write a ", literals$kind, " column (", what, "); update the package.")
+                        "This version of Cellucid does not write a ", literals$kind, " column (", what, "); update the package.")
   )
   rows <- .computed_scope_rows(cells, n, length(values), what)
   placed <- if (is.null(rows)) values else {

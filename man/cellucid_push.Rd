@@ -22,7 +22,7 @@ cell (some or all cells, in any order; the others get no value). A viewer of a
 file takes no names, which R does not hold for it. A factor, characters or
 \code{TRUE}/\code{FALSE} become a categorical field (\code{NA}: no category;
 a logical column's labels are \code{"false"} and \code{"true"}, as
-cellucid-python pushes a bool column); numbers a continuous field (\code{NA}:
+the Python package pushes a bool column); numbers a continuous field (\code{NA}:
 no value).}
 \item{key}{The field's name in the viewer. Pushing the same key again replaces
 it; a field of that name a notebook did not push is never replaced: the
@@ -60,7 +60,7 @@ viewer opened a subsample, the cells it holds take their values. A gene set
 is the viewer's \code{gene-set.save} action:
 \code{\link{cellucid_gene_set_save}()}. A GMT file (MSigDB) holds
 one set per line, \code{name<TAB>description<TAB>gene...}: what the web app
-exports and imports, and what cellucid-python's \code{write_gmt()} and
+exports and imports, and what the Python package's \code{write_gmt()} and
 \code{read_gmt()} write and read, by one rule: each run of tabs and line
 breaks in a name, description or gene is written as one space; a line
 without a name reads as \code{"Set <n>"}; a name used again is

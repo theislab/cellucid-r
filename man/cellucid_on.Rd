@@ -40,7 +40,7 @@ cellucid_session_result(request, file = NULL, timeout = 60)
 \code{\link{cellucid_last_history_change}()}), \code{"session_loaded"} (a
 session \code{\link{cellucid_load_session}()} pushed in, loaded),
 \code{"message"} (every event, before its own handlers, with its kind as
-\code{event}: as cellucid-python's \code{on_message}) and
+\code{event}: as the Python package's \code{on_message}) and
 \code{"color_by"} (the
 field it colors by: \code{field}, a gene by its identifier, the var index;
 \code{source}, \code{"obs"} or \code{"var"}; \code{symbol}, the name the
@@ -60,13 +60,13 @@ none): with no handler for it, and no
 waiting for it, R warns (in a Jupyter notebook, where the viewer is heard
 between cells: once, with the next call that names the viewer, unless a cell
 has collected the refusal by then). Any other name is refused (a misspelt one
-would never be heard), the names cellucid-python's hooks take. For
+would never be heard), the names the Python package's hooks take. For
 \code{cellucid_off()}, \code{NULL} removes every handler.}
 \item{handler}{A function of one argument, the event: a list of its fields.
 Cells are 1-based positions in every event, as the actions take them:
 \code{selection} gives \code{cells} and (for an object) \code{cell_names};
 \code{hover} and \code{click} give \code{cell} (\code{NULL} for no cell under
-the pointer) and \code{cell_name}. cellucid-python's events are 0-based, as
+the pointer) and \code{cell_name}. The Python package's events are 0-based, as
 Python indexes. The \code{pong} and \code{debug_snapshot} events answer
 \code{\link{cellucid_debug_connection}()}; the channel's own keep-alive pings
 are answered without an event.}
@@ -84,7 +84,7 @@ cell_names, source)}: the selected cells' 1-based positions, their names (for an
 object), and the tool that made it; \code{NULL} before the first.
 \code{cellucid_wait_event()} returns the first event of the kind (any but
 \code{"message"}) to arrive after the call that \code{predicate} accepts,
-as its handlers get it (cellucid-python's \code{viewer.wait_for_event()});
+as its handlers get it (the Python package's \code{viewer.wait_for_event()});
 one received before the call is not returned.
 \code{cellucid_wait_ready()} returns the viewer's \code{ready} event,
 \code{list(n_cells, n_obs, dimensions)}: the cells open (fewer than
@@ -95,7 +95,7 @@ request (printed as waiting, answered or failed);
 checked (\code{\link{cellucid_read_session}()}: every history
 and every step), its \code{.cellucid-session} file kept at \code{file} (or a
 temporary file). A session is always asked for, then collected -- the one
-way, in a notebook and outside one (cellucid-python's
+way, in a notebook and outside one (the Python package's
 \code{viewer.request_session()} and \code{request.result()}). In a Jupyter
 notebook the viewer answers between cells, so collect it in a later cell
 (\code{cellucid_session_result()} says so at once before then), or apply it

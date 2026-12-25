@@ -55,7 +55,7 @@ widget_viewer <- function(comms, env = parent.frame()) {
     web_cache_dir = NULL, web_source_url = NULL, cache_bytes = 268435456, quiet = TRUE, bind = FALSE
   )
   do.call(base::on.exit, list(bquote(cellucid_stop(.(viewer))), TRUE, FALSE), envir = env)
-  cellucid:::.widget_show(viewer, "https://www.cellucid.com", height = 480L, comms = comms$api)
+  cellucid:::.widget_show(viewer, "https://app.cellucid.com", height = 480L, comms = comms$api)
   viewer
 }
 
@@ -88,7 +88,7 @@ test_that("the widget is an anywidget model of the shared front end, with no ser
   expect_identical(state$`_model_name`, "AnyModel")
   expect_identical(state$`_model_module`, "anywidget")
   expect_identical(state$`_binary`, "base64")
-  expect_identical(state$web_source_url, "https://www.cellucid.com")
+  expect_identical(state$web_source_url, "https://app.cellucid.com")
   expect_identical(state$height, 480L)
   # cellucid_view() in a notebook's cell takes the height.
   local_mocked_bindings(

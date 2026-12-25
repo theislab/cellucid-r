@@ -157,7 +157,7 @@
 
 .widget_file <- function(name) {
   path <- system.file("widget", name, package = "cellucid")
-  if (!nzchar(path)) .abort("The installed cellucid package has no widget/", name, ": reinstall it.")
+  if (!nzchar(path)) .abort("The installed Cellucid package has no widget/", name, ": reinstall it.")
   paste(readLines(path, warn = FALSE, encoding = "UTF-8"), collapse = "\n")
 }
 
@@ -172,7 +172,7 @@
       "argument-web-source-url",
       "In a Jupyter notebook the browser loads the viewer from web_source_url, which must be an ",
       "exact http(s) address without a query, fragment or credentials, such as ",
-      "\"https://www.cellucid.com\"."
+      "\"https://app.cellucid.com\"."
     )
   }
   value

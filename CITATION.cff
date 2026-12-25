@@ -1,8 +1,8 @@
 cff-version: 1.2.0
 message: "If you use Cellucid in your work, please cite the reference under preferred-citation."
 type: software
-title: "cellucid (R): prepare, view and analyze single-cell data with Cellucid"
-version: 0.9.9  # CELLUCID_VERSION
+title: "Cellucid for R: prepare, view and analyze single-cell data"
+version: 0.9.10  # CELLUCID_VERSION
 authors:
   - family-names: Inecik
     given-names: Kemal

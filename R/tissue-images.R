@@ -71,7 +71,7 @@
 # modality's name. An array the object keeps under the key itself stays. The
 # web app's rule (placeTissue(), data/anndata/transcode/r-tissue.js).
 .place_tissue <- function(embeddings, positions, modalities) {
-  key <- .tissue_keys[[if (length(modalities) > 1L && "spatial" %in% tolower(modalities)) 2L else 1L]]
+  key <- .tissue_keys[[if (length(modalities) > 1L && "spatial" %in% .lower(modalities)) 2L else 1L]]
   if (!is.null(positions) && !key %in% names(embeddings)) embeddings[[key]] <- positions
   embeddings
 }

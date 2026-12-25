@@ -1,4 +1,4 @@
-citHeader("To cite cellucid in publications use:")
+citHeader("To cite Cellucid in publications use:")
 
 package_version <- meta$Version
 
@@ -32,7 +32,7 @@ bibentry(
 
 bibentry(
   bibtype = "Manual",
-  title = "cellucid: Prepare, View and Analyze Single-Cell Data with 'Cellucid'",
+  title = "Cellucid for R: Prepare, View and Analyze Single-Cell Data",
   author = person("Kemal", "Inecik"),
   year = citation_year,
   note = paste0("R package version ", package_version),

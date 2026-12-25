@@ -117,7 +117,7 @@ says it: on which cells and fields, with which inputs and results;
 \code{host}, \code{turn}, \code{at} (a \code{POSIXct}), \code{status}
 (\code{"applied"} or \code{"unapplicable"}), \code{stale} (its result is no
 longer what its inputs give, as \code{cellucid_stale()} says), \code{bookmark}, \code{group} (the group it is
-in) and \code{n_notes} -- the columns of cellucid-python's
+in) and \code{n_notes} -- the columns of the Python package's
 \code{History.steps}.
 
 A squashed step has no action of its own (\code{type}, \code{v} and
@@ -195,14 +195,14 @@ only) as comments.
 }
 \description{
 The reading model of a Cellucid history, function for function
-cellucid-python's \code{cellucid.history}: every record is the history
+the Python package's \code{cellucid.history}: every record is the history
 model's (\code{inst/history_model.schema.json}), its fields named in snake
 case. Both packages are held to the same shared golden history and the same
 expected reading.
 }
 \seealso{
 \code{\link{cellucid_read_session}()}, \code{\link{cellucid_apply_session}()};
-cellucid-python's \code{History}, \code{Branch}, \code{Group} and \code{Step}.
+the Python package's \code{History}, \code{Branch}, \code{Group} and \code{Step}.
 }
 \examples{
 path <- system.file("extdata", "history_golden.cellucid-session", package = "cellucid")

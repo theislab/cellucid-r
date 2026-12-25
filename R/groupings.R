@@ -349,7 +349,7 @@
 # names given to keys are: .portable_names()).
 .can_hold_grouping_names <- function(names, held, as) {
   paths <- as %in% c("columns", "keys")
-  if (length(unique(if (paths) tolower(names) else names)) != length(unique(held))) return(FALSE)
+  if (length(unique(if (paths) .lower(names) else names)) != length(unique(held))) return(FALSE)
   if (!identical(as, "columns")) return(TRUE)
   if ("_index" %in% names) return(FALSE)
   tryCatch({

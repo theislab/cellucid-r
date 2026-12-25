@@ -37,7 +37,7 @@
   actions <- .action_catalog_cache$actions
   if (is.null(actions)) {
     path <- system.file("action_catalog.json", package = "cellucid")
-    if (!nzchar(path)) .abort("The installed cellucid package has no action_catalog.json: reinstall it.")
+    if (!nzchar(path)) .abort("The installed Cellucid package has no action_catalog.json: reinstall it.")
     document <- .read_json_file(path)
     actions <- stats::setNames(document$actions, vapply(document$actions, function(entry) entry$type, ""))
     .action_catalog_cache$actions <- actions
@@ -144,7 +144,7 @@
     if (isTRUE(schema[["x-values"]])) {
       if (length(dim(value)) > 1L) {
         .action_argument_refused("action-values-type", label, " must be a vector, not a matrix: ",
-                                 tolower(substr(schema$description, 1L, 1L)), substring(schema$description, 2L),
+                                 .lower(substr(schema$description, 1L, 1L)), substring(schema$description, 2L),
                                  " cellucid_push(), cellucid_push_embedding() and cellucid_push_graph() take the object itself.")
       }
       return(.column_values(value, label))

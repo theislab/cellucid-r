@@ -141,7 +141,7 @@ names_cells <- function(schema) {
 # (describe_type).
 describe_type <- function(schema) {
   text <- type_phrase(schema)
-  if (startsWith(text, "\\")) text else paste0(toupper(substring(text, 1L, 1L)), substring(text, 2L))
+  if (startsWith(text, "\\")) text else paste0(chartr(paste(letters, collapse = ""), paste(LETTERS, collapse = ""), substring(text, 1L, 1L)), substring(text, 2L))
 }
 
 type_phrase <- function(schema) {

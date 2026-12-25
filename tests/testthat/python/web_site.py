@@ -1,24 +1,23 @@
 """A stand-in of the address the web app is published at, for the tests of both packages.
 
-It serves a build as www.cellucid.com does: text compressed for a client that
+It serves a build as app.cellucid.com does: text compressed for a client that
 takes gzip, each file under a tag that names its version, connections kept.
 The build is a folder of files with one record beside them, ``site.json``::
 
     {"build_id": "build-1", "pages": ["assets/auth/google.html"], "offline": ["assets/app.js"],
      "viewer_protocol": 1000, "wrong": [], "missing": [], "gzip": true, "requests_a_connection": 0,
-     "seconds": 0, "still": 3, "back": true, "cut": {"assets/app.js": 100}, "moved": null}
+     "still": 3, "back": true, "cut": {"assets/app.js": 100}, "moved": null}
 
 ``pages`` are served without the isolation headers, ``offline`` is what the app
 needs with no network (absent: a build that says nothing of it),
 ``viewer_protocol`` is the number the page speaks (no package here speaks one as
 high as the default; null: the build's list says none), a ``wrong`` file is sent with other bytes than the
 build's list declares, a ``missing`` one is answered 404, a connection is
-closed after ``requests_a_connection`` answers (0: never), each answer takes
-``seconds``, the whole line stands ``still`` once in the middle of an answer,
-after so many requests: for good, or with ``back`` until a file is asked for a
-second time (the client gave it up, however long that took), with FOLDER/.still
-there meanwhile, a file in ``cut`` always ends after so many bytes, and with
-``moved`` every one leads there (301). The list of the
+closed after ``requests_a_connection`` answers (0: never), the whole line stands
+``still`` once in the middle of an answer, after so many requests: for good, or
+with ``back`` until a file is asked for a second time (the client gave it up,
+however long that took), with FOLDER/.still there meanwhile, a file in ``cut``
+always ends after so many bytes, and with ``moved`` every one leads there (301). The list of the
 build's files and the list of the offline ones are made from the folder at
 each request, so a test publishes a new build by writing the files.
 
@@ -38,6 +37,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from socketserver import TCPServer
 
 LIST = "cellucid-web-assets.json"
 OFFLINE = "assets/offline-files.json"
@@ -162,7 +162,6 @@ def _handler(site):
                     headers["Content-Encoding"] = "gzip"
             if record.get("moved"):
                 status, body, headers = 301, b"", {"Location": f"{record['moved']}/{path}"}
-            time.sleep(record.get("seconds", 0))
             # In turn: of two threads that append to one file at the same moment, Windows may keep one line.
             with site.one_at_a_time:
                 site.asked.append((path, status))
@@ -193,11 +192,17 @@ def _handler(site):
     return Handler
 
 
-class _Server(ThreadingHTTPServer):
-    daemon_threads = True
+class LocalServer(ThreadingHTTPServer):
+    """A server of this computer alone, for a test."""
+
+    def server_bind(self):
+        """Take the address and no more. The standard library's server also asks for the name of it, and a Mac that
+        nobody tells it waits half a minute."""
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
     def handle_error(self, request, client_address):
-        """A client that gave a connection up is no fault of the site."""
+        """A client that gave a connection up is no fault of the server."""
         if not isinstance(sys.exc_info()[1], ConnectionError):
             super().handle_error(request, client_address)
 
@@ -207,7 +212,7 @@ def web_site(folder):
     """The build in ``folder``, served on this computer until the block ends."""
     site = WebSite(folder)
     site.folder.mkdir(parents=True, exist_ok=True)
-    server = _Server(("127.0.0.1", 0), _handler(site))
+    server = LocalServer(("127.0.0.1", 0), _handler(site))
     site.url = f"http://127.0.0.1:{server.server_address[1]}"
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()

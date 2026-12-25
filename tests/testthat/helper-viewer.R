@@ -33,7 +33,7 @@ kept_web_app <- function(files, build_id = "fixture-build-1", pages = list(), zi
   ))
   sha256 <- cellucid:::.native_sha256(listed)
   writeBin(listed, file.path(cache, "files", sha256))
-  record <- list(version = 1L, source_url = "https://www.cellucid.com", inventory = sha256, etag = NULL, previous = NULL)
+  record <- list(version = 1L, source_url = "https://app.cellucid.com", inventory = sha256, etag = NULL, previous = NULL)
   writeLines(jsonlite::toJSON(record, auto_unbox = TRUE, null = "null"), file.path(cache, "build.json"))
   cache
 }
@@ -72,11 +72,25 @@ test_viewer <- function(data, ..., env = parent.frame()) {
   viewer
 }
 
-run_loop_until <- function(done, timeout = 10) {
+# How long a test waits for what has to come, in seconds. It turns a hang into a failure and says nothing about speed: the
+# suite shares its computer with others. Every wait is run_loop_until()'s, and no test compares a time
+# (test-current-contract.R).
+patience <- 180
+
+# Run R's event loop, and every pump, until `done()` holds; an error of class "timed_out" when it does not in time.
+# The loop hears of the server's work at once, and of what a socket holds only when it asks: it asks after a tenth of a
+# millisecond, then after twice as long each time. An answer is there within a few such turns, and a hosted Mac ends a
+# wait late by a multiple of its length.
+run_loop_until <- function(done, pumps = list(), timeout = patience, what = "the condition") {
   deadline <- Sys.time() + timeout
+  pause <- 0.0001
   while (!done()) {
-    if (Sys.time() > deadline) stop("timed out")
-    later::run_now(0.01)
+    if (Sys.time() > deadline) {
+      stop(structure(class = c("timed_out", "error", "condition"), list(message = paste0("timed out waiting for ", what), call = NULL)))
+    }
+    later::run_now(pause)
+    pause <- min(2 * pause, 0.01)
+    for (pump in pumps) pump()
   }
   invisible(TRUE)
 }
@@ -121,7 +135,7 @@ handshake_end <- function(bytes) {
 }
 
 ws_open <- function(viewer, path = "/_cellucid/ws", origin = viewer$url, host = NULL) {
-  connection <- socketConnection("127.0.0.1", viewer$port, blocking = FALSE, open = "r+b", timeout = 5)
+  connection <- socketConnection("127.0.0.1", viewer$port, blocking = FALSE, open = "r+b", timeout = patience)
   if (is.null(host)) host <- paste0("127.0.0.1:", viewer$port)
   request <- paste0(
     "GET ", path, " HTTP/1.1\r\nHost: ", host, "\r\nUpgrade: websocket\r\n",
@@ -177,7 +191,7 @@ ws_send_json <- function(client, value) {
 
 # The next frame from the server: list(opcode, payload), opcode 8 a close
 # whose `code` is set.
-ws_receive <- function(client, timeout = 10) {
+ws_receive <- function(client, timeout = patience) {
   frame <- NULL
   # A frame that never comes says what did: the bytes held, if any.
   received <- function(error) {

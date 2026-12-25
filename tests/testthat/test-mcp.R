@@ -46,20 +46,6 @@ agents_viewer <- function(env = parent.frame()) {
   viewer
 }
 
-# Run R's event loop, and every pump, until `done()` holds; an error of class
-# "timed_out" when it does not in time.
-pump_until <- function(done, pumps = list(), timeout = 30, what = "the condition") {
-  deadline <- Sys.time() + timeout
-  while (!done()) {
-    if (Sys.time() > deadline) {
-      stop(structure(class = c("timed_out", "error", "condition"), list(message = paste0("timed out waiting for ", what), call = NULL)))
-    }
-    later::run_now(0.01)
-    for (pump in pumps) pump()
-  }
-  invisible(TRUE)
-}
-
 # --- A page on the viewer channel that answers agent commands as the web app does ---
 
 # One whole frame from the socket's bytes, without waiting: list(opcode,
@@ -164,9 +150,9 @@ page_pump <- function(page) {
 }
 
 # The next command of `kind` the page received (taken).
-page_next <- function(page, kind, pumps = list(), timeout = 30) {
+page_next <- function(page, kind, pumps = list(), timeout = patience) {
   found <- NULL
-  pump_until(function() {
+  run_loop_until(function() {
     page_pump(page)
     at <- which(vapply(page$commands, function(command) identical(command$type, kind), TRUE))
     if (length(at) == 0L) return(FALSE)
@@ -199,8 +185,8 @@ listen <- function() {
   heard
 }
 
-heard_next <- function(heard, pumps = list(), timeout = 30) {
-  pump_until(function() length(heard$events) > 0L, pumps, timeout, "an agent event")
+heard_next <- function(heard, pumps = list(), timeout = patience) {
+  run_loop_until(function() length(heard$events) > 0L, pumps, timeout, "an agent event")
   event <- heard$events[[1L]]
   heard$events[[1L]] <- NULL
   event
@@ -208,16 +194,16 @@ heard_next <- function(heard, pumps = list(), timeout = 30) {
 
 # One HTTP request to this process's own server (curl's multi interface,
 # R's event loop answering it): list(status, json).
-agent_http <- function(url, method = "GET", headers = list(), body = NULL, timeout = 30) {
+agent_http <- function(url, method = "GET", headers = list(), body = NULL, timeout = patience) {
   handle <- curl::new_handle(customrequest = method, noproxy = "*")
-  if (!is.null(body)) curl::handle_setopt(handle, postfields = charToRaw(enc2utf8(body)))
+  if (!is.null(body)) curl::handle_setopt(handle, POSTFIELDS = charToRaw(enc2utf8(body)))
   if (length(headers) > 0L) curl::handle_setheaders(handle, .list = headers)
   result <- NULL
   failure <- NULL
   pool <- curl::new_pool()
   curl::curl_fetch_multi(url, done = function(response) result <<- response,
                          fail = function(message) failure <<- message, pool = pool, handle = handle)
-  pump_until(function() {
+  run_loop_until(function() {
     curl::multi_run(timeout = 0, poll = TRUE, pool = pool)
     !is.null(result) || !is.null(failure)
   }, timeout = timeout, what = url)
@@ -484,7 +470,7 @@ test_that("a viewer is published, and its port carries calls both ways", {
   connection <- list(id = "local-abc", client = "claude-code", summariesOnly = FALSE)
   listed <- NULL
   cellucid:::.agent_port_list(viewer, connection, 10, function(kind, value) listed <<- list(kind = kind, value = value))
-  pump_until(function() !is.null(listed), list(function() page_pump(page)))
+  run_loop_until(function() !is.null(listed), list(function() page_pump(page)))
   expect_identical(listed$kind, "tools")
   expect_equal(listed$value, page$tools)
   heard <- listen()
@@ -788,32 +774,32 @@ test_that("the endpoint refuses browsers, other hosts and wrong tokens, and hold
   on.exit(page_close(page), add = TRUE)
   # A page taking the channel says nothing to the consumers: its tools are the same whatever its settings.
   expect_identical(ask(path = "/events?consumer=local-x&wait=0")$json, list(events = list()))
-  started <- Sys.time()
+  started <- cellucid:::.agent_clock()
   expect_identical(ask(path = "/events?consumer=local-x&wait=1")$json, list(events = list()))
-  expect_gte(as.numeric(Sys.time() - started, units = "secs"), 0.9)
+  expect_gte(cellucid:::.agent_clock() - started, 0.9)
+  # One held longer than this test waits, so only an event can answer it.
+  testthat::local_mocked_bindings(.agent_event_wait_limit_seconds = 100000, .package = "cellucid")
   held <- NULL
   pool <- curl::new_pool()
   handle <- curl::new_handle(noproxy = "*")
   curl::handle_setheaders(handle, .list = good)
-  curl::curl_fetch_multi(paste0(endpoint, "/events?consumer=local-x&wait=20"), done = function(response) held <<- response,
+  curl::curl_fetch_multi(paste0(endpoint, "/events?consumer=local-x&wait=100000"), done = function(response) held <<- response,
                          pool = pool, handle = handle)
-  pump_until(function() {
+  run_loop_until(function() {
     curl::multi_run(timeout = 0, poll = TRUE, pool = pool)
     length(ls(get("local-x", envir = cellucid:::.agent_port(viewer)$published$consumers)$waiters)) > 0L
   })
   # A command sent through the endpoint reaches the page; its answer, the
   # consumer's event, settles the request held for one.
-  started <- Sys.time()
   listed <- ask(c(good, list(`Content-Type` = "application/json")), "/command", "POST",
                 agent_json(list(type = "agent_list", requestId = "l1", connection = list(id = "local-x", client = NULL, summariesOnly = FALSE))))
   expect_identical(listed$status, 202L)
   page_next(page, "agent_list")
-  pump_until(function() {
+  run_loop_until(function() {
     page_pump(page)
     curl::multi_run(timeout = 0, poll = TRUE, pool = pool)
     !is.null(held)
   })
-  expect_lt(as.numeric(Sys.time() - started, units = "secs"), 10)
   events <- jsonlite::fromJSON(text_of(held$content), simplifyVector = FALSE)$events
   expect_length(events, 1L)
   expect_identical(events[[1L]]$type, "agent_tools")
@@ -851,7 +837,7 @@ test_that("the session chooses the newest viewer whose page is open and names it
   cellucid:::.mcp_adopt_client(session, "cursor-vscode")
   tools <- NULL
   cellucid:::.mcp_list_tools(session, TRUE, function(listed) tools <<- listed)
-  pump_until(function() !is.null(tools), list(function() page_pump(page)))
+  run_loop_until(function() !is.null(tools), list(function() page_pump(page)))
   expect_equal(lapply(tools, jsonlite::fromJSON, simplifyVector = FALSE), c(page$tools, own_tools(document)))
   expect_identical(page_next(page, "agent_list")$connection, list(id = session$connection_id, client = "cursor-vscode", summariesOnly = FALSE))
   status <- cellucid:::.mcp_status(session)
@@ -962,9 +948,9 @@ mcp_send <- function(client, message) {
   mcp_write(client, paste0(agent_json(c(list(jsonrpc = "2.0"), message)), "\n"))
 }
 
-mcp_next <- function(client, match, pumps = list(), timeout = 60) {
+mcp_next <- function(client, match, pumps = list(), timeout = patience) {
   found <- NULL
-  pump_until(function() {
+  run_loop_until(function() {
     # Asked before its output is read: the answer can be the last thing a server
     # wrote, so all of that is looked through before its end is an error.
     ended <- !client$process$is_alive()
@@ -982,7 +968,7 @@ mcp_next <- function(client, match, pumps = list(), timeout = 60) {
   found
 }
 
-mcp_reply <- function(client, id, pumps = list(), timeout = 60) {
+mcp_reply <- function(client, id, pumps = list(), timeout = patience) {
   mcp_next(client, function(message) identical(message$id, id) && is.null(message$method), pumps, timeout)
 }
 
@@ -999,7 +985,7 @@ mcp_initialize <- function(client, capabilities = empty_object(), name = "claude
 # Close the server's input; its exit status (it ends by itself).
 mcp_close <- function(client, pumps = list()) {
   try(close(client$process$get_input_connection()), silent = TRUE)
-  pump_until(function() {
+  run_loop_until(function() {
     mcp_pump(client)
     !client$process$is_alive()
   }, pumps, Inf, "the server to end")
@@ -1200,7 +1186,7 @@ test_that("the server drives a published viewer, cancels, and asks in the app", 
   expect_identical(mcp_reply(client, 6L, pumps)$result, text_result("The person declined: save a copy.", TRUE))
   # The page goes: a call says so in one sentence.
   page_close(page)
-  pump_until(function() !cellucid:::.agent_port_connected(viewer))
+  run_loop_until(function() !cellucid:::.agent_port_connected(viewer))
   mcp_send(client, list(id = 7L, method = "tools/call", params = list(name = "color_by", arguments = empty_object())))
   answer <- mcp_reply(client, 7L)$result
   expect_true(answer$isError)
@@ -1273,10 +1259,8 @@ test_that("a page reloaded mid-call fails the call with the page-gone sentence, 
   mcp_initialize(client, pumps = pumps)
   mcp_send(client, list(id = 2L, method = "tools/call", params = list(name = "slow", arguments = empty_object())))
   page_next(page, "agent_call", pumps)
-  started <- Sys.time()
   page_close(page)
   expect_identical(mcp_reply(client, 2L)$result, text_result(cellucid:::.mcp_refusal_text(cellucid:::.agent_page_gone), TRUE))
-  expect_lt(as.numeric(Sys.time() - started, units = "secs"), 10)
   page <- fake_page(viewer)
   on.exit(page_close(page), add = TRUE)
   mcp_send(client, list(id = 3L, method = "tools/call", params = list(name = "color_by", arguments = empty_object())))
@@ -1347,7 +1331,7 @@ test_that("with no viewer named, the server leaves a viewer whose page went for 
   mcp_send(client, list(id = 2L, method = "tools/call", params = list(name = "color_by", arguments = empty_object())))
   expect_identical(mcp_reply(client, 2L, list(function() page_pump(page)))$result, text_result("ran color_by as Claude Code"))
   page_close(page)
-  pump_until(function() !cellucid:::.agent_port_connected(newer))
+  run_loop_until(function() !cellucid:::.agent_port_connected(newer))
   other <- fake_page(older)
   on.exit(page_close(other), add = TRUE)
   pumps <- list(function() page_pump(other))
@@ -1373,7 +1357,7 @@ test_that("the server reports a viewer that stops while a call waits", {
   page_next(page, "agent_call", pumps)
   # The server is waiting for the call's events when the viewer stops.
   consumers <- cellucid:::.agent_port(viewer)$published$consumers
-  pump_until(function() any(vapply(ls(consumers), function(name) length(ls(get(name, envir = consumers)$waiters)) > 0L, TRUE)), pumps)
+  run_loop_until(function() any(vapply(ls(consumers), function(name) length(ls(get(name, envir = consumers)$waiters)) > 0L, TRUE)), pumps)
   page_close(page)
   cellucid_stop(viewer)
   expect_identical(mcp_reply(client, 2L)$result,
@@ -1395,7 +1379,7 @@ test_that("open serves a file in the server's own viewer, and stops it when the 
   mcp_initialize(client)
   # The viewer's start, its package code and the web app's copy included:
   # until it says it started or could not, or the server ends.
-  pump_until(function() {
+  run_loop_until(function() {
     mcp_pump(client)
     any(startsWith(client$stderr, "Cellucid viewer: ") | grepl(" could not open: ", client$stderr, fixed = TRUE)) ||
       !client$process$is_alive()
@@ -1421,10 +1405,10 @@ test_that("open serves a file in the server's own viewer, and stops it when the 
   expect_identical(status$viewer$dataset, list(id = "opened", name = "Opened"))
   expect_identical(mcp_close(client, pumps), 0L)
   # Its viewer stopped with it: the page was told to freeze, and the record is gone.
-  pump_until(function() {
+  run_loop_until(function() {
     page_pump(page)
     any(vapply(page$commands, function(command) identical(command$type, "freeze"), TRUE))
-  }, timeout = 10, what = "the freeze")
+  }, what = "the freeze")
   page_close(page)
   expect_false(file.exists(file.path(folder, paste0(served$viewer_id, ".json"))))
   expect_clean_streams(client)

@@ -1335,7 +1335,7 @@ cellucid_history_applied <- function(data) .applied_records(data, "history_appli
 .apply_drawn_color <- function(text) {
   digits <- substring(text, 2L)
   digits <- ifelse(nchar(digits) == 3L, gsub("(.)", "\\1\\1", digits), substring(digits, 1L, 6L))
-  tolower(paste0("#", digits))
+  .lower(paste0("#", digits))
 }
 
 # The colors the `count` categories (factor levels) of a dataset column open
@@ -1668,7 +1668,7 @@ cellucid_history_applied <- function(data) .applied_records(data, "history_appli
 # Why the gene sets an apply writes have no columns, by what the step's data
 # mapping reads (cellucid-python's and the web app's words where they have
 # the case).
-.apply_gene_sets_kept <- "The gene sets are kept in the cellucid record's gene_sets only: "
+.apply_gene_sets_kept <- "The gene sets are kept in the 'cellucid' record's gene_sets only: "
 .apply_gene_sets_record_only <- paste0(.apply_gene_sets_kept, "the data mapping reads no expression matrix, so they have no var columns.")
 .apply_gene_sets_no_raw <- paste0(
   .apply_gene_sets_kept, "the data mapping reads the raw matrix's genes (raw.var), which an R object does not have; ",

@@ -42,7 +42,7 @@ cellucid_compute_ingest(
 \item{n_neighbors}{Reference cells a cell is mapped by (null: the n_neighbors the reference's graph records, else 15). A whole number or \code{NULL} (at least 1). Default \code{NULL}, the viewer's own.}
 \item{n_pcs}{The first components of the reference's basis used (null: every one). A whole number or \code{NULL} (at least 1). Default \code{NULL}, the viewer's own.}
 \item{random_state}{The seed of the placement's draws. The labels draw nothing: they are the same under every seed. A whole number (at least 0, at most 4294967295). Default \code{0}, the viewer's own.}
-\item{reference}{the dataset read beside the open one: a sample, one of My datasets, a link, or (cellucid mcp) a path. Text or \code{NULL} (at least 1 character). Default \code{NULL}, the viewer's own.}
+\item{reference}{the dataset read beside the open one: a sample, one of My datasets, a link, or (\code{cellucid mcp}) a path. Text or \code{NULL} (at least 1 character). Default \code{NULL}, the viewer's own.}
 \item{reference_cells}{a share (1 or less) or a count (above 1) of the reference's cells, chosen uniformly; null for every cell. A number or \code{NULL} (more than 0). Default \code{NULL}, the viewer's own.}
 \item{reference_kind}{Where the reference's name is looked up: anywhere (a sample, then My datasets, then a link), or only there. One of \code{"any"}, \code{"sample"}, \code{"my-datasets"}, \code{"link"}. Default \code{"any"}, the viewer's own.}
 \item{reference_modality}{The modality of a MuData reference that is read: the one its launch defaults open when left empty. Text or \code{NULL} (at least 1 character). Default \code{NULL}, the viewer's own.}

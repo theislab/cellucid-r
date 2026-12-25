@@ -195,8 +195,8 @@ cellucid_analyses_applied <- function(data) .applied_records(data, "analyses", "
 .apply_analyses <- function(value, data, overwrite, taken, id_of, names = .grouping_names(), clusters = NULL, names_of = identity) {
   earlier <- cellucid_analyses_applied(data)
   listed <- vapply(earlier, function(entry) entry$key, "")
-  own <- tolower(setdiff(.object_uns_keys(data), listed))
-  used <- tolower(taken)
+  own <- .lower(setdiff(.object_uns_keys(data), listed))
+  used <- .lower(taken)
   n <- length(.object_cells(data))
   rows <- list()
   uns <- list()
@@ -208,8 +208,8 @@ cellucid_analyses_applied <- function(data) .applied_records(data, "analyses", "
     repeat {
       key <- if (number == 1L) first else paste0(first, "_", number)
       number <- number + 1L
-      if (tolower(key) %in% c(own, used)) next
-      used <<- c(used, tolower(key))
+      if (.lower(key) %in% c(own, used)) next
+      used <<- c(used, .lower(key))
       return(key)
     }
   }

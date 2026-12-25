@@ -38,7 +38,7 @@ cellucid_test_layout <- function() {
     ))
   }
   stop(
-    "The cellucid test suite does not recognize this layout: it expects ",
+    "The Cellucid test suite does not recognize this layout: it expects ",
     "either a git checkout, marked by an .Rbuildignore beside DESCRIPTION, ",
     "or an R CMD check directory holding 00_pkg_src/cellucid/DESCRIPTION, ",
     "and found neither under ",

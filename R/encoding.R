@@ -12,6 +12,15 @@
 # read as two characters). The package supports R 4.1 on Windows, so text
 # crosses each of those borders here.
 
+# --- Letter case --------------------------------------------------------------
+
+# tolower() and toupper() follow the session's language on Linux: in Turkish the
+# small letter of "I" is not "i", so a header, an address, a file's ending or a
+# column's name would be another word there. The twenty-six letters of ASCII are
+# turned here; the language is left the others.
+.lower <- function(text) tolower(chartr("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz", text))
+.upper <- function(text) toupper(chartr("abcdefghijklmnopqrstuvwxyz", "ABCDEFGHIJKLMNOPQRSTUVWXYZ", text))
+
 # --- Conditions ---------------------------------------------------------------
 
 # message(), warning() and stop() given strings pass them through gettext(),

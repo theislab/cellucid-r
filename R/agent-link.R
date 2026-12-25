@@ -497,7 +497,7 @@
 # The authority agents reach the viewer's server at: a loopback address it
 # listens on, or NULL when it listens on one non-loopback interface only.
 .agent_endpoint_authority <- function(viewer) {
-  host <- tolower(viewer$host)
+  host <- .lower(viewer$host)
   address <- if (host %in% c("0.0.0.0", "", "localhost")) {
     "127.0.0.1"
   } else if (identical(host, "::")) {
@@ -907,12 +907,15 @@
 # =============================================================================
 
 # A curl handle for one request to a published viewer's endpoint: never
-# through a proxy (the endpoint is on this computer), with its token.
+# through a proxy (the endpoint is on this computer), with its token. curl's
+# options are named in capitals: curl compares a name given and those it knows
+# by their small letters in the session's language, and in Turkish only the
+# capital "I" has the same one in both.
 .agent_handle <- function(record, method, body = NULL, timeout = 10) {
-  handle <- curl::new_handle(customrequest = method, noproxy = "*", timeout = timeout, connecttimeout = min(timeout, 5))
+  handle <- curl::new_handle(CUSTOMREQUEST = method, NOPROXY = "*", TIMEOUT = timeout, CONNECTTIMEOUT = min(timeout, 5))
   headers <- list(Authorization = paste0("Bearer ", record[["token"]]))
   if (!is.null(body)) {
-    curl::handle_setopt(handle, postfields = charToRaw(enc2utf8(.js_json(body))))
+    curl::handle_setopt(handle, POSTFIELDS = charToRaw(enc2utf8(.js_json(body))))
     headers$`Content-Type` <- "application/json"
   }
   curl::handle_setheaders(handle, .list = headers)

@@ -106,7 +106,7 @@ cellucid_load_session_result(cellucid_load_session(viewer, "pbmc.cellucid-sessio
 
 In an IRkernel notebook (JupyterLab, Notebook 7, VS Code, Google Colab's R
 runtime) the same `cellucid_view(pbmc_small)` shows the viewer in the cell's
-output: a notebook widget, the one cellucid-python's `show_anndata()` shows,
+output: a notebook widget, the one `cellucid-python`'s `show_anndata()` shows,
 reached through the notebook's own connection, so no port or server is
 involved. It needs the `IRkernel` and `IRdisplay` packages, and the Python
 package `anywidget` where the notebook server runs. R hears the viewer
@@ -130,12 +130,12 @@ viewer <- cellucid_serve(sce)
 Port 8765 is the default because Google accepts only that local address for
 opening Google Drive files; when it is taken, the next free port is used and
 the message says so. (Community annotation signs in with GitHub, which works
-only on www.cellucid.com.) Behind RStudio Server or Posit Workbench, name the proxy's
+only on app.cellucid.com.) Behind RStudio Server or Posit Workbench, name the proxy's
 host with `allowed_hosts = "rstudio.example.org"`.
 
 ## What the viewer reads
 
-The web app itself is downloaded once, at first use, from www.cellucid.com
+The web app itself is downloaded once, at first use, from app.cellucid.com
 into `file.path(tools::R_user_dir("cellucid", "cache"), "web")` (about 7 MB), and a file is served
 only when its SHA-256 is the one the build's list of files declares.
 `cellucid_clear_web_cache()` removes it.

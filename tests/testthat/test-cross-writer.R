@@ -209,7 +209,6 @@ cross_writer_cases <- function() {
 test_that("R and Python write the same AnnData from the same input", {
   skip_if_not_installed("Matrix")
   python <- cellucid_python()
-  script <- testthat::test_path("python", "cross_writer.py")
   root <- tempfile("cellucid_cross_")
   dir.create(root)
 
@@ -232,8 +231,7 @@ test_that("R and Python write the same AnnData from the same input", {
       pairs <- c(pairs, store, input)
     }
   }
-  output <- suppressWarnings(system2(python, shQuote(c(script, pairs)), stdout = TRUE, stderr = TRUE))
-  expect_identical(output[length(output)], "ok", info = paste(output, collapse = "\n"))
+  expect_identical(python_answer(python, "cross_writer.py", pairs), "ok")
 
   # The cases exercise what they are named for.
   stores <- pairs[c(TRUE, FALSE)][seq_along(cases)]
@@ -290,11 +288,7 @@ test_that("R and Python write the same MuData from the same multimodal input", {
     write_mudata_case(case$object(), name, root, case$zarr_format)
     arguments <- c(arguments, file.path(root, paste0(name, c(".zarr", ".json"))))
   }
-  output <- suppressWarnings(system2(
-    python, shQuote(c(testthat::test_path("python", "cross_writer_mudata.py"), arguments)),
-    stdout = TRUE, stderr = TRUE
-  ))
-  expect_identical(output[length(output)], "ok", info = paste(output, collapse = "\n"))
+  expect_identical(python_answer(python, "cross_writer_mudata.py", arguments), "ok")
 })
 
 # A store's file as the writer means it: a metadata document byte for byte, a

@@ -397,7 +397,7 @@
 # never "damaged".
 .newer_session_message <- function(version, package) {
   paste0("This session was written by a newer Cellucid (", version, ") than this package reads (", package,
-         "); update the cellucid package to read it.")
+         "); update the Cellucid package to read it.")
 }
 
 # The writing version when the manifest names one newer than this package.

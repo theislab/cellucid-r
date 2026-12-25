@@ -48,7 +48,8 @@ history_enums <- list(
 )
 
 snake_name <- function(key) {
-  gsub("([a-z0-9])([A-Z])", "\\1_\\L\\2", key, perl = TRUE)
+  # In English letters, whatever the session's language: "\\L" has another small "I" in Turkish.
+  chartr(paste(LETTERS, collapse = ""), paste(letters, collapse = ""), gsub("([a-z0-9])([A-Z])", "\\1_\\2", key))
 }
 
 # A field's spec, as the model writes it (model.js specSchema read back).

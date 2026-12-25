@@ -11,7 +11,7 @@ cellucid_mcp(
   viewer = NULL,
   port = NULL,
   browser = TRUE,
-  web_source_url = "https://www.cellucid.com",
+  web_source_url = "https://app.cellucid.com",
   web_cache_dir = NULL,
   tools = NULL,
   summaries_only = FALSE
@@ -50,7 +50,7 @@ column's values, still holds every value.}
 A local MCP (Model Context Protocol) server on this process's standard input
 and output, for an AI app on this computer -- Claude Code, Claude
 Desktop and others -- to work in a Cellucid viewer: the app starts it, and it
-runs until the app ends it. It is the R counterpart of cellucid-python's
+runs until the app ends it. It is the R counterpart of the Python package's
 \code{cellucid mcp}, with the same tools, sentences and status, and either
 drives a viewer of either package. Nothing passes through a relay or the
 deployed site: the server talks to the viewer on this computer.
@@ -83,7 +83,7 @@ the agents folder (\env{CELLUCID_AGENTS_DIR} when set, an absolute path; else
 \file{~/Library/Caches/cellucid/agents} on macOS,
 \file{$XDG_CACHE_HOME/cellucid/agents} or \file{~/.cache/cellucid/agents}
 elsewhere), readable by this user only (0700), the same folder
-cellucid-python's \code{cellucid mcp} makes. No viewer makes it: until it
+the Python package's \code{cellucid mcp} makes. No viewer makes it: until it
 exists, a viewer writes nothing there and no agent can reach one, and a
 viewer opened before the server first ran is reached once opened again.
 Deleting the folder turns agent access off for the viewers opened after.
@@ -91,7 +91,7 @@ Deleting the folder turns agent access off for the viewers opened after.
 \strong{Which viewer.} Once agent access is on, every viewer with a server --
 \code{\link{cellucid_view}()} outside a notebook, \code{\link{cellucid_serve}()}
 -- is published to AI apps on this computer while it runs, as
-cellucid-python publishes its viewers: one record in the agents folder,
+the Python package publishes its viewers: one record in the agents folder,
 readable by this user only (0600), naming
 this computer, where the viewer is served (never its page address, which
 carries the viewer's secret: an agent is not given it), and the viewer's

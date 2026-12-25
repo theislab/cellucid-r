@@ -9,7 +9,7 @@ cellucid_layout_theme_set(viewer, theme, ...)
 }
 \arguments{
 \item{viewer}{A viewer \code{\link{cellucid_view}()} or \code{\link{cellucid_serve}()} returned.}
-\item{theme}{One of \code{"light"}, \code{"dark"}. Required.}
+\item{theme}{One of \code{"light"}, \code{"dark"}, \code{"system"}. Required.}
 \item{...}{Nothing: the action takes no other argument.}
 }
 \value{
@@ -17,7 +17,7 @@ A \code{cellucid_action_request}, at once and invisibly: the action is sent now,
 \code{\link{cellucid_action_result}(request)} returns its outcome (what it did, as names, counts and ids), or \code{NULL} when it had nothing to report; \code{request$step} is the history step it made.
 }
 \description{
-Show the app light or dark.
+Show the app light or dark, or with \code{system} as the person's computer is set, following it while the page is open. For this page: the theme the person picked for their next visit stays.
 }
 \details{
 The viewer's action \code{layout.theme.set} (Layout). It changes the viewer's layout: one step of the viewer's history, labeled as R's, undone like any other. The state it can change: \code{layout}.

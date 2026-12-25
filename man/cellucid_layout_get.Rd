@@ -13,10 +13,10 @@ cellucid_layout_get(viewer, ...)
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
-\code{\link{cellucid_action_result}(request)} returns what it read: a list of \code{panels}, \code{sidebar}, \code{theme}. Cells in it are original positions (0-based rows of the dataset's obs).
+\code{\link{cellucid_action_result}(request)} returns what it read: a list of \code{panels}, \code{sidebar}, \code{theme} (With \code{system}, the page follows the computer), \code{theme_shown}. Cells in it are original positions (0-based rows of the dataset's obs).
 }
 \description{
-The sidebar's sections (docked or floating, where, open or closed), whether the sidebar shows and how wide, and the theme.
+The sidebar's sections (docked or floating, where, open or closed), whether the sidebar shows and how wide, and the theme: the one chosen (\code{theme}) and the one the page shows now (\code{theme_shown}).
 }
 \details{
 The viewer's action \code{layout.get} (Layout). It reads, and changes nothing: it makes no step of the history.

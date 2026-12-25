@@ -16,15 +16,15 @@ progress_matrix <- function(n_genes, n_cells, per_cell) {
   )
 }
 
-# Wait (at most 30 s) until layout `index` has `units` units laid out.
+# Wait until layout `index` has `units` units laid out. Not for its end: a layout is done a moment after its last unit, once
+# its threads have ended, which .store_laid_out() waits for.
 wait_units <- function(layouts, index, units) {
-  deadline <- proc.time()[["elapsed"]] + 30
-  repeat {
-    state <- cellucid:::.native_layout_state(layouts, index)
-    if (state[[2L]] >= units || state[[1L]] >= 2) return(state)
-    if (proc.time()[["elapsed"]] > deadline) stop("The layout did not reach ", units, " units.")
-    Sys.sleep(0.005)
-  }
+  state <- NULL
+  run_loop_until(function() {
+    state <<- cellucid:::.native_layout_state(layouts, index)
+    state[[2L]] >= units || state[[1L]] >= 2
+  }, what = paste(units, "units of the layout"))
+  state
 }
 
 block_matches <- function(block, cells, values, range, info) {
@@ -68,7 +68,7 @@ test_that("a genes x cells matrix laid out halfway answers from its progress, pa
   }
   # Let go, laid out: every block a copy, nothing passed over.
   cellucid:::.native_layouts_unpark(layouts)
-  expect_identical(wait_units(layouts, 0L, 3000)[[1L]], 2)
+  cellucid:::.store_laid_out(list(layouts = layouts, layout_labels = "a"), timeout = patience)
   block <- cellucid:::.native_layout_block(layouts, 0L, 5, 800)
   block_matches(block, transposed@i, transposed@x, c(5, 800), "laid out")
   state <- cellucid:::.native_layout_state(layouts, 0L)
@@ -95,7 +95,7 @@ test_that("a matrix waiting behind another is made directly on every thread, the
   # Two threads: every cell counted, then every cell placed.
   expect_identical(cellucid:::.native_layout_state(layouts, 1L)[5:6], c(2400, 0))
   cellucid:::.native_layouts_unpark(layouts)
-  cellucid:::.store_laid_out(list(layouts = layouts, layout_labels = c("a", "b")))
+  cellucid:::.store_laid_out(list(layouts = layouts, layout_labels = c("a", "b")), timeout = patience)
   expect_identical(cellucid:::.native_layout_slice(layouts, 1L, 2L, 0, 8 * length(transposed@x), 8 * length(transposed@x)),
                    writeBin(transposed@x, raw(), size = 8L, endian = "little"))
 })

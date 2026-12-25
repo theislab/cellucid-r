@@ -12,7 +12,7 @@
 ^SECURITY\.md$
 ^SUPPORT\.md$
 ^cran-comments\.md$
-^cellucid-logo\.svg$
+^pkgdown$
 ^\.git$
 ^\.claude$
 ^tests/testthat/fixtures/cross_writer_mudata$

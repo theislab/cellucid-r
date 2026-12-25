@@ -233,7 +233,7 @@ each cell's sum over the genes stored is written as \code{obs['total_counts']}
 unless \code{obs} already has a column of that name, which is kept as given
 (and recorded only when it is exactly those sums). Where a cell has a missing
 value no sum is written, for its stored genes are not its library: name the
-column. cellucid-python's
+column. The Python package's
 \code{prepare(total_counts = )} takes the same.}
 \item{total_counts_over}{Optional: what the column \code{total_counts} names
 covers. \code{NULL} is \code{"all genes"}, every gene measured;
@@ -244,7 +244,7 @@ Recorded as the \code{over} of \code{uns['cellucid']['totalCounts']} and
 checked as \code{"all genes"} is. With several modalities, one value for
 every modality \code{total_counts} names, or a named character vector by
 modality (\code{c(RNA = "source panel")}; a modality left out covers all
-genes). Refused without \code{total_counts}. cellucid-python's
+genes). Refused without \code{total_counts}. The Python package's
 \code{prepare(total_counts_over = )} takes the same.}
 \item{dataset_description}{Optional description of the dataset, shown
 verbatim; stored as \code{uns['cellucid']['description']}.}
@@ -424,7 +424,7 @@ are whole numbers, with \code{NA} stored as NaN, and must hold no infinite
 value. Any other column, a
 \code{Date} for example, is refused with the conversion that makes it storable
 when it is given in \code{obs}; a column of an object given as \code{data} is
-left out instead, with a message naming it, as cellucid-python leaves it out.
+left out instead, with a message naming it, as the Python package leaves it out.
 
 Note on cells: a dataset needs no embedding. The cells are counted from the
 first of \code{embeddings}, \code{obs}, \code{gene_expression} and
@@ -435,7 +435,7 @@ none of them, the call is refused. \code{latent_key} and
 Note on refusals: what cannot be written as given stops, before anything is
 written, with an error of class \code{cellucid_argument_error} whose
 \code{code} names the rule (\code{"argument-embedding-rows"},
-\code{"argument-key-path"}), the one cellucid-python's \code{ArgumentError}
+\code{"argument-key-path"}), the one the Python package's \code{ArgumentError}
 carries. A \code{priority_seed} out of its range is refused as
 \code{\link{cellucid_subsample_cells}()} refuses a seed, with one of class
 \code{cellucid_subsample_error}. A dataset that cannot be written stops with one
@@ -473,7 +473,7 @@ replaces what \code{data} holds of it, and its notes are not said);
 \code{"one-graph"}, \code{"record-of-unwritten-graph"},
 \code{"no-stored-value"}, \code{"not-a-record-part"},
 \code{"too-few-colors"}, \code{"names-made-unique"}, \code{"no-embedding"}
-and others; the same code cellucid-python's \code{prepare()} gives the same
+and others; the same code the Python package's \code{prepare()} gives the same
 case; every code, its meaning and which package gives it are listed in
 \code{system.file("prepare_note_reasons.json", package = "cellucid")});
 \code{elements}, where each part is in \code{data}

@@ -104,7 +104,7 @@ part that names itself through others, and a value whose text would pass
 2^29 - 24 characters, are refused before anything is expanded), every record
 against the history model
 (\code{inst/history_model.schema.json}, byte for byte the web app's and
-cellucid-python's), every history's tree whole
+the Python package's), every history's tree whole
 (one root, parents and children that agree, branches that are lines, groups
 that are runs of consecutive steps holding whole turns, the head on its
 active branch), what the share left out absent, the values the head shows
@@ -117,7 +117,7 @@ or of a newer one is refused in the viewer's words.
 Every refusal is an error of class \code{cellucid_session_error} whose
 \code{code} names the rule the file breaks, as the web app's reader names it
 (\code{"session-chunk-twice"}, \code{"history-unknown-field"},
-\code{"bundle-signature"}); cellucid-python refuses the same file by the same
+\code{"bundle-signature"}); the Python package refuses the same file by the same
 code. A few rules only the packages check have codes of theirs
 (\code{"session-newer"}, \code{"session-too-deep"}).
 A history, branch, step or group the session does not hold is an error of the
@@ -127,7 +127,7 @@ session, or no history of one, is refused with an error of class
 }
 \seealso{
 \code{\link{cellucid_histories}()}, \code{\link{cellucid_apply_session}()},
-\code{\link{cellucid_request_session}()}; cellucid-python's
+\code{\link{cellucid_request_session}()}; the Python package's
 \code{read_session()}.
 }
 \examples{

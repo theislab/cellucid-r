@@ -95,7 +95,7 @@
 # --- Requests ----------------------------------------------------------------
 
 .request_header <- function(req, name) {
-  value <- req[[paste0("HTTP_", toupper(gsub("-", "_", name, fixed = TRUE)))]]
+  value <- req[[paste0("HTTP_", .upper(gsub("-", "_", name, fixed = TRUE)))]]
   if (is.null(value) || !nzchar(value)) NULL else value
 }
 
@@ -105,7 +105,7 @@
   if (is.null(text)) return(NULL)
   match <- regmatches(text, regexec("^(\\[[0-9A-Fa-f:.]+\\]|[^:/@\\s\\[\\]]+)(?::([1-9][0-9]{0,4}))?$", text, perl = TRUE))[[1L]]
   if (length(match) == 0L || (nzchar(match[[3L]]) && as.integer(match[[3L]]) > 65535L)) return(NULL)
-  tolower(gsub("^\\[|\\]$", "", match[[2L]]))
+  .lower(gsub("^\\[|\\]$", "", match[[2L]]))
 }
 
 # Whether a bind address is an IP literal (IPv4 dotted quad, or IPv6).
@@ -160,8 +160,8 @@
 
 # The CORS headers of every answer, as cellucid-python sends them: the
 # requesting origin when it is local (a loopback page) or the hosted app's,
-# exactly (https://www.cellucid.com, https://cellucid.com; no other page on
-# a cellucid.com name), the methods and headers a reader uses, and the
+# exactly (https://app.cellucid.com; no other page on a
+# cellucid.com name), the methods and headers a reader uses, and the
 # headers a reader acts on exposed.
 .cors_headers <- function(req) {
   headers <- list(
@@ -177,7 +177,7 @@
     parts <- regmatches(origin, regexec("^(https?)://([^/:]+)(:[0-9]+)?$", origin))[[1L]]
     allowed <- length(parts) > 0L && (
       parts[[3L]] %in% c("localhost", "127.0.0.1") ||
-        origin %in% c(.cellucid_web_url, "https://cellucid.com")
+        identical(origin, .cellucid_web_url)
     )
     if (allowed) {
       headers <- c(list(`Access-Control-Allow-Origin` = origin, Vary = "Origin"), headers)
@@ -286,7 +286,7 @@
     return(.finish_answer(viewer, .text_response(421L, .foreign_host_answer), req))
   }
   upgrade <- .request_header(req, "Upgrade")
-  if (!is.null(upgrade) && identical(tolower(upgrade), "websocket") && !.origin_is_allowed(viewer, req)) {
+  if (!is.null(upgrade) && identical(.lower(upgrade), "websocket") && !.origin_is_allowed(viewer, req)) {
     return(.finish_answer(viewer, .text_response(403L, "WebSocket origin is not allowed"), req))
   }
   NULL
@@ -537,7 +537,7 @@
   found <- tryCatch(.web_file(web, path), cellucid_web_cache_error = function(error) error)
   if (is.null(found)) return(NULL)
   if (inherits(found, "error")) return(.text_response(503L, conditionMessage(found)))
-  gzipped <- found$file$gzipped && grepl(.takes_gzip, .request_header(req, "Accept-Encoding") %||% "", perl = TRUE, ignore.case = TRUE)
+  gzipped <- found$file$gzipped && grepl(.takes_gzip, .lower(.request_header(req, "Accept-Encoding") %||% ""), perl = TRUE)
   etag <- paste0("\"", found$asset$sha256, if (gzipped) "-gzip", "\"")
   if (.not_modified(req, etag)) return(list(status = 304L, headers = list(ETag = etag, Vary = "Accept-Encoding"), body = raw(0)))
   list(

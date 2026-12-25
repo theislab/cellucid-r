@@ -11,7 +11,7 @@
 # none.
 .file_ending <- function(name) {
   long <- ".zarr.zip"
-  if (endsWith(tolower(name), long) && nchar(name) > nchar(long)) return(substring(name, nchar(name) - nchar(long) + 1L))
+  if (endsWith(.lower(name), long) && nchar(name) > nchar(long)) return(substring(name, nchar(name) - nchar(long) + 1L))
   found <- regmatches(name, regexpr("(?<=[^.])\\.[^.]+$", name, perl = TRUE))
   if (length(found) == 0L) "" else found
 }
@@ -66,7 +66,7 @@
 # what it is not.
 .path_named_for <- function(path, name) {
   ending <- .file_ending(name)
-  if (endsWith(tolower(path), tolower(ending))) return(path)
+  if (endsWith(.lower(path), .lower(ending))) return(path)
   if (!nzchar(.file_ending(basename(path)))) return(paste0(path, ending))
   .argument_refused("argument-save-to-ending", "save_to names the file ", basename(path), ", and the viewer wrote ", name,
                     ": end the path in ", ending, ", or name a folder.")
@@ -90,7 +90,7 @@
   }
   file <- .saved_file(save_to)
   formats <- unlist(entry$params$properties$format$enum)
-  given <- if (file$in_folder) "" else sub("^\\.", "", tolower(.file_ending(basename(file$path))))
+  given <- if (file$in_folder) "" else sub("^\\.", "", .lower(.file_ending(basename(file$path))))
   if (length(formats) > 0L && nzchar(given)) {
     allowed <- params[["format"]] %||% formats
     if (!given %in% allowed) {

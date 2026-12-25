@@ -273,7 +273,7 @@
       named[[key]] <- list(field = field, embedding = embedding)
     }
   }
-  collisions <- intersect(tolower(names(arrays)), tolower(names(matrices)))
+  collisions <- intersect(.lower(names(arrays)), .lower(names(matrices)))
   if (length(collisions) > 0L) {
     .argument_refused(
       "argument-vector-field-key-embedding",
@@ -323,7 +323,7 @@
 # then the other modalities), then code point.
 .best_guess_order <- function(keys, modality = NULL) {
   tier <- vapply(keys, function(key) {
-    name <- tolower(.obsm_namespace(key)$local)
+    name <- .lower(.obsm_namespace(key)$local)
     for (entry in .best_guess_tiers) {
       if (any(vapply(entry[[2L]], function(needle) grepl(needle, name, fixed = TRUE), logical(1L)))) {
         return(entry[[1L]])
@@ -442,7 +442,7 @@
   widths <- vapply(matrices, ncol, integer(1L))
   named <- stats::setNames(
     lapply(named_slots, identity),
-    tolower(sub("^embedding", "", names(named_slots)))
+    .lower(sub("^embedding", "", names(named_slots)))
   )
   resolved <- .resolve_embedding_slots(widths, latent_key, modality, named)
   given <- setdiff(c("3d", "2d", "1d"), sub("^embeddings\\.", "", resolved$guessed))
@@ -466,7 +466,7 @@
 # default. .graph_candidates lists them all in that order.
 .graph_candidates <- function(keys, modality = NULL) {
   keys <- as.character(keys)
-  shared <- keys[tolower(keys) == "snn" | (endsWith(tolower(keys), "_snn") & nchar(keys) > 4L)]
+  shared <- keys[.lower(keys) == "snn" | (endsWith(.lower(keys), "_snn") & nchar(keys) > 4L)]
   shared <- shared[order(enc2utf8(shared), method = "radix")]
   own <- if (is.null(modality)) {
     character()

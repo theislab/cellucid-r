@@ -16,7 +16,7 @@ cellucid_library_list(viewer, ..., ids, kind, organism)
 }
 \value{
 A \code{cellucid_action_request}, at once and invisibly: the action is sent now, or when the viewer's channel opens.
-\code{\link{cellucid_action_result}(request)} returns what it read: a list of \code{entries}, \code{offline} (Whether the library could not be reached: this is its list as last read, and only what is kept can be used), \code{own_files} (The person's own files opened in this browser; an option takes one as \{file, sha256\}). Cells in it are original positions (0-based rows of the dataset's obs).
+\code{\link{cellucid_action_result}(request)} returns what it read: a list of \code{entries}, \code{offline} (Whether the library could not be reached: this is its list as last read, and only what is kept can be used), \code{own_files} (The person's own files opened in this browser; an option takes one as \{file, sha256\}), \code{own_files_unread} (Only while this browser's storage gives no answer: why own_files may lack some, and kept may be false of an entry that is kept). Cells in it are original positions (0-based rows of the dataset's obs).
 }
 \description{
 The gene-set collections, networks, ligand-receptor pairs, cell type models and gene tables a method can read, by the id its option takes, with what the newest version holds and its size, and the person's own files opened here; narrow it by kind and organism. License, citation, source and every version of an entry: name it in \code{ids}. Downloads none of them: a method reads one when it runs.

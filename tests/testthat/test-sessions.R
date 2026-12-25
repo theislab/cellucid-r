@@ -1833,7 +1833,7 @@ test_that("a file from a newer Cellucid is newer, never damaged", {
   refused <- expect_session_refusal(cellucid_read_session(newer), "session-newer")
   expect_identical(conditionMessage(refused), paste0(
     "This session was written by a newer Cellucid (99.0.0) than this package reads (", package,
-    "); update the cellucid package to read it."
+    "); update the Cellucid package to read it."
   ))
   # A newer file this package reads is read.
   fine <- rewritten(manifest_edit(function(m) {
@@ -1922,7 +1922,7 @@ test_that("a session requested from a viewer is collected, then applied", {
   expect_identical(command$type, "requestSessionBundle")
   header <- charToRaw(paste0("{\"type\":\"session_bundle\",\"requestId\":\"", command$requestId, "\"}"))
   ws_send_binary(client, c(cellucid:::.encode_uint32(length(header)), header, golden_bytes()))
-  plan <- cellucid_apply_session(golden_sce(), request, timeout = 10)
+  plan <- cellucid_apply_session(golden_sce(), request, timeout = patience)
   expect_true("score" %in% plan$rows$name)
   expect_round_trip_refusal(cellucid_apply_session(golden_sce(), viewer), "apply-request-type")
   ws_close(client)

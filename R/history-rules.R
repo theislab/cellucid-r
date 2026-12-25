@@ -48,7 +48,7 @@
   gsub(paste0(.history_white_class, "+"), " ", text, perl = TRUE)
 }
 
-.history_name_key <- function(text) tolower(.history_normalize_name(text))
+.history_name_key <- function(text) .lower(.history_normalize_name(text))
 
 .history_name_problem <- function(kind, text) {
   name <- .history_normalize_name(text)

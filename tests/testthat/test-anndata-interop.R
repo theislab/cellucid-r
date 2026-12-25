@@ -78,7 +78,6 @@ interop_expected <- function(args, x_dtype = "float32", counts = FALSE) {
 test_that("Python's anndata reads the folder and the .zarr.zip, Zarr format 2 and 3, without a warning", {
   skip_if_not_installed("Matrix")
   python <- anndata_python()
-  script <- testthat::test_path("python", "read_with_anndata.py")
 
   args <- prepare_fixture(file.path(tempfile("cellucid_interop_"), "fixture.zarr"))
   # A stored zero is no value: anndata reads one fewer stored value.
@@ -105,11 +104,7 @@ test_that("Python's anndata reads the folder and the .zarr.zip, Zarr format 2 an
         args$zarr_format <- zarr_format
         args["priority_seed"] <- list(order)
         store <- suppressMessages(do.call(cellucid_prepare, args))
-        output <- suppressWarnings(system2(
-          python, c(shQuote(script), shQuote(store), shQuote(expected_path)),
-          stdout = TRUE, stderr = TRUE
-        ))
-        expect_identical(output[length(output)], "ok", info = paste(label, format, zarr_format, paste(output, collapse = "\n")))
+        expect_identical(python_answer(python, "read_with_anndata.py", store, expected_path), "ok", info = paste(label, format, zarr_format))
       }
     }
   }
@@ -138,17 +133,12 @@ test_that("Scanpy's graph tools read the graph through its record, which prepare
   store <- suppressMessages(cellucid_prepare(file.path(tempfile("cellucid_graph_"), "graph.zarr"), "zarr", data = object, dataset_id = "graph", dataset_name = "Graph"))
   record_path <- tempfile(fileext = ".json")
   jsonlite::write_json(record, record_path, auto_unbox = TRUE, digits = I(17))
-  output <- suppressWarnings(system2(
-    python, c(shQuote(testthat::test_path("python", "scanpy_graph_tools.py")), shQuote(store), shQuote(record_path)),
-    stdout = TRUE, stderr = TRUE
-  ))
-  expect_identical(output[length(output)], "ok", info = paste(output, collapse = "\n"))
+  expect_identical(python_answer(python, "scanpy_graph_tools.py", store, record_path), "ok")
 })
 
 test_that("Python's anndata reads integer counts above 2^24 back exactly, as float64", {
   skip_if_not_installed("Matrix")
   python <- anndata_python()
-  script <- testthat::test_path("python", "read_with_anndata.py")
 
   args <- prepare_fixture(file.path(tempfile("cellucid_interop_"), "counts.zarr"))
   args$gene_expression@x <- c(1, 2, 3, 2^24 + 1, 5, 6, 7, 2^30, 9)
@@ -163,9 +153,5 @@ test_that("Python's anndata reads integer counts above 2^24 back exactly, as flo
     auto_unbox = TRUE, null = "null", digits = I(17)
   )
   store <- suppressMessages(do.call(cellucid_prepare, args))
-  output <- suppressWarnings(system2(
-    python, c(shQuote(script), shQuote(store), shQuote(expected_path)),
-    stdout = TRUE, stderr = TRUE
-  ))
-  expect_identical(output[length(output)], "ok", info = paste(output, collapse = "\n"))
+  expect_identical(python_answer(python, "read_with_anndata.py", store, expected_path), "ok")
 })

@@ -8,6 +8,8 @@
 store_path <- function(name = "store.zarr") file.path(tempfile("cellucid_encoding_"), name)
 
 with_non_utf8_session <- function(code) {
+  # curl keeps its options by names it lowers once, at its first use: that is in the session's own language.
+  curl::curl_options()
   old <- Sys.getlocale("LC_CTYPE")
   on.exit(Sys.setlocale("LC_CTYPE", old), add = TRUE)
   switched <- suppressWarnings(Sys.setlocale("LC_CTYPE", "C"))
@@ -228,8 +230,8 @@ test_that("an object's column named in Greek is served from memory in a session 
 })
 
 test_that("an address names its file in UTF-8 in a session that is not UTF-8, however it is written", {
-  local_mocked_bindings(curl_fetch_memory = function(url, handle) list(status_code = 200L, type = "application/octet-stream", content = raw(1)),
-                        .package = "curl")
+  local_mocked_bindings(new_handle = function(...) NULL, .package = "curl",
+                        curl_fetch_memory = function(url, handle) list(status_code = 200L, type = "application/octet-stream", content = raw(1)))
   name <- "caf\u00e9 \u03b1.cellucid-session"
   named <- function(address) enc2utf8(cellucid:::.downloaded_session(address)$name)
   opened <- function(address) conditionMessage(expect_argument_refusal(cellucid:::.classify_path(address), "argument-file-missing"))
@@ -268,12 +270,22 @@ test_that("a file whose name is not ASCII is served in a session that is not UTF
   folder <- folder_of(list("caf\u00e9.txt" = "x"))
   with_non_utf8_session({
     path <- list.files(folder, full.names = TRUE)
-    port <- httpuv::randomPort(host = "127.0.0.1")
+    port <- cellucid:::.free_port("127.0.0.1")
     server <- httpuv::startServer("127.0.0.1", port, list(call = function(req) cellucid:::.file_response(req, path, FALSE)))
     on.exit(server$stop())
     answer <- http_request(paste0("http://127.0.0.1:", port, "/"))
     expect_identical(list(answer$status, rawToChar(answer$body)), list(200L, "x"))
   })
+})
+
+test_that("letters change case as they do in English, whatever the session's language", {
+  old <- Sys.getlocale("LC_CTYPE")
+  on.exit(Sys.setlocale("LC_CTYPE", old))
+  # In Turkish "I" and "i" are two letters, each with a small and a capital form of its own.
+  skip_if(!nzchar(suppressWarnings(Sys.setlocale("LC_CTYPE", "tr_TR.UTF-8"))), "this computer has no Turkish")
+  expect_identical(cellucid:::.lower(c("cell_ID", "\u00c9", NA)), c("cell_id", "\u00e9", NA))
+  expect_identical(cellucid:::.upper(c("if-none-match", "\u00e9", NA)), c("IF-NONE-MATCH", "\u00c9", NA))
+  expect_identical(cellucid:::.request_header(list(HTTP_ORIGIN = "x"), "Origin"), "x")
 })
 
 test_that("code points are read from a string whatever its encoding", {

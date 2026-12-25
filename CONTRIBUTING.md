@@ -74,7 +74,7 @@ Fast workflow:
 
 ---
 
-## Development setup (cellucid-r)
+## Development setup (`cellucid-r`)
 
 ### Prerequisites
 

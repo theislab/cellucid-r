@@ -45,7 +45,7 @@ cellucid_view <- function(
     allowed_hosts = NULL,
     serve_web_ui = TRUE,
     web_cache_dir = NULL,
-    web_source_url = "https://www.cellucid.com",
+    web_source_url = "https://app.cellucid.com",
     cache_bytes = NULL,
     quiet = FALSE
 ) {
@@ -148,7 +148,7 @@ cellucid_serve <- function(
     allowed_hosts = NULL,
     serve_web_ui = TRUE,
     web_cache_dir = NULL,
-    web_source_url = "https://www.cellucid.com",
+    web_source_url = "https://app.cellucid.com",
     cache_bytes = NULL,
     wait = FALSE,
     quiet = FALSE
@@ -223,7 +223,7 @@ cellucid_serve <- function(
   id <- gsub("[^A-Za-z0-9._-]+", "-", label)
   id <- gsub("^[^A-Za-z0-9]+|[.-]+$", "", id)
   id <- substr(id, 1L, 180L)
-  if (!nzchar(id) || toupper(id) %in% .windows_reserved_names) "r-object" else id
+  if (!nzchar(id) || .upper(id) %in% .windows_reserved_names) "r-object" else id
 }
 
 .start_viewer <- function(data, extra, label, port, port_given, host, allowed_hosts,
@@ -381,7 +381,7 @@ cellucid_serve <- function(
 .validate_allowed_hosts <- function(hosts) {
   if (is.null(hosts)) return(character())
   .validate_character_vector(hosts, "allowed_hosts")
-  hosts <- tolower(hosts)
+  hosts <- .lower(hosts)
   if (any(grepl("[:/*[:space:]]", hosts) & !grepl("^[0-9a-f:]+$", hosts))) {
     .argument_refused(
       "argument-allowed-hosts-name",
@@ -527,7 +527,7 @@ cellucid_serve <- function(
     if (hdf5) "HDF5 reader to serve it in priority order). " else "reader of Zarr chunks to serve it in priority order). ",
     "For a subsample that reads only its own cells, view the object instead (read it into R, then ",
     "cellucid_view(object): served in priority order), write it once with cellucid_prepare(), or serve ",
-    "the file from Python (cellucid serve <path>), which serves .h5ad, .h5mu, Loom, Cell Ranger .h5 ",
+    "the file from Python (\"cellucid serve <path>\"), which serves .h5ad, .h5mu, Loom, Cell Ranger .h5 ",
     "and outs/ folders, Xenium folders, and AnnData and MuData Zarr stores, in priority order."
   )
 }
@@ -583,29 +583,47 @@ cellucid_serve <- function(
   )
 }
 
-# A free port on `host`, as httpuv finds one (none that browsers refuse). httpuv
-# draws it with R's generator: two sessions that set the same seed would draw
-# the same port, and one could take it the moment the other lets it go. So the
-# draw is seeded by the system's generator, and the caller's state is put back.
+# A free port on `host`, as httpuv finds one, drawn again while it is one that
+# browsers refuse (httpuv's own list lacks some). httpuv draws it with R's
+# generator: two sessions that set the same seed would draw the same port, and
+# one could take it the moment the other lets it go. So the draw is seeded by
+# the system's generator, and the caller's state is put back.
 .free_port <- function(host) {
   state <- get0(".Random.seed", envir = globalenv(), inherits = FALSE)
   on.exit(
     if (is.null(state)) rm(".Random.seed", envir = globalenv()) else assign(".Random.seed", state, envir = globalenv())
   )
   set.seed(strtoi(.random_hex(3L), 16L))
-  httpuv::randomPort(host = host)
+  repeat {
+    port <- httpuv::randomPort(host = host)
+    if (!port %in% .refused_ports()$ports) return(port)
+  }
 }
 
+# inst/browser_refused_ports.json, the web app's list (a shared file): the ports
+# that browsers refuse, whoever listens there, and the notice that is said of
+# one the caller chose. It is served, since a tunnel from another port reaches it.
+.refused_ports <- local({
+  cached <- NULL
+  function() {
+    if (is.null(cached)) {
+      document <- .read_json_file(system.file("browser_refused_ports.json", package = "cellucid", mustWork = TRUE))
+      cached <<- list(ports = as.integer(unlist(document$ports)), notice = document$notice)
+    }
+    cached
+  }
+})
+
 # Bind the server: `port`, or when the default 8765 is taken the next free
-# port (where Google sign-in, which accepts only 8765, is unavailable). A port
-# the caller chose is used or refused.
+# port that browsers open (where Google sign-in, which accepts only 8765, is
+# unavailable). A port the caller chose is used or refused.
 .bind_viewer <- function(viewer, port, port_given, quiet) {
   app <- list(
     call = function(req) .on_call(viewer, req),
     onHeaders = function(req) .on_headers(viewer, req),
     onWSOpen = function(ws) .on_server_ws_open(viewer, ws)
   )
-  candidates <- if (port_given || port == 0L) port else seq.int(port, 65535L)
+  candidates <- if (port_given || port == 0L) port else setdiff(seq.int(port, 65535L), .refused_ports()$ports)
   server <- NULL
   for (candidate in candidates) {
     server <- tryCatch(
@@ -655,6 +673,8 @@ cellucid_serve <- function(
     "&viewerToken=", viewer$viewer_token, "&anndata=true"
   )
   .list_viewer(viewer)
+  # Said even when quiet: the address given is one that browsers refuse.
+  if (viewer$port %in% .refused_ports()$ports) .inform(.fill_message(.refused_ports()$notice, port = viewer$port))
   if (!quiet && !port_given && viewer$port != .default_port) {
     .inform(
       "Port ", .default_port, " is in use; serving on ", viewer$port, ". Google Drive ",
@@ -1063,7 +1083,7 @@ cellucid_debug_connection <- function(viewer, timeout = 5) {
 # One HTTP request to this R session's own server: through curl's multi
 # interface and R's event loop, which is where the server answers it.
 .debug_fetch <- function(url, timeout, method = "GET", headers = list()) {
-  handle <- curl::new_handle(customrequest = method, nobody = identical(method, "HEAD"))
+  handle <- curl::new_handle(CUSTOMREQUEST = method, NOBODY = identical(method, "HEAD"))
   if (length(headers) > 0L) curl::handle_setheaders(handle, .list = headers)
   result <- NULL
   failure <- NULL
@@ -1226,14 +1246,14 @@ cellucid_replay_session <- function(viewer, session, history = NULL, branch = NU
   named <- names[endsWith(names, ".cellucid-session")]
   name <- if (length(named) > 0L) named[[length(named)]] else if (length(names) > 0L) names[[length(names)]] else host
   # Given up after a minute without a byte from the host.
-  handle <- curl::new_handle(useragent = "cellucid-r", connecttimeout = 60L, low_speed_limit = 1L, low_speed_time = 60L)
+  handle <- curl::new_handle(USERAGENT = "cellucid-r", CONNECTTIMEOUT = 60L, LOW_SPEED_LIMIT = 1L, LOW_SPEED_TIME = 60L)
   answer <- tryCatch(curl::curl_fetch_memory(address, handle = handle), error = function(error) {
     .session_refused("session-download", host, " did not give ", name, ": ", conditionMessage(error), ".")
   })
   if (answer$status_code >= 400L) {
     .session_refused("session-download", host, " did not give ", name, ": it answered ", answer$status_code, ".")
   }
-  if (grepl("^text/html", answer$type %||% "", ignore.case = TRUE)) {
+  if (startsWith(.lower(answer$type %||% ""), "text/html")) {
     .session_refused("session-download", host, " gives a web page for ", name,
                      ", not the file: take the address of the file itself (its Download or Raw link).")
   }

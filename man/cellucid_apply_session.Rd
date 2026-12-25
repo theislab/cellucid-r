@@ -139,7 +139,7 @@ is \code{list(rule, sum, cells)}, \code{rule} \code{"fixed"} (\code{sum}
 the cells it was taken over); \code{NULL} when the session holds none) and
 \code{session} (the file, base64, with \code{keep_session = TRUE}). The
 expression values are recorded, never applied: the object's expression
-matrices keep their values. cellucid-python's
+matrices keep their values. The Python package's
 \code{uns['cellucid']['history_applied']} holds the same records. A record
 holds no \code{source} (where the viewer opened the dataset, which may be a
 private link); with \code{keep_session = TRUE} it keeps the whole file,
@@ -165,7 +165,7 @@ frames, whose columns are read by name, \code{1} and \code{2} too, never as
 places) and \code{follows} (of \code{keys}, each element by the categories of a grouping, with that grouping as computed:
 \code{key}, \code{groups}, \code{categories}; of numbered clusters also
 \code{of}, the SHA-256 that tells which clusters they are).
-cellucid-python's \code{uns['cellucid']['computed']} holds the same records.
+The Python package's \code{uns['cellucid']['computed']} holds the same records.
 
 \code{cellucid_analyses_applied()}: the analysis results the object holds
 from an apply, oldest first, each a list: \code{kind} (\code{"markers"}, a
@@ -206,14 +206,14 @@ tested <- cellucid_analyses_applied(object)[[1L]]$provenance$values
 scaled <- counts \%*\% Matrix::Diagonal(x = tested$target$sum / Matrix::colSums(counts))
 values <- log1p(scaled)
 }
-cellucid-python's \code{uns['cellucid']['analyses']} holds the same records.
+The Python package's \code{uns['cellucid']['analyses']} holds the same records.
 }
 \description{
 What was made in the viewer, as it stood at one step of its history --
 renamed fields and categories, user-defined fields (labels, annotations,
 merged categories, pushed columns, copies of a column or a gene), gene sets
 and highlight groups -- written onto the object it was saved on, after a
-plan says what would change. The rules are cellucid-python's
+plan says what would change. The rules are the Python package's
 \code{apply_cellucid_session_to_anndata()} and the web app's
 \dQuote{Save AnnData with this state\ldots} copy
 (\code{app/history/exports/anndata-copy.js}), row for row: the three are held
@@ -247,7 +247,7 @@ written when the session file carries its values: one row an element,
 \code{kind} \code{"computed"}, before every other row, so a computed column
 renamed, relabeled or recolored in the session is, on the object. No method
 is computed here. An element is written by its structure, from one table the
-web app, cellucid-python and this package share
+web app, the Python package and this package share
 (\code{computed_structures.json}), where \code{\link{cellucid_view}()}
 reads that kind of data from, so the object shows again as the session
 showed it:
@@ -366,7 +366,7 @@ embedding it shows, the embedding its cell order is digested on, a field
 \code{scanvi[3]}). A key the reduction is read as wins: a session naming
 both \code{X_scanvi} and \code{scanvi} (two arrays of its file) finds the
 one reduction \code{scanvi} as \code{X_scanvi}, and \code{scanvi} absent.
-cellucid-python applies the same session to the file under the same keys.
+The Python package applies the same session to the file under the same keys.
 
 A field may be a column of an obsm element: column \code{i} of an array,
 counted from 0, is \code{<key>[i]} (\code{X_pca[3]}, scanpy's PC4), and a
@@ -497,7 +497,7 @@ removed). A renamed column carries its colors (a character
 vector; another form is removed); a factor whose levels merged keeps, for
 each level, the color of the first level it was made from (colors that did
 not cover its levels are removed); a text column relabeled loses its
-colors; a column left as it is keeps them. cellucid-python and the web app
+colors; a column left as it is keeps them. The Python package and the web app
 write the same, to \code{uns}.
 
 \code{obs['cellucid_original_position']} (a Cellucid-ready store's record of
@@ -508,7 +508,7 @@ run included.
 An apply that cannot be done stops, before anything is written, with an error
 of class \code{cellucid_round_trip_error} whose \code{code} names the rule
 (\code{"apply-other-cell-count"}, \code{"apply-other-cell-order"},
-\code{"apply-field-missing"}), the one cellucid-python's
+\code{"apply-field-missing"}), the one the Python package's
 \code{RoundTripError} carries. A session file that is not there or is damaged,
 and a history, branch or step it does not hold (\code{"no-such-step"}), stop
 it with one of class \code{cellucid_session_error}; one of the arguments
@@ -521,7 +521,7 @@ the genes by a column that cannot name them, with one of class
 \code{\link{cellucid_read_session}()} and \code{\link{cellucid_histories}()}
 for what a session holds; \code{\link{cellucid_request_session}()} to ask a
 viewer for its session; \code{\link{cellucid_pull}()} for the state a session
-shows as columns; cellucid-python's \code{apply_cellucid_session_to_anndata()}.
+shows as columns; the Python package's \code{apply_cellucid_session_to_anndata()}.
 }
 \examples{
 path <- system.file("extdata", "history_golden.cellucid-session", package = "cellucid")

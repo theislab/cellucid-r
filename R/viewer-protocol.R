@@ -322,13 +322,13 @@
 .other_release <- function(schema) {
   if (is.null(schema) || schema < .viewer_protocol_schema) {
     return(paste0(
-      "The viewer did not open: its page is older than this cellucid package. The current page comes from ",
-      "www.cellucid.com: check that it can be reached, and open the viewer again."
+      "The viewer did not open: its page is older than this Cellucid package. The current page comes from ",
+      "app.cellucid.com: check that it can be reached, and open the viewer again."
     ))
   }
   if (schema == .viewer_protocol_schema) return(NULL)
   paste0(
-    "The viewer did not open: its page, from www.cellucid.com, is newer than this cellucid package. ",
+    "The viewer did not open: its page, from app.cellucid.com, is newer than this Cellucid package. ",
     "Update the package (https://docs.cellucid.com/en/latest/user_guide/r_package/installation.html), ",
     "restart R and open the viewer again."
   )

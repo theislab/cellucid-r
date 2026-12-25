@@ -1,5 +1,5 @@
 # The web app a viewer of this package serves: one published build of
-# www.cellucid.com, kept on this computer, with the rules of cellucid-python's
+# app.cellucid.com, kept on this computer, with the rules of cellucid-python's
 # web cache (web_cache.py), so both packages keep the same folder and each
 # reads what the other wrote.
 #
@@ -25,7 +25,7 @@
 # ship, so it is never bundled. The folder's default place is
 # tools::R_user_dir("cellucid", "cache").
 
-.cellucid_web_url <- "https://www.cellucid.com"
+.cellucid_web_url <- "https://app.cellucid.com"
 
 # What a start says of the web app, word for word as cellucid-python says it
 # (web_cache.py WEB_APP_*; its tests/test_r_python_parity_contract.py compares
@@ -43,7 +43,7 @@
 .web_app_silent <- "it sent nothing for {seconds} seconds"
 .web_app_unavailable <- "The Cellucid web app could not be downloaded from {source} ({reason}), and {cache}. {then}"
 .web_app_not_published <- paste0(
-  "The web app of cellucid {version} is not published at {source} yet ({reason}). Try again in a few minutes."
+  "The web app of Cellucid {version} is not published at {source} yet ({reason}). Try again in a few minutes."
 )
 .web_app_not_kept <- "{cache_dir} holds no copy of it"
 .web_app_part_kept <- "{cache_dir} holds {files} of its {all} files so far"
@@ -162,7 +162,7 @@
 }
 
 .is_loopback_host <- function(host) {
-  host <- tolower(host)
+  host <- .lower(host)
   host %in% c("localhost", "::1", "0:0:0:0:0:0:0:1") ||
     grepl("^127\\.[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3}$", host) ||
     grepl("^::ffff:127\\.", host)
@@ -205,7 +205,7 @@
   if (version != 1L) {
     .web_refused(
       "web-inventory-version",
-      "The list of the web app's files is of version ", version, ", and this cellucid reads version 1: update cellucid"
+      "The list of the web app's files is of version ", version, ", and this Cellucid reads version 1: update the package"
     )
   }
   build_id <- raw[["build_id"]]
@@ -392,10 +392,10 @@
 # only one over plain http, is asked past any proxy.
 .web_handle <- function(source, etag = NULL) {
   handle <- curl::new_handle(
-    useragent = "cellucid-r/web-cache", followlocation = FALSE,
-    accept_encoding = "gzip", http_content_decoding = FALSE
+    USERAGENT = "cellucid-r/web-cache", FOLLOWLOCATION = FALSE,
+    ACCEPT_ENCODING = "gzip", HTTP_CONTENT_DECODING = FALSE
   )
-  if (startsWith(source$url, "http://")) curl::handle_setopt(handle, noproxy = "*")
+  if (startsWith(source$url, "http://")) curl::handle_setopt(handle, NOPROXY = "*")
   if (!is.null(etag)) curl::handle_setheaders(handle, `If-None-Match` = etag)
   handle
 }
@@ -415,7 +415,7 @@
       if (listed && identical(as.integer(response$status_code), 404L)) "web-asset-missing" else "web-response-status", url, " answered HTTP ", response$status_code, if (!is.null(elsewhere)) paste0(" and leads to ", elsewhere)
     )
   }
-  encoding <- tolower(trimws(headers[["content-encoding"]] %||% "identity"))
+  encoding <- .lower(trimws(headers[["content-encoding"]] %||% "identity"))
   if (!encoding %in% c("identity", "gzip")) {
     .web_refused("web-response-encoding", url, " came in an encoding that was not asked for: ", encoding)
   }
@@ -470,7 +470,10 @@
   heard <- .web_clock()
   left <- list(paths = character(), reason = NULL)
   error <- NULL
-  stop_all <- function() for (handle in curl::multi_list(pool)) curl::multi_cancel(handle)
+  stop_all <- function() {
+    for (handle in curl::multi_list(pool)) curl::multi_cancel(handle)
+    running <<- list()
+  }
   on.exit(stop_all(), add = TRUE)
   ended <- function(path) {
     running[[path]] <<- NULL
@@ -527,9 +530,15 @@
     )
   }
   for (each in seq_len(.web_at_once)) next_file()
+  # Whether a file is still to come, after a look at the line. `running` says it, for curl's own count of what is
+  # pending is from before it handed over what came, and leaves out a file asked for since.
+  look <- function() {
+    curl::multi_run(timeout = min(0.5, source$timeout / 15), pool = pool)
+    length(running) > 0L
+  }
   waiting <- source$timeout / 3
   silent <- .fill_message(.web_app_silent, seconds = format(source$timeout))
-  while (curl::multi_run(timeout = min(0.5, source$timeout / 15), pool = pool)$pending > 0L) {
+  while (look()) {
     now <- .web_clock()
     if (!source$quiet && !source$told && now - heard >= waiting) {
       source$told <- TRUE
