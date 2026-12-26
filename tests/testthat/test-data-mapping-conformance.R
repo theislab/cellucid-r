@@ -214,7 +214,8 @@ test_that("the default neighbor graph matches every case of the shared conforman
   expect_gt(length(fixture$defaultGraph), 0L)
   for (case in fixture$defaultGraph) {
     keys <- as.character(unlist(case$keys))
-    expect_identical(cellucid:::.default_graph(keys, case$modality), case$expected, info = case$name)
+    candidates <- cellucid:::.graph_candidates(keys, case$modality)
+    expect_identical(if (length(candidates) > 0L) candidates[[1L]], case$expected, info = case$name)
   }
 })
 

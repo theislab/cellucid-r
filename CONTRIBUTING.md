@@ -22,7 +22,7 @@ Cellucid is split by responsibility:
 | `cellucid-python` | Python package + CLI (`prepare`, `serve`, `show_anndata`, hooks) + Sphinx docs | are fixing Python/CLI bugs, data preparation, server endpoints, Jupyter hooks, or docs on ReadTheDocs |
 | `cellucid-r` (this repo) | R package that writes Cellucid-ready AnnData stores | are changing the R writer (`cellucid_prepare()`), adding R-side tests/docs, or preparing for CRAN |
 | `cellucid-annotation` | GitHub repo template for community annotation | are changing the repo schema/validation/workflows |
-| `cellucid-datasets` | The published demo catalog | are correcting a published generation or its catalog entry |
+| `cellucid-datasets` | The published demo catalog | are correcting a published dataset, its catalog entry, or its starting view |
 | `cellucid-library` | Gene sets, networks, ligand and receptor pairs, cell type models, gene names and positions, orthologs | are adding or correcting reference data |
 | `cellucid-demo-custom-datasets` | Worked example of publishing your own datasets | are changing that guide or its synthetic examples |
 

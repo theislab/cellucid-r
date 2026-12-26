@@ -454,16 +454,16 @@
 
 # --- The neighbor graph -----------------------------------------------------
 
-# The neighbor graph a dataset opens with, of its graph names (the web app's
-# defaultGraph and cellucid-python's default_graph, pinned by the shared
-# conformance fixture): Scanpy's 'connectivities'; else the connectivities of
-# the MuData modality it opens with ('<modality>:connectivities', the key a
-# reader presents that modality's obsp['connectivities'] under); else Seurat's
-# shared-nearest-neighbor graph of the modality (assay) it opens with
-# ('<modality>_snn'); else the first other shared-nearest-neighbor graph
-# ('<assay>_snn', or 'SNN', in any case) in code-point order; else NULL.
-# Seurat's '<assay>_nn' (directed) and Scanpy's 'distances' are never the
-# default. .graph_candidates lists them all in that order.
+# A dataset's graph names in the order its neighbor graph is chosen, the one it
+# opens with first (the web app's defaultGraph and cellucid-python's
+# default_graph, pinned by the shared conformance fixture): Scanpy's
+# 'connectivities'; else the connectivities of the MuData modality it opens with
+# ('<modality>:connectivities', the key a reader presents that modality's
+# obsp['connectivities'] under); else Seurat's shared-nearest-neighbor graph of
+# the modality (assay) it opens with ('<modality>_snn'); else every other
+# shared-nearest-neighbor graph ('<assay>_snn', or 'SNN', in any case) in
+# code-point order. Seurat's '<assay>_nn' (directed) and Scanpy's 'distances' are
+# never among them.
 .graph_candidates <- function(keys, modality = NULL) {
   keys <- as.character(keys)
   shared <- keys[.lower(keys) == "snn" | (endsWith(.lower(keys), "_snn") & nchar(keys) > 4L)]
@@ -474,11 +474,6 @@
     intersect(c(paste0(modality, ":connectivities"), paste0(modality, "_snn")), keys)
   }
   unique(c(intersect("connectivities", keys), own, shared))
-}
-
-.default_graph <- function(keys, modality = NULL) {
-  candidates <- .graph_candidates(keys, modality)
-  if (length(candidates) == 0L) NULL else candidates[[1L]]
 }
 
 # The graph is stored as obsp['connectivities'], a CSR matrix. It must be a

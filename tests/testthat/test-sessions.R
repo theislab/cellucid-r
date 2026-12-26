@@ -1497,19 +1497,6 @@ rewritten <- function(edit) {
 
 chunk_index <- function(file, id) which(vapply(file$manifest$chunks, function(entry) entry$id, "") == id)
 
-restore_sizes <- function(file) {
-  for (at in seq_along(file$chunks)) {
-    entry <- file$manifest$chunks[[at]]
-    file$manifest$chunks[[at]]$storedBytes <- length(file$chunks[[at]])
-    file$manifest$chunks[[at]]$uncompressedBytes <- if (identical(entry$codec, "gzip")) {
-      length(cellucid:::.native_inflate(file$chunks[[at]], TRUE))
-    } else {
-      length(file$chunks[[at]])
-    }
-  }
-  file
-}
-
 edit_json_chunk <- function(file, id, edit) {
   at <- chunk_index(file, id)
   entry <- file$manifest$chunks[[at]]

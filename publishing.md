@@ -81,9 +81,9 @@ Update these files with the new version number:
 
 | File | What to change |
 |------|----------------|
-| `DESCRIPTION` | `Version:` field (e.g., `Version: 0.9.6`) |
-| `CITATION.cff` | `version:` field (e.g., `version: 0.9.6`) |
-| `NEWS.md` | Add a new section header (e.g., `# cellucid 0.9.6`); headers carry no date (CRAN records the publication day) |
+| `DESCRIPTION` | `Version:` field |
+| `CITATION.cff` | `version:` field |
+| `NEWS.md` | Add a new section header (`# cellucid X.Y.Z`); headers carry no date (CRAN records the publication day) |
 | `README.md` | The "Active package version" block |
 | `vignettes/installation.Rmd` | Every version mention, including the `packageVersion()` output |
 
@@ -100,14 +100,10 @@ The R user guide lives in the `cellucid-python` repository, under
 `cellucid-python/scripts/validate_release.py` against the **Python** package
 version in `cellucid-python/pyproject.toml`, not against `DESCRIPTION`.
 
-The two repositories have separate CI and neither can read the other's tree, so
-no automated check compares `cellucid-r/DESCRIPTION` to the R user guide. The
-lockstep is real but manual:
-
-- Bump `cellucid-python/pyproject.toml` and `cellucid-r/DESCRIPTION` to the same
-  version, or the R user guide will state a version this package never shipped.
-- After bumping here, sweep `cellucid-python/docs/user_guide/r_package/` for the
-  old version and run `python scripts/validate_release.py` in that repository.
+Bump `cellucid-python/pyproject.toml` and `cellucid-r/DESCRIPTION` to the same
+version. From a workspace that holds the repositories side by side,
+`python cellucid-python/scripts/sweep_versions.py` compares every version
+declaration of them all and ends with `VERDICT: OK`.
 
 ### Step 2: Create a PR and merge
 
@@ -119,7 +115,7 @@ lockstep is real but manual:
 ### Step 3: Publish a GitHub Release
 
 1. Go to **Releases** → **"Draft a new release"**
-2. Click **"Choose a tag"** → type `vX.Y.Z` (e.g., `v0.9.6`) → **"Create new tag"**
+2. Click **"Choose a tag"** → type `vX.Y.Z` → **"Create new tag"**
 3. Target: `main`
 4. Title: `Cellucid X.Y.Z`
 5. Description: copy from `NEWS.md`
@@ -374,25 +370,6 @@ version, follow the full release process.
 | conda-forge | `r-cellucid` |
 
 R package names cannot contain `-`, so the package itself must stay `cellucid`.
-
-### Files to Update for Each Release
-
-| File | What changes |
-|------|--------------|
-| `DESCRIPTION` | `Version:` field (the source every other site is checked against) |
-| `CITATION.cff` | `version:` field |
-| `NEWS.md` | New section header added |
-| `README.md` | "Active package version" block |
-| `vignettes/installation.Rmd` | Every version mention |
-| `cellucid-python/docs/user_guide/r_package/` | Manual: separate repository, no automated cross-check |
-
-### GitHub Actions Workflows
-
-| Workflow | Trigger | Purpose |
-|----------|---------|---------|
-| R-CMD-check | Push, PR, nightly, manual | Tests on Windows/macOS/Linux (a push: one Mac) |
-| Publish to CRAN (`release.yaml`) | Published GitHub Release only | Runs every test, builds and checks the `.tar.gz`, attaches it to the release and submits it to CRAN |
-| pkgdown | Push to main, manual | Deploys documentation website |
 
 ### Useful Links
 

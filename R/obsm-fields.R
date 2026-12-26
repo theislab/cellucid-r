@@ -2,7 +2,8 @@
 # offered as a field of the cells, named by its element's key and the
 # column, <key>[<column>] (the web app's data/obsm-column-fields.js and
 # cellucid-python's anndata_session/_obsm_fields.py hold the same rule;
-# tests/testthat/fixtures/obsm_column_fields.json is the cases the three run).
+# tests/testthat/fixtures/obsm_column_fields.json is the cases the three run;
+# which columns are listed as fields is the web app's part).
 #
 # - Column i of an array is <key>[i], counted from 0 without leading zeros,
 #   as NumPy indexes and the viewer spells layouts (X_pca[0,1]); a vector is
@@ -100,36 +101,6 @@
   .argument_refused("argument-obsm-entry", "obsm['", entry$key, "'] is an array or a frame, not '", format(entry$kind), "'.")
 }
 
-# Each column of the entries, in their order and each element's columns in
-# order: list(key, obsm, column), column an integer for an array (from 0) or
-# a name for a frame.
-.obsm_columns_of <- function(entries) {
-  out <- list()
-  for (index in seq_along(entries)) {
-    entry <- .obsm_require_entry(entries[[index]], index)
-    columns <- if (identical(entry$kind, "array")) {
-      as.list(seq_len(entry$width) - 1L)
-    } else {
-      as.list(as.character(unlist(entry$columns)))
-    }
-    out <- c(out, lapply(columns, function(column) list(key = .obsm_column_key(entry$key, column), obsm = entry$key, column = column)))
-  }
-  out
-}
-
-# The obsm column fields of the entries and the columns not offered, each in
-# its place with why: "obs" (an obs column holds the name) or "ambiguous" (a
-# column of another element has it too). list(fields, unlisted).
-.obsm_column_fields <- function(entries, obs_keys) {
-  columns <- .obsm_columns_of(entries)
-  keys <- vapply(columns, function(column) column$key, "")
-  shared <- keys %in% keys[duplicated(keys)]
-  in_obs <- keys %in% as.character(unlist(obs_keys))
-  fields <- columns[!shared & !in_obs]
-  unlisted <- lapply(which(shared | in_obs), function(at) c(columns[[at]], list(reason = if (shared[[at]]) "ambiguous" else "obs")))
-  list(fields = fields, unlisted = unlisted)
-}
-
 # The obsm column a field key names among the entries, by the rule:
 # list(key, column) for the one split of it whose key is an entry and whose
 # column is one of that entry's; NULL when none is, or more than one.
@@ -157,16 +128,6 @@
     found <- list(key = entry$key, column = column)
   }
   found
-}
-
-# Why a column is not offered as a field, in one sentence.
-.unlisted_obsm_column_words <- function(item) {
-  which <- if (is.numeric(item$column)) paste0("column ", item$column) else paste0("column '", item$column, "'")
-  if (identical(item$reason, "obs")) {
-    paste0("obsm['", item$obsm, "'] ", which, " is not listed: obs holds a column named ", item$key, ".")
-  } else {
-    paste0("obsm['", item$obsm, "'] ", which, " is not listed: ", item$key, " names a column of another obsm element too.")
-  }
 }
 
 # The entries of obsm elements as R holds them (a list by key of matrices,

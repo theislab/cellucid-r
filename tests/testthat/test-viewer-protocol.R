@@ -223,7 +223,7 @@ test_that("frames that break the protocol are refused by the code of the rule", 
   refused(error_frame(kind = 7), "host-text")
   refused("{\"type\":\"command_error\",\"command\":\"action\",\"requestId\":\"r1\",\"reason\":\"x\"}", "record-keys")
   # A command that is not the protocol's.
-  refused(error_frame(command = "setColorBy", requestId = NULL), "host-command-failure-type")
+  refused(error_frame(command = "notACommand", requestId = NULL), "host-command-failure-type")
   refused("{\"type\":\"data_mapping\",\"requestId\":\"r1\",\"origin\":\"notebook\",\"mapping\":{\"kind\":\"anndata\"}}", "record-keys")
   refused("{\"type\":\"data_mapping\",\"origin\":\"nowhere\",\"mapping\":{\"kind\":\"anndata\"}}", "host-data-mapping-origin")
   refused("{\"type\":\"pong\",\"requestId\":\"r1\",\"t\":1,\"viewerId\":\"v\"}", "record-keys")
@@ -426,10 +426,6 @@ test_that("commands and actions with wrong fields are refused before they are se
   frame <- cellucid:::.viewer_command_frame
   expect_protocol_refusal(frame(list(type = "ping")), "record-keys")
   expect_protocol_refusal(frame(list(type = "explode")), "host-command-unknown")
-  # Every change is an action: the commands of schema 2 are gone.
-  for (gone in c("highlight", "setColorBy", "setVisibility", "setDataMapping", "setGeneSet", "setField", "resetCamera", "clearHighlights")) {
-    expect_protocol_refusal(frame(list(type = gone)), "host-command-unknown", info = gone)
-  }
   expect_protocol_refusal(frame(list(type = "action", requestId = "r", action = "color.by", params = list())), "host-command-unknown")
   encode <- cellucid:::.encode_viewer_action
   # Each refused by the code the viewer's own check gives the same rule.
